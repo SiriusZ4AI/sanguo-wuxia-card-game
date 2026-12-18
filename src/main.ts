@@ -2,8 +2,11 @@ import './style.css';
 import { portraitSVG } from './portrait';
 import { BALANCE, DAILY, EQUIPMENT, GACHA, HEROES, STAGES, heroDef } from './core/data';
 import { buyStamina, claimTask, recordDaily, refreshStamina, signIn, spendStamina, taskProgress, todayKey } from './core/daily';
+import { SHOP, buyOffer, claimGrowthMilestone, claimMonthlyDaily, offerRemaining, shopState, vipLevel } from './core/shop';
+import { MAX_STAR, nextStarCost, starOf, starUp } from './core/stars';
+import { bondProgress } from './core/bonds';
 import { pull, type PullResult} from './core/gacha';
-import { enemyFormation, makeCombatant, runBattle, type BattleResult} from './core/battle';
+import { enemyFormation, playerFormation, runBattle, type BattleResult } from './core/battle';
 import { enhanceCost, levelUpCost, levelUpCostTo, powerOf, statsAt } from './core/progression';
 import { mulberry32} from './core/rng';
 import { SAVE_KEY, exportSaveCode, importSaveCode, migrateSave, newSave} from './core/save';
@@ -28,7 +31,7 @@ function persist() { localStorage.setItem(SAVE_KEY, JSON.stringify(save));}
 const fmt = (n: number) => n.toLocaleString('zh-CN');
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]!));
 
-type Tab = 'stages' | 'gacha' | 'heroes' | 'formation' | 'daily' | 'more';
+type Tab = 'stages' | 'gacha' | 'heroes' | 'formation' | 'shop' | 'daily' | 'more';
 let tab: Tab = 'stages';
 let selectedSlot = 0;
 let detailHero: string | null = null;
@@ -62,12 +65,12 @@ return save.formation.reduce((sum, id) => sum + (id && save.heroes[id]? powerOf(
 
 function render() {
 if (corruptRaw!== null) return renderCorrupt();
-const tabs: [Tab, string][] = [['stages', '推图'], ['gacha', '招募'], ['heroes', '武将'], ['formation', '布阵'], ['daily', '日常'], ['more', GM ? '更多·GM' : '更多']];
+const tabs: [Tab, string][] = [['stages', '推图'], ['gacha', '招募'], ['heroes', '武将'], ['formation', '布阵'], ['shop', '商城'], ['daily', '日常'], ['more', GM ? '更多·GM' : '更多']];
 app.innerHTML = `
 <header><h1>三国江湖</h1>
 <div class="res"><span>⚡ ${refreshStamina(save)}/${DAILY.stamina.max}</span><span>◆ ${fmt(save.ingots)}</span><span>◎ ${fmt(save.coins)}</span></div>
 </header>
-<main>${tab === 'stages'? viewStages(): tab === 'gacha'? viewGacha(): tab === 'heroes'? viewHeroes(): tab === 'formation' ? viewFormation() : tab === 'daily' ? viewDaily() : viewMore()}</main>
+<main>${tab === 'stages'? viewStages(): tab === 'gacha'? viewGacha(): tab === 'heroes'? viewHeroes(): tab === 'formation' ? viewFormation() : tab === 'shop' ? viewShop() : tab === 'daily' ? viewDaily() : viewMore()}</main>
 <nav>${tabs.map(([t, label]) => `<button class="${tab === t? 'on': ''}" data-action="tab" data-id="${t}">${label}</button>`).join('')}</nav>
 ${detailHero? viewDetail(detailHero): ''}
 ${battleView? viewBattle(): ''}`;
@@ -151,11 +154,49 @@ return `<h2>布阵 · 战力 ${fmt(teamPower())}</h2>
 </div>
 <h2>选将上阵（点武将填入选中槽位）</h2>
 <div class="hero-grid">${bench.map((h) => heroCard(h.id, `<div class="sub">${save.formation.includes(h.id)? '已上阵': `战力 ${fmt(powerOf(h))}`}</div>`)).join('')}</div>
-<p class="muted">前排先挨近战的打：坦克、猛将放前面；谋士、射手、医师放后排。</p>`;
+<h2>阵容缘分</h2>
+${bondProgress(save.formation).map((b) => `<div class="stage"><div class="grow"><div class="nm">${b.name} ${b.active ? '<span style="color:var(--gold)">已激活</span>' : ''}</div>
+<div class="muted">${b.members.map((id) => heroDef(id).name).join('、') || '无成员上阵'}（${b.members.length}/${b.minMembers}）· ${Object.entries(b.bonus).map(([k, v]) => `${k === 'atk' ? '攻击' : k === 'hp' ? '生命' : '防御'} +${Math.round((v ?? 0) * 100)}%`).join(' ')}</div></div></div>`).join('')}
+<p class="muted">前排先挨近战的打：坦克、猛将放前面；谋士、射手、医师放后排。缘分只加成参与其中的上阵武将。</p>`;
 }
 
 function rewardText(r: { ingots?: number; coins?: number }): string {
   return [r.ingots ? `元宝 +${r.ingots}` : '', r.coins ? `铜钱 +${fmt(r.coins)}` : ''].filter(Boolean).join(' · ');
+}
+
+function viewShop(): string {
+  const vip = vipLevel(save);
+  const state = shopState(save);
+  const monthlyActive = state.monthlyCardUntil > Date.now();
+  const monthlyClaimed = state.monthlyCardLastClaim === todayKey();
+  let html = `<h2>商城（假钱，随便充）</h2>
+  <div class="card"><div style="font-size:18px;font-weight:800">VIP ${vip.level} <span class="muted" style="font-size:13px">累计充值 ¥${state.totalSpent}${vip.nextThreshold ? ` · 距 VIP${vip.level + 1} 还差 ¥${vip.nextThreshold - state.totalSpent}` : ' · 已满级'}</span></div>
+  <div class="muted">特权：月卡每日额外体力 +${vip.perks.dailyExtraStamina} · 每日额外扫荡 ${vip.perks.dailyExtraSweeps} 次（扫荡次数后续批次接入）</div></div>`;
+  for (const offer of SHOP.offers) {
+    const remaining = offerRemaining(save, offer.id);
+    const periodLabel = offer.limit.period === 'day' ? '每日限购' : offer.limit.period === 'week' ? '每周限购' : offer.limit.period === 'month' ? '每月限购' : '限购一次';
+    let extra = '';
+    if (offer.id === 'monthly_card') {
+      extra = monthlyActive
+        ? `<div class="muted">月卡生效中，剩 ${Math.ceil((state.monthlyCardUntil - Date.now()) / 86400000)} 天 · 每日元宝 +300</div>
+           <button class="btn small" data-action="claim-monthly" ${monthlyClaimed ? 'disabled' : ''}>${monthlyClaimed ? '今日已领' : '领取今日月卡'}</button>`
+        : '<div class="muted">立即元宝 +300，之后 30 天每天元宝 +300</div>';
+    }
+    if (offer.id === 'growth_fund' && 'milestones' in offer) {
+      extra = (offer.milestones ?? []).map((m) => {
+        const claimed = state.growthFundClaimed.includes(m.chapter);
+        const reached = save.clearedStages.some((id) => Number(id.split('-')[0]) >= m.chapter);
+        const ownedFund = offerRemaining(save, 'growth_fund') === 0;
+        return `<div class="row" style="margin-top:6px"><span class="grow muted">通关第 ${m.chapter} 章：${rewardText(m.rewards)}</span>
+          <button class="btn ghost small" data-action="claim-growth" data-id="${m.chapter}" ${ownedFund && reached && !claimed ? '' : 'disabled'}>${claimed ? '已领取' : reached ? '领取' : '未达成'}</button></div>`;
+      }).join('');
+    }
+    html += `<div class="stage"><div class="grow"><div class="nm">${offer.name}</div>
+      <div class="muted">${rewardText(offer.rewards) || '见下方里程碑'} · ${periodLabel}（剩 ${remaining}）</div>${extra}</div>
+      <button class="btn small" data-action="buy-offer" data-id="${offer.id}" ${remaining <= 0 ? 'disabled' : ''}>¥${offer.price} 购买</button></div>`;
+  }
+  html += '<p class="muted">所有价格都是游戏内假钱，点购买直接到账，不产生真实支付。</p>';
+  return html;
 }
 
 function viewDaily(): string {
@@ -207,7 +248,7 @@ function viewDetail(id: string): string {
 const d = heroDef(id);
 const owned = save.heroes[id];
 if (!owned) return '';
-const s = statsAt(id, owned.level, owned.equip);
+const s = statsAt(id, owned.level, starOf(owned), owned.equip);
 const maxed = owned.level >= BALANCE.maxLevel;
 const cost1 = maxed? 0: levelUpCost(owned.level);
 const to10 = Math.min(BALANCE.maxLevel, owned.level + 10);
@@ -215,7 +256,7 @@ const cost10 = levelUpCostTo(owned.level, to10);
 return `<div class="modal" data-action="close-detail"><div class="sheet" data-stop="1">
 <div class="row"><div style="width:110px">${heroCard(id)}</div>
 <div class="grow"><div style="font-size:20px;font-weight:800">${esc(d.name)} <span class="badge">${d.faction}</span><span class="badge">${d.rarity}</span><span class="badge">${d.role}</span></div>
-<div class="muted">Lv.${owned.level}/${BALANCE.maxLevel} · 战力 ${fmt(powerOf(owned))}${owned.shards? ` · 碎片 ${owned.shards}`: ''}<br/>
+<div class="muted">Lv.${owned.level}/${BALANCE.maxLevel} · ${'★'.repeat(starOf(owned))}${'☆'.repeat(MAX_STAR - starOf(owned))} · 战力 ${fmt(powerOf(owned))} · 碎片 ${owned.shards}<br/>
 攻击 ${s.atk} · 生命 ${s.hp} · 防御 ${s.def} · 速度 ${s.speed}<br/>
 技能${d.skill.kind === 'heal'? '治疗': '伤害'} ×${d.skill.multiplier}${d.tags.length? `<br/>${d.tags.map(esc).join(' · ')}`: ''}</div></div></div>
 <div class="row wrap" style="margin-top:16px">
@@ -223,6 +264,9 @@ return `<div class="modal" data-action="close-detail"><div class="sheet" data-st
 <button class="btn ghost" data-action="levelup" data-id="10" ${maxed || save.coins < cost10? 'disabled': ''}>升到 Lv.${to10} ◎${fmt(cost10)}</button>
 <button class="btn ghost" data-action="close-detail">关闭</button>
 </div>
+<div class="row wrap" style="margin-top:10px">${nextStarCost(owned) === null
+  ? '<span class="badge">已满星</span>'
+  : `<button class="btn small" data-action="star-up" ${owned.shards < (nextStarCost(owned) ?? 0) ? 'disabled' : ''}>升星（碎片 ${owned.shards}/${nextStarCost(owned)}）</button>`}</div>
 <h2>装备强化</h2>
 ${EQUIPMENT.slots.map((slot) => {
   const lv = owned.equip?.[slot.id] ?? 0;
@@ -284,8 +328,7 @@ function challenge(stage: StageDef) {
   recordDaily(save, 'stages');
   const ids = save.formation.filter((id): id is string => !!id && !!save.heroes[id]);
   if (!ids.length) { toast('先布阵上阵武将'); tab = 'formation'; render(); return; }
-  const player = save.formation.map((id, slot) => id && save.heroes[id] ? makeCombatant(id, save.heroes[id].level, 'player', slot, save.heroes[id].equip) : null)
-    .filter((c): c is NonNullable<typeof c> => !!c);
+  const player = playerFormation(save);
   const enemy = enemyFormation(stage.enemies, stage.enemyLevel);
   const seed = (Date.now() % 2147483647) ^ (stage.id.charCodeAt(0) * 1000 + stage.enemyLevel);
   const result = runBattle(player, enemy, mulberry32(seed));
@@ -389,6 +432,32 @@ app.addEventListener('click', (e) => {
     case 'challenge': {
       const stage = STAGES.find((s) => s.id === id);
       if (stage) challenge(stage);
+      break;
+    }
+    case 'buy-offer': {
+      const err = buyOffer(save, id);
+      persist(); render();
+      toast(err ?? '购买成功，奖励已到账');
+      break;
+    }
+    case 'claim-monthly': {
+      const reward = claimMonthlyDaily(save);
+      if (reward) { persist(); render(); toast(`月卡今日奖励：${rewardText(reward)}`); }
+      break;
+    }
+    case 'claim-growth': {
+      const reward = claimGrowthMilestone(save, Number(id));
+      if (reward) { persist(); render(); toast(`成长基金：${rewardText(reward)}`); }
+      break;
+    }
+    case 'star-up': {
+      if (!detailHero) break;
+      const result = starUp(save.heroes[detailHero]);
+      if (result.ok) {
+        save.heroes[detailHero] = result.hero;
+        persist(); render();
+        toast(`${heroDef(detailHero).name} 升到 ${starOf(result.hero)} 星，战力 ${fmt(powerOf(result.hero))}`);
+      } else toast(result.reason === 'max_star' ? '已满星' : `碎片不够，还差 ${(result.required ?? 0) - save.heroes[detailHero].shards}`);
       break;
     }
     case 'sweep': {

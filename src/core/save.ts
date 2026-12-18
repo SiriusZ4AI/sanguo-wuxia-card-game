@@ -1,11 +1,12 @@
 import { BALANCE, DAILY } from './data';
+import { BASE_STAR, MAX_STAR } from './stars';
 import { SAVE_VERSION, type SaveData } from './types';
 
 export const SAVE_KEY = 'sanguo-wuxia-save';
 
 export function newSave(now = Date.now()): SaveData {
   const heroes: SaveData['heroes'] = {};
-  for (const id of BALANCE.starting.heroIds) heroes[id] = { id, level: 1, shards: 0 };
+  for (const id of BALANCE.starting.heroIds) heroes[id] = { id, level: 1, shards: 0, star: BASE_STAR };
   const formation: (string | null)[] = [null, null, null, null, null];
   // 张飞前排，赵云前排，小乔后排
   formation[0] = 'zhangfei';
@@ -40,7 +41,11 @@ export function migrateSave(raw: unknown): SaveData {
     ...base,
     ...data,
     version: SAVE_VERSION,
-    heroes: data.heroes ?? base.heroes,
+    heroes: Object.fromEntries(Object.entries(data.heroes ?? base.heroes).map(([id, hero]) => {
+      const star = data.version === 1 ? BASE_STAR : (hero.star ?? BASE_STAR);
+      if (!Number.isInteger(star) || star < BASE_STAR || star > MAX_STAR) throw new Error(`武将 ${id} 星级无效`);
+      return [id, { ...hero, star }];
+    })),
     formation: Array.isArray(data.formation) && data.formation.length === 5 ? data.formation : base.formation,
     clearedStages: data.clearedStages ?? [],
     gacha: { ...base.gacha, ...(data.gacha ?? {}) },

@@ -90,7 +90,9 @@
       "atkFactor": 1.08,
       "hpFactor": 0.88,
       "speed": 68,
-      "tags": []
+      "tags": [
+        "江东双璧"
+      ]
     },
     {
       "id": "sunce",
@@ -107,7 +109,9 @@
       "atkFactor": 1.13,
       "hpFactor": 1.0,
       "speed": 74,
-      "tags": []
+      "tags": [
+        "江东双璧"
+      ]
     },
     {
       "id": "lvbu",

@@ -119,3 +119,28 @@ describe('装备强化', () => {
     expect(enhanceCost(5)).toBeGreaterThan(enhanceCost(0));
   });
 });
+
+import { buyOffer, claimGrowthMilestone, claimMonthlyDaily, offerRemaining, vipLevel } from '../src/core/shop';
+
+describe('模拟商城', () => {
+  it('首充限购一次并计 VIP', () => {
+    const save = newSave(0);
+    const before = save.ingots;
+    expect(buyOffer(save, 'first_topup', 0)).toBeNull();
+    expect(save.ingots).toBeGreaterThan(before);
+    expect(offerRemaining(save, 'first_topup', 0)).toBe(0);
+    expect(buyOffer(save, 'first_topup', 0)).toBeTruthy();
+    expect(vipLevel(save).level).toBe(1);
+  });
+  it('月卡每日只领一次，成长基金需通关章节', () => {
+    const save = newSave(0);
+    buyOffer(save, 'monthly_card', 0);
+    expect(claimMonthlyDaily(save, 0)).toBeTruthy();
+    expect(claimMonthlyDaily(save, 0)).toBeNull();
+    buyOffer(save, 'growth_fund', 0);
+    expect(claimGrowthMilestone(save, 1)).toBeNull();
+    save.clearedStages = ['1-8'];
+    expect(claimGrowthMilestone(save, 1)).toBeTruthy();
+    expect(claimGrowthMilestone(save, 1)).toBeNull();
+  });
+});

@@ -19,6 +19,7 @@ export interface OwnedHero {
   level: number;
   shards: number;
   equip?: Record<string, number>;
+  star?: number;
 }
 
 export interface StageDef {
@@ -49,4 +50,5 @@ export interface SaveData {
   staminaBuys: { date: string; count: number };
   signIn: { lastDate: string; totalDays: number };
   daily: { date: string; pulls: number; stages: number; levelups: number; claimed: string[] };
+  shop?: import('./shop').ShopState;
 }
