@@ -14,6 +14,9 @@ Sirius 2026-12-18 指令：立绘与整体动效做出来之前不用再找他�
   前 3 章共 24 关推图、武将升级、GM 面板（?gm=1）、存档版本迁移与导出/导入存档码
 - docs/BRIEF.md、docs/balance.md、tools/sim.ts、核心逻辑测试
 
+## 第四批配置
+- #13 四档离线竞技场、七日活动预算和数据完整性检查已提交，待合并与 UI 集成。
+
 ## 进行中
 - 仓库 SiriusZ4AI/sanguo-wuxia-card-game（公开），Pages Source 为 GitHub Actions，push main 自动部署。
 - Sirius 2026-12-18 授权：Muse 在本仓库内全权操作，尽量减少让他批准（系统审批卡仍可能弹出，非 Muse 可控）。

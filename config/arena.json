@@ -1,0 +1,422 @@
+{
+  "dailyLimit": 5,
+  "match": {
+    "nearbyCandidates": 2
+  },
+  "points": {
+    "initial": 300,
+    "min": 0,
+    "win": 24,
+    "loss": 12
+  },
+  "rewards": {
+    "win": {
+      "ingots": 35,
+      "coins": 1600
+    },
+    "loss": {
+      "ingots": 10,
+      "coins": 500
+    }
+  },
+  "ranks": [
+    {
+      "id": "bronze",
+      "label": "青铜",
+      "minPoints": 0
+    },
+    {
+      "id": "silver",
+      "label": "白银",
+      "minPoints": 420
+    },
+    {
+      "id": "gold",
+      "label": "黄金",
+      "minPoints": 640
+    },
+    {
+      "id": "jade",
+      "label": "白玉",
+      "minPoints": 900
+    },
+    {
+      "id": "master",
+      "label": "宗师",
+      "minPoints": 1200
+    }
+  ],
+  "tiers": [
+    {
+      "id": "tier-1",
+      "minPower": 0,
+      "opponents": [
+        {
+          "id": "river_scouts",
+          "name": "芦花渡斥候",
+          "formation": [
+            {
+              "heroId": "caoren",
+              "level": 3,
+              "star": 0
+            },
+            {
+              "heroId": "weiyan",
+              "level": 3,
+              "star": 0
+            },
+            {
+              "heroId": "xiaoqiao",
+              "level": 3,
+              "star": 0
+            }
+          ]
+        },
+        {
+          "id": "hill_school",
+          "name": "栖霞山外院",
+          "formation": [
+            {
+              "heroId": "xuchu",
+              "level": 5,
+              "star": 0
+            },
+            {
+              "heroId": "luqingshan",
+              "level": 5,
+              "star": 0
+            },
+            {
+              "heroId": "tangxiaoman",
+              "level": 5,
+              "star": 0
+            }
+          ]
+        },
+        {
+          "id": "gate_patrol",
+          "name": "铜门巡卫",
+          "formation": [
+            {
+              "heroId": "xiahoudun",
+              "level": 6,
+              "star": 0
+            },
+            {
+              "heroId": "zhangliao",
+              "level": 6,
+              "star": 0
+            },
+            {
+              "heroId": "sunshangxiang",
+              "level": 5,
+              "star": 0
+            },
+            {
+              "heroId": "xiaoqiao",
+              "level": 5,
+              "star": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tier-2",
+      "minPower": 13500,
+      "opponents": [
+        {
+          "id": "wu_fleet",
+          "name": "江东水师",
+          "formation": [
+            {
+              "heroId": "ganning",
+              "level": 10,
+              "star": 1
+            },
+            {
+              "heroId": "taishici",
+              "level": 10,
+              "star": 1
+            },
+            {
+              "heroId": "luxun",
+              "level": 9,
+              "star": 1
+            },
+            {
+              "heroId": "xiaoqiao",
+              "level": 8,
+              "star": 1
+            },
+            {
+              "heroId": "sunshangxiang",
+              "level": 8,
+              "star": 1
+            }
+          ]
+        },
+        {
+          "id": "mist_inn",
+          "name": "烟雨客栈",
+          "formation": [
+            {
+              "heroId": "zhangfei",
+              "level": 12,
+              "star": 1
+            },
+            {
+              "heroId": "luqingshan",
+              "level": 11,
+              "star": 1
+            },
+            {
+              "heroId": "suwanzhao",
+              "level": 11,
+              "star": 1
+            },
+            {
+              "heroId": "tangxiaoman",
+              "level": 10,
+              "star": 1
+            },
+            {
+              "heroId": "huangzhong",
+              "level": 10,
+              "star": 1
+            }
+          ]
+        },
+        {
+          "id": "willow_guard",
+          "name": "柳营守军",
+          "formation": [
+            {
+              "heroId": "xiahoudun",
+              "level": 13,
+              "star": 1
+            },
+            {
+              "heroId": "caoren",
+              "level": 12,
+              "star": 1
+            },
+            {
+              "heroId": "zhangliao",
+              "level": 12,
+              "star": 1
+            },
+            {
+              "heroId": "huatuo",
+              "level": 11,
+              "star": 1
+            },
+            {
+              "heroId": "yuanshao",
+              "level": 11,
+              "star": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tier-3",
+      "minPower": 25000,
+      "opponents": [
+        {
+          "id": "crane_camp",
+          "name": "白鹤营寨",
+          "formation": [
+            {
+              "heroId": "zhaoyun",
+              "level": 16,
+              "star": 1
+            },
+            {
+              "heroId": "zhangfei",
+              "level": 16,
+              "star": 1
+            },
+            {
+              "heroId": "guanyu",
+              "level": 15,
+              "star": 1
+            },
+            {
+              "heroId": "zhugeliang",
+              "level": 15,
+              "star": 1
+            },
+            {
+              "heroId": "huangzhong",
+              "level": 14,
+              "star": 1
+            }
+          ]
+        },
+        {
+          "id": "red_sail",
+          "name": "赤帆盟会",
+          "formation": [
+            {
+              "heroId": "sunce",
+              "level": 18,
+              "star": 2
+            },
+            {
+              "heroId": "ganning",
+              "level": 18,
+              "star": 2
+            },
+            {
+              "heroId": "zhouyu",
+              "level": 17,
+              "star": 2
+            },
+            {
+              "heroId": "taishici",
+              "level": 16,
+              "star": 2
+            },
+            {
+              "heroId": "xiaoqiao",
+              "level": 16,
+              "star": 2
+            }
+          ]
+        },
+        {
+          "id": "moon_sword",
+          "name": "照月剑庭",
+          "formation": [
+            {
+              "heroId": "shentinglan",
+              "level": 20,
+              "star": 2
+            },
+            {
+              "heroId": "zhaoyun",
+              "level": 19,
+              "star": 2
+            },
+            {
+              "heroId": "guchangfeng",
+              "level": 19,
+              "star": 2
+            },
+            {
+              "heroId": "suwanzhao",
+              "level": 18,
+              "star": 2
+            },
+            {
+              "heroId": "luqingshan",
+              "level": 18,
+              "star": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tier-4",
+      "minPower": 36500,
+      "opponents": [
+        {
+          "id": "grey_banners",
+          "name": "铁羽玄旗",
+          "formation": [
+            {
+              "heroId": "xiahoudun",
+              "level": 23,
+              "star": 3
+            },
+            {
+              "heroId": "zhangliao",
+              "level": 23,
+              "star": 3
+            },
+            {
+              "heroId": "caocao",
+              "level": 22,
+              "star": 3
+            },
+            {
+              "heroId": "simayi",
+              "level": 22,
+              "star": 3
+            },
+            {
+              "heroId": "huatuo",
+              "level": 21,
+              "star": 3
+            }
+          ]
+        },
+        {
+          "id": "star_court",
+          "name": "摘星武院",
+          "formation": [
+            {
+              "heroId": "zhangfei",
+              "level": 26,
+              "star": 3
+            },
+            {
+              "heroId": "guanyu",
+              "level": 26,
+              "star": 3
+            },
+            {
+              "heroId": "zhugeliang",
+              "level": 25,
+              "star": 3
+            },
+            {
+              "heroId": "zhaoyun",
+              "level": 25,
+              "star": 3
+            },
+            {
+              "heroId": "huangzhong",
+              "level": 24,
+              "star": 3
+            }
+          ]
+        },
+        {
+          "id": "night_ford",
+          "name": "夜渡长歌",
+          "formation": [
+            {
+              "heroId": "lvbu",
+              "level": 30,
+              "star": 4
+            },
+            {
+              "heroId": "sunce",
+              "level": 29,
+              "star": 4
+            },
+            {
+              "heroId": "diaochan",
+              "level": 29,
+              "star": 4
+            },
+            {
+              "heroId": "shentinglan",
+              "level": 28,
+              "star": 4
+            },
+            {
+              "heroId": "suwanzhao",
+              "level": 28,
+              "star": 4
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
