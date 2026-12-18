@@ -1,0 +1,155 @@
+{
+  "maxLevel": 5,
+  "upgradeCoinCosts": [
+    1800,
+    3300,
+    5500,
+    8500,
+    12500
+  ],
+  "items": [
+    {
+      "id": "sig_caocao",
+      "name": "倚天气刃",
+      "heroId": "caocao",
+      "baseBonus": {
+        "atk": 0.04
+      },
+      "perLevelBonus": {
+        "atk": 0.022
+      }
+    },
+    {
+      "id": "sig_simayi",
+      "name": "玄谋令",
+      "heroId": "simayi",
+      "baseBonus": {
+        "def": 0.04
+      },
+      "perLevelBonus": {
+        "def": 0.022
+      }
+    },
+    {
+      "id": "sig_guanyu",
+      "name": "青龙偃月刀",
+      "heroId": "guanyu",
+      "baseBonus": {
+        "atk": 0.04
+      },
+      "perLevelBonus": {
+        "atk": 0.022
+      }
+    },
+    {
+      "id": "sig_zhugeliang",
+      "name": "八阵羽扇",
+      "heroId": "zhugeliang",
+      "baseBonus": {
+        "atk": 0.04
+      },
+      "perLevelBonus": {
+        "atk": 0.022
+      }
+    },
+    {
+      "id": "sig_zhouyu",
+      "name": "赤壁韵琴",
+      "heroId": "zhouyu",
+      "baseBonus": {
+        "atk": 0.04
+      },
+      "perLevelBonus": {
+        "atk": 0.022
+      }
+    },
+    {
+      "id": "sig_sunce",
+      "name": "破潮霸王枪",
+      "heroId": "sunce",
+      "baseBonus": {
+        "hp": 0.04
+      },
+      "perLevelBonus": {
+        "hp": 0.022
+      }
+    },
+    {
+      "id": "sig_lvbu",
+      "name": "方天画戟",
+      "heroId": "lvbu",
+      "baseBonus": {
+        "atk": 0.04
+      },
+      "perLevelBonus": {
+        "atk": 0.022
+      }
+    },
+    {
+      "id": "sig_diaochan",
+      "name": "回雪流光绫",
+      "heroId": "diaochan",
+      "baseBonus": {
+        "hp": 0.04
+      },
+      "perLevelBonus": {
+        "hp": 0.022
+      }
+    },
+    {
+      "id": "sig_shentinglan",
+      "name": "听澜剑",
+      "heroId": "shentinglan",
+      "baseBonus": {
+        "atk": 0.04
+      },
+      "perLevelBonus": {
+        "atk": 0.022
+      }
+    },
+    {
+      "id": "sig_guchangfeng",
+      "name": "长风古剑",
+      "heroId": "guchangfeng",
+      "baseBonus": {
+        "def": 0.04
+      },
+      "perLevelBonus": {
+        "def": 0.022
+      }
+    },
+    {
+      "id": "iron_blade",
+      "name": "玄铁剑",
+      "heroId": null,
+      "baseBonus": {
+        "atk": 0.025
+      },
+      "perLevelBonus": {
+        "atk": 0.017
+      }
+    },
+    {
+      "id": "silk_armor",
+      "name": "金丝软甲",
+      "heroId": null,
+      "baseBonus": {
+        "hp": 0.025
+      },
+      "perLevelBonus": {
+        "hp": 0.017
+      }
+    },
+    {
+      "id": "jade_token",
+      "name": "琢玉佩",
+      "heroId": null,
+      "baseBonus": {
+        "def": 0.025
+      },
+      "perLevelBonus": {
+        "def": 0.017
+      }
+    }
+  ]
+}

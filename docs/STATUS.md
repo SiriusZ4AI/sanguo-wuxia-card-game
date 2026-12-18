@@ -3,7 +3,7 @@
 最后更新：2026-12-18（Muse）
 
 ## 当前批次
-第二批完成（升星/装备/缘分/阵营克制/商城/VIP/签到/每日任务/体力扫荡 + 立绘动效），待发布验证后进入第三批。第一批已发布 GitHub Pages：https://siriusz4ai.github.io/sanguo-wuxia-card-game/
+第三批集成完成待推送：挂机收益、试炼塔30层、精英关、突破/觉醒、专属神兵（存档 v3）。Dot PR #11/#12 内容已手工合并进本地，29 测试通过。第一批已发布 GitHub Pages：https://siriusz4ai.github.io/sanguo-wuxia-card-game/
 Sirius 2026-12-18 指令：立绘与整体动效做出来之前不用再找他试玩，一直做下去；Muse 额度到 80% 时提醒他（当时约 15%，12/23 重置）。
 
 ## 已完成

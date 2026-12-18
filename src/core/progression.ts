@@ -1,5 +1,7 @@
 import { BALANCE, EQUIPMENT, heroDef } from './data';
 import { BASE_STAR, STAR_GROWTH, starOf } from './stars';
+import { applyArtifactAndAwakening, artifactBonuses, type ArtifactState } from './artifact';
+import { awakeningBonuses } from './awakening';
 import type { OwnedHero } from './types';
 
 export interface Stats { atk: number; hp: number; def: number; speed: number }
@@ -28,8 +30,10 @@ export function enhanceCost(level: number): number {
 }
 
 /** 战力：攻防血加权，UI 与 sim 共用同一口径。 */
-export function powerOf(hero: OwnedHero): number {
-  const s = statsAt(hero.id, hero.level, starOf(hero), hero.equip);
+export function powerOf(hero: OwnedHero, artifacts?: ArtifactState): number {
+  const base = statsAt(hero.id, hero.level, starOf(hero), hero.equip);
+  const s = applyArtifactAndAwakening(base, awakeningBonuses(hero).stats,
+    artifacts ? artifactBonuses(artifacts, hero.id) : {});
   return Math.round(s.atk * 6 + s.hp * 0.6 + s.def * 4 + s.speed * 2);
 }
 

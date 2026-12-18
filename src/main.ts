@@ -5,6 +5,10 @@ import { buyStamina, claimTask, recordDaily, refreshStamina, signIn, spendStamin
 import { SHOP, buyOffer, claimGrowthMilestone, claimMonthlyDaily, offerRemaining, shopState, vipLevel } from './core/shop';
 import { MAX_STAR, nextStarCost, starOf, starUp } from './core/stars';
 import { bondProgress } from './core/bonds';
+import { IDLE, TOWER, claimIdle, highestClearedChapter, idleAccrual } from './core/idle';
+import { MAX_AWAKENING, awakeningBonuses, awakeningRank, awaken, nextAwakeningCost } from './core/awakening';
+import * as artifactModule from './core/artifact';
+import { artifactBonuses, artifactUpgradeCost, availableArtifacts, equipArtifact, upgradeArtifact } from './core/artifact';
 import { pull, type PullResult} from './core/gacha';
 import { enemyFormation, playerFormation, runBattle, type BattleResult } from './core/battle';
 import { enhanceCost, levelUpCost, levelUpCostTo, powerOf, statsAt } from './core/progression';
@@ -36,7 +40,7 @@ let tab: Tab = 'stages';
 let selectedSlot = 0;
 let detailHero: string | null = null;
 let lastPull: PullResult[] | null = null;
-let battleView: { stage: StageDef; result: BattleResult; step: number; timer?: number; rewardText: string} | null = null;
+let battleView: { title: string; subtitle: string; result: BattleResult; step: number; timer?: number; rewardText: string } | null = null;
 
 function toast(msg: string) {
 document.getElementById('toast')?.remove();
@@ -60,7 +64,7 @@ return `<div class="hero-card f-${d.faction} r-${d.rarity} pop" data-action="det
 }
 
 function teamPower(): number {
-return save.formation.reduce((sum, id) => sum + (id && save.heroes[id]? powerOf(save.heroes[id]): 0), 0);
+return save.formation.reduce((sum, id) => sum + (id && save.heroes[id]? powerOf(save.heroes[id], save.artifacts): 0), 0);
 }
 
 function render() {
@@ -107,6 +111,32 @@ html += `<div class="stage ${unlocked? '': 'locked'}">
 <div class="muted">敌军 Lv.${stage.enemyLevel}：${esc(foes)}<br/>奖励 铜钱 ${fmt(stage.rewards.coins)} · 元宝 ${stage.rewards.ingots}${cleared? '': ` · 首通额外 元宝 ${stage.firstClear.ingots}`}</div></div>
 <div class="row" style="flex-direction:column;gap:6px"><button class="btn small" data-action="challenge" data-id="${stage.id}" ${unlocked ? '' : 'disabled'}>${cleared ? '再战' : '出战'} ⚡${DAILY.stamina.stageCost}</button>${cleared ? `<button class="btn ghost small" data-action="sweep" data-id="${stage.id}">扫荡 ⚡${DAILY.stamina.sweepCost}</button>` : ''}</div></div>`;
 }
+const chapter = highestClearedChapter(save);
+html += '<h2>精英关</h2>';
+for (const elite of TOWER.eliteStages) {
+  const unlocked = chapter >= elite.chapter;
+  const cleared = (save.eliteCleared ?? []).includes(elite.id);
+  html += `<div class="stage ${unlocked ? '' : 'locked'}"><div class="grow">
+    <div class="nm">${elite.name}${elite.boss ? ' · BOSS' : ''} ${cleared ? '✓' : unlocked ? '' : '🔒'}</div>
+    <div class="muted">第${elite.chapter}章精英 · 敌军 Lv.${elite.enemyLevel}：${elite.enemies.map((id) => heroDef(id).name).join('、')}<br/>
+    奖励 铜钱 ${fmt(elite.rewards.coins)} · 元宝 ${elite.rewards.ingots}${cleared ? '' : ` · 首通额外 元宝 ${elite.firstClear.ingots}`}${unlocked ? '' : ` · 通关第${elite.chapter}章解锁`}</div></div>
+    <button class="btn small" data-action="challenge-elite" data-id="${elite.id}" ${unlocked ? '' : 'disabled'}>出战 ⚡${DAILY.stamina.stageCost}</button></div>`;
+}
+html += `<h2>试炼塔（已通 ${save.towerCleared ?? 0}/${TOWER.floors.length} 层）</h2>`;
+if (chapter < TOWER.minClearedChapter) {
+  html += `<div class="card muted">通关第 ${TOWER.minClearedChapter} 章后解锁试炼塔。</div>`;
+} else {
+  const next = (save.towerCleared ?? 0) + 1;
+  for (const floor of TOWER.floors) {
+    if (floor.floor > next + 2) break;
+    const cleared = floor.floor <= (save.towerCleared ?? 0);
+    const unlocked = floor.floor <= next;
+    html += `<div class="stage ${unlocked ? '' : 'locked'}"><div class="grow">
+      <div class="nm">第 ${floor.floor} 层${floor.boss ? ' · BOSS' : ''} ${cleared ? '✓' : unlocked ? '' : '🔒'}</div>
+      <div class="muted">敌军 Lv.${floor.enemyLevel}：${floor.enemies.map((id) => heroDef(id).name).join('、')}${cleared ? '' : `<br/>首通 铜钱 ${fmt(floor.firstClear.coins)} · 元宝 ${floor.firstClear.ingots}`}</div></div>
+      <button class="btn small" data-action="challenge-tower" data-id="${floor.floor}" ${unlocked ? '' : 'disabled'}>${cleared ? '再战' : '挑战'}</button></div>`;
+  }
+}
 return html;
 }
 
@@ -132,9 +162,9 @@ return html;
 }
 
 function viewHeroes(): string {
-const owned = Object.values(save.heroes).sort((a, b) => powerOf(b) - powerOf(a));
+const owned = Object.values(save.heroes).sort((a, b) => powerOf(b, save.artifacts) - powerOf(a, save.artifacts));
 return `<h2>我的武将（${owned.length}/${HEROES.length}）</h2>
-<div class="hero-grid">${owned.map((h) => heroCard(h.id, `<div class="sub">战力 ${fmt(powerOf(h))}${h.shards? ` · 碎片 ${h.shards}`: ''}</div>`)).join('')}</div>
+<div class="hero-grid">${owned.map((h) => heroCard(h.id, `<div class="sub">战力 ${fmt(powerOf(h, save.artifacts))}${h.shards? ` · 碎片 ${h.shards}`: ''}</div>`)).join('')}</div>
 <p class="muted" style="margin-top:12px">点卡面看详情和升级。升星、缘分、装备在第二批。</p>`;
 }
 
@@ -144,7 +174,7 @@ const id = save.formation[i];
 return `<div><div class="slot ${selectedSlot === i? 'sel': ''}" data-action="slot" data-id="${i}">${id? heroCard(id): '<span>空位<br/>点选后从下方选将</span>'}</div>
 <div class="slot-label">${i < 2? '前排': '后排'} ${i + 1}</div></div>`;
 };
-const bench = Object.values(save.heroes).sort((a, b) => powerOf(b) - powerOf(a));
+const bench = Object.values(save.heroes).sort((a, b) => powerOf(b, save.artifacts) - powerOf(a, save.artifacts));
 return `<h2>布阵 · 战力 ${fmt(teamPower())}</h2>
 <div class="slots"><div></div>${slotHtml(0)}${slotHtml(1)}</div>
 <div class="slots">${slotHtml(2)}${slotHtml(3)}${slotHtml(4)}</div>
@@ -153,7 +183,7 @@ return `<h2>布阵 · 战力 ${fmt(teamPower())}</h2>
 <button class="btn ghost small" data-action="clear-slot">清空选中槽位</button>
 </div>
 <h2>选将上阵（点武将填入选中槽位）</h2>
-<div class="hero-grid">${bench.map((h) => heroCard(h.id, `<div class="sub">${save.formation.includes(h.id)? '已上阵': `战力 ${fmt(powerOf(h))}`}</div>`)).join('')}</div>
+<div class="hero-grid">${bench.map((h) => heroCard(h.id, `<div class="sub">${save.formation.includes(h.id)? '已上阵': `战力 ${fmt(powerOf(h, save.artifacts))}`}</div>`)).join('')}</div>
 <h2>阵容缘分</h2>
 ${bondProgress(save.formation).map((b) => `<div class="stage"><div class="grow"><div class="nm">${b.name} ${b.active ? '<span style="color:var(--gold)">已激活</span>' : ''}</div>
 <div class="muted">${b.members.map((id) => heroDef(id).name).join('、') || '无成员上阵'}（${b.members.length}/${b.minMembers}）· ${Object.entries(b.bonus).map(([k, v]) => `${k === 'atk' ? '攻击' : k === 'hp' ? '生命' : '防御'} +${Math.round((v ?? 0) * 100)}%`).join(' ')}</div></div></div>`).join('')}
@@ -199,11 +229,21 @@ function viewShop(): string {
   return html;
 }
 
+function applyStats(base: ReturnType<typeof statsAt>, owned: SaveData['heroes'][string]) {
+  const { applyArtifactAndAwakening } = artifactModule;
+  return applyArtifactAndAwakening(base, awakeningBonuses(owned).stats, artifactBonuses(save.artifacts, owned.id));
+}
+
 function viewDaily(): string {
   refreshStamina(save);
   const signed = save.signIn.lastDate === todayKey();
   const nextReward = DAILY.signInRewards[save.signIn.totalDays % DAILY.signInRewards.length];
-  let html = `<h2>体力</h2><div class="card row"><div class="grow"><div style="font-size:17px;font-weight:700">⚡ ${save.stamina}/${DAILY.stamina.max}</div>
+  const idle = idleAccrual(save);
+  let html = `<h2>挂机收益</h2><div class="card row"><div class="grow">
+    <div style="font-size:17px;font-weight:700">${idle.tierChapter > 0 ? `已积累 ${idle.hours.toFixed(1)} 小时` : '通关第 1 章后解锁挂机'}</div>
+    <div class="muted">${idle.tierChapter > 0 ? `铜钱 +${fmt(idle.coins)} · 元宝 +${idle.ingots} · 碎片银行 +${idle.shards.toFixed(1)}（离线封顶 ${IDLE.maxOfflineHours} 小时）` : '挂机按已通关最高章节产出铜钱、元宝和碎片'}</div></div>
+    <button class="btn small" data-action="claim-idle" ${idle.coins + idle.ingots > 0 ? '' : 'disabled'}>领取</button></div>
+  <h2>体力</h2><div class="card row"><div class="grow"><div style="font-size:17px;font-weight:700">⚡ ${save.stamina}/${DAILY.stamina.max}</div>
     <div class="muted">每 ${DAILY.stamina.regenMinutesPerPoint} 分钟恢复 1 点 · 推图/扫荡每次 ${DAILY.stamina.stageCost} 点</div></div>
     <button class="btn small" data-action="buy-stamina">◆${DAILY.stamina.buyWithIngots.cost} 买 ${DAILY.stamina.buyWithIngots.amount} 体力</button></div>
   <h2>签到（已签 ${save.signIn.totalDays} 天）</h2><div class="card">
@@ -248,7 +288,8 @@ function viewDetail(id: string): string {
 const d = heroDef(id);
 const owned = save.heroes[id];
 if (!owned) return '';
-const s = statsAt(id, owned.level, starOf(owned), owned.equip);
+const sBase = statsAt(id, owned.level, starOf(owned), owned.equip);
+const s = applyStats(sBase, owned);
 const maxed = owned.level >= BALANCE.maxLevel;
 const cost1 = maxed? 0: levelUpCost(owned.level);
 const to10 = Math.min(BALANCE.maxLevel, owned.level + 10);
@@ -256,7 +297,7 @@ const cost10 = levelUpCostTo(owned.level, to10);
 return `<div class="modal" data-action="close-detail"><div class="sheet" data-stop="1">
 <div class="row"><div style="width:110px">${heroCard(id)}</div>
 <div class="grow"><div style="font-size:20px;font-weight:800">${esc(d.name)} <span class="badge">${d.faction}</span><span class="badge">${d.rarity}</span><span class="badge">${d.role}</span></div>
-<div class="muted">Lv.${owned.level}/${BALANCE.maxLevel} · ${'★'.repeat(starOf(owned))}${'☆'.repeat(MAX_STAR - starOf(owned))} · 战力 ${fmt(powerOf(owned))} · 碎片 ${owned.shards}<br/>
+<div class="muted">Lv.${owned.level}/${BALANCE.maxLevel} · ${'★'.repeat(starOf(owned))}${'☆'.repeat(MAX_STAR - starOf(owned))} · 战力 ${fmt(powerOf(owned, save.artifacts))} · 碎片 ${owned.shards}<br/>
 攻击 ${s.atk} · 生命 ${s.hp} · 防御 ${s.def} · 速度 ${s.speed}<br/>
 技能${d.skill.kind === 'heal'? '治疗': '伤害'} ×${d.skill.multiplier}${d.tags.length? `<br/>${d.tags.map(esc).join(' · ')}`: ''}</div></div></div>
 <div class="row wrap" style="margin-top:16px">
@@ -267,6 +308,21 @@ return `<div class="modal" data-action="close-detail"><div class="sheet" data-st
 <div class="row wrap" style="margin-top:10px">${nextStarCost(owned) === null
   ? '<span class="badge">已满星</span>'
   : `<button class="btn small" data-action="star-up" ${owned.shards < (nextStarCost(owned) ?? 0) ? 'disabled' : ''}>升星（碎片 ${owned.shards}/${nextStarCost(owned)}）</button>`}</div>
+<h2>突破</h2>
+<div class="stage"><div class="grow"><div class="nm">突破 ${awakeningRank(owned)}/${MAX_AWAKENING} 阶</div>
+<div class="muted">${nextAwakeningCost(owned) ? `下一阶：碎片 ${owned.shards}/${nextAwakeningCost(owned)!.shards} · 铜钱 ◎${fmt(nextAwakeningCost(owned)!.coins)}，全属性与技能倍率提升` : '已满阶'}</div></div>
+<button class="btn small" data-action="awaken" ${nextAwakeningCost(owned) && owned.shards >= nextAwakeningCost(owned)!.shards && save.coins >= nextAwakeningCost(owned)!.coins ? '' : 'disabled'}>突破</button></div>
+<h2>专属神兵</h2>
+${availableArtifacts(save.heroes).filter((a) => a.heroId === null || a.heroId === id).map((a) => {
+  const equipped = save.artifacts.equippedByHero[id] === a.id;
+  const lv = save.artifacts.levels[a.id] ?? 0;
+  const cost = artifactUpgradeCost(save.artifacts, a.id);
+  return `<div class="stage"><div class="grow"><div class="nm">${a.name} Lv.${lv}${a.heroId ? ' · 专属' : ' · 通用'}${equipped ? ' <span style="color:var(--gold)">已装备</span>' : ''}</div>
+  <div class="muted">${Object.entries(artifactBonuses(save.artifacts, id)).length && equipped ? '加成生效中' : '装备后生效'}</div></div>
+  <div class="row" style="flex-direction:column;gap:6px">
+  <button class="btn small" data-action="equip-artifact" data-id="${equipped ? '' : a.id}">${equipped ? '卸下' : '装备'}</button>
+  <button class="btn ghost small" data-action="upgrade-artifact" data-id="${a.id}" ${cost !== null && save.coins >= cost ? '' : 'disabled'}>${cost === null ? '满级' : `升级 ◎${fmt(cost)}`}</button></div></div>`;
+}).join('')}
 <h2>装备强化</h2>
 ${EQUIPMENT.slots.map((slot) => {
   const lv = owned.equip?.[slot.id] ?? 0;
@@ -312,7 +368,7 @@ function viewBattle(): string {
   const logHtml = bv.result.events.slice(0, bv.step).map((ev) =>
     `<div class="${ev.skill ? 'skill' : ''}">[第${ev.round}回合] ${esc(ev.text)}</div>`).join('');
   return `<div class="modal"><div class="sheet">
-    <div class="row"><div class="grow" style="font-size:17px;font-weight:800">${bv.stage.name} · ${esc(bv.stage.chapterName)}</div>
+    <div class="row"><div class="grow" style="font-size:17px;font-weight:800">${esc(bv.title)} · ${esc(bv.subtitle)}</div>
     ${done ? `<span class="${bv.result.win ? 'win' : 'lose'}">${bv.result.win ? '胜 利' : '败 北'}</span>` : `<span class="muted">第 ${bv.result.events[Math.min(bv.step, bv.result.events.length - 1)]?.round ?? 1} 回合</span>`}</div>
     <div class="arena">${lastEvent?.skill && !done ? `<div class="skill-banner">${esc(heroDef(lastEvent.actorId).name)} · ${esc(lastEvent.skillName ?? '')}</div>` : ''}${teamHtml(bv.result.enemyTeam, '敌军')}${teamHtml(bv.result.playerTeam, '我军')}</div>
     <div class="log" id="battle-log">${logHtml || '<div class="muted">战斗开始…</div>'}</div>
@@ -323,27 +379,16 @@ function viewBattle(): string {
     </div></div></div>`;
 }
 
-function challenge(stage: StageDef) {
-  if (!spendStamina(save, DAILY.stamina.stageCost)) { toast('体力不够，去日常页买体力或等恢复'); tab = 'daily'; render(); return; }
-  recordDaily(save, 'stages');
+function startBattle(title: string, subtitle: string, enemies: string[], enemyLevel: number, onWin: () => string) {
   const ids = save.formation.filter((id): id is string => !!id && !!save.heroes[id]);
   if (!ids.length) { toast('先布阵上阵武将'); tab = 'formation'; render(); return; }
   const player = playerFormation(save);
-  const enemy = enemyFormation(stage.enemies, stage.enemyLevel);
-  const seed = (Date.now() % 2147483647) ^ (stage.id.charCodeAt(0) * 1000 + stage.enemyLevel);
+  const enemy = enemyFormation(enemies, enemyLevel);
+  const seed = (Date.now() % 2147483647) ^ (title.charCodeAt(0) * 1000 + enemyLevel);
   const result = runBattle(player, enemy, mulberry32(seed));
-  let rewardText = '';
-  if (result.win) {
-    const first = !save.clearedStages.includes(stage.id);
-    const coins = stage.rewards.coins + (first ? stage.firstClear.coins : 0);
-    const ingots = stage.rewards.ingots + (first ? stage.firstClear.ingots : 0);
-    save.coins += coins;
-    save.ingots += ingots;
-    if (first) save.clearedStages.push(stage.id);
-    rewardText = `${first ? '首通！' : ''}获得 铜钱 +${fmt(coins)} · 元宝 +${ingots}`;
-    persist();
-  }
-  battleView = { stage, result, step: 0, rewardText };
+  const rewardText = result.win ? onWin() : '';
+  if (result.win) persist();
+  battleView = { title, subtitle, result, step: 0, rewardText };
   render();
   battleView.timer = window.setInterval(() => {
     if (!battleView) return;
@@ -356,8 +401,53 @@ function challenge(stage: StageDef) {
   }, 420);
 }
 
+function challenge(stage: StageDef) {
+  if (!spendStamina(save, DAILY.stamina.stageCost)) { toast('体力不够，去日常页买体力或等恢复'); tab = 'daily'; render(); return; }
+  recordDaily(save, 'stages');
+  startBattle(stage.name, stage.chapterName, stage.enemies, stage.enemyLevel, () => {
+    const first = !save.clearedStages.includes(stage.id);
+    const coins = stage.rewards.coins + (first ? stage.firstClear.coins : 0);
+    const ingots = stage.rewards.ingots + (first ? stage.firstClear.ingots : 0);
+    save.coins += coins;
+    save.ingots += ingots;
+    if (first) save.clearedStages.push(stage.id);
+    return `${first ? '首通！' : ''}获得 铜钱 +${fmt(coins)} · 元宝 +${ingots}`;
+  });
+}
+
+function challengeTower(floorNum: number) {
+  const floor = TOWER.floors.find((f) => f.floor === floorNum);
+  if (!floor) return;
+  startBattle(`试炼塔 ${floor.floor} 层${floor.boss ? ' · BOSS' : ''}`, '试炼塔', floor.enemies, floor.enemyLevel, () => {
+    const first = (save.towerCleared ?? 0) < floor.floor;
+    if (first) {
+      save.towerCleared = floor.floor;
+      save.coins += floor.firstClear.coins;
+      save.ingots += floor.firstClear.ingots;
+      return `首通！获得 铜钱 +${fmt(floor.firstClear.coins)} · 元宝 +${floor.firstClear.ingots}`;
+    }
+    return '已通关过这一层，无首通奖励';
+  });
+}
+
+function challengeElite(eliteId: string) {
+  const elite = TOWER.eliteStages.find((e) => e.id === eliteId);
+  if (!elite) return;
+  if (!spendStamina(save, DAILY.stamina.stageCost)) { toast('体力不够，去日常页买体力或等恢复'); tab = 'daily'; render(); return; }
+  recordDaily(save, 'stages');
+  startBattle(elite.name, `第${elite.chapter}章精英`, elite.enemies, elite.enemyLevel, () => {
+    save.eliteCleared = save.eliteCleared ?? [];
+    const first = !save.eliteCleared.includes(elite.id);
+    const coins = elite.rewards.coins + (first ? elite.firstClear.coins : 0);
+    const ingots = elite.rewards.ingots + (first ? elite.firstClear.ingots : 0);
+    save.coins += coins;
+    save.ingots += ingots;
+    if (first) save.eliteCleared.push(elite.id);
+    return `${first ? '首通！' : ''}获得 铜钱 +${fmt(coins)} · 元宝 +${ingots}`;
+  });
+}
 function autoFormation() {
-  const sorted = Object.values(save.heroes).sort((a, b) => powerOf(b) - powerOf(a)).slice(0, 5);
+  const sorted = Object.values(save.heroes).sort((a, b) => powerOf(b, save.artifacts) - powerOf(a, save.artifacts)).slice(0, 5);
   const frontRoles = new Set(['坦克', '猛将']);
   const front = sorted.filter((h) => frontRoles.has(heroDef(h.id).role));
   const back = sorted.filter((h) => !frontRoles.has(heroDef(h.id).role));
@@ -401,7 +491,7 @@ app.addEventListener('click', (e) => {
       recordDaily(save, 'levelups', to - owned.level);
       owned.level = to;
       persist(); render();
-      toast(`${heroDef(detailHero).name} 升到 Lv.${to}，战力 ${fmt(powerOf(owned))}`);
+      toast(`${heroDef(detailHero).name} 升到 Lv.${to}，战力 ${fmt(powerOf(owned, save.artifacts))}`);
       break;
     }
     case 'enhance': {
@@ -414,7 +504,7 @@ app.addEventListener('click', (e) => {
       save.coins -= cost;
       owned.equip[id] = lv + 1;
       persist(); render();
-      toast(`${heroDef(detailHero).name} 装备强化到 +${lv + 1}，战力 ${fmt(powerOf(owned))}`);
+      toast(`${heroDef(detailHero).name} 装备强化到 +${lv + 1}，战力 ${fmt(powerOf(owned, save.artifacts))}`);
       break;
     }
     case 'pull': {
@@ -456,8 +546,40 @@ app.addEventListener('click', (e) => {
       if (result.ok) {
         save.heroes[detailHero] = result.hero;
         persist(); render();
-        toast(`${heroDef(detailHero).name} 升到 ${starOf(result.hero)} 星，战力 ${fmt(powerOf(result.hero))}`);
+        toast(`${heroDef(detailHero).name} 升到 ${starOf(result.hero)} 星，战力 ${fmt(powerOf(result.hero, save.artifacts))}`);
       } else toast(result.reason === 'max_star' ? '已满星' : `碎片不够，还差 ${(result.required ?? 0) - save.heroes[detailHero].shards}`);
+      break;
+    }
+    case 'challenge-tower': challengeTower(Number(id)); break;
+    case 'challenge-elite': challengeElite(id); break;
+    case 'claim-idle': {
+      const got = claimIdle(save);
+      persist(); render();
+      toast(`挂机收益：铜钱 +${fmt(got.coins)} · 元宝 +${got.ingots}${got.shardHero ? ` · ${heroDef(got.shardHero).name} 碎片 +1` : ''}`);
+      break;
+    }
+    case 'awaken': {
+      if (!detailHero) break;
+      const result = awaken(save.heroes[detailHero], save.coins);
+      if (result.ok) {
+        save.heroes[detailHero] = result.hero;
+        save.coins = result.coins;
+        persist(); render();
+        toast(`${heroDef(detailHero).name} 突破到 ${awakeningRank(result.hero)} 阶，战力 ${fmt(powerOf(result.hero, save.artifacts))}`);
+      } else toast(result.reason === 'max_rank' ? '已满阶' : result.reason === 'insufficient_shards' ? '碎片不够' : '铜钱不够');
+      break;
+    }
+    case 'equip-artifact': {
+      if (!detailHero) break;
+      const result = equipArtifact(save.artifacts, save.heroes, detailHero, id || null);
+      if (result.ok) { save.artifacts = result.state; persist(); render(); }
+      else toast('这件神兵已被其他武将装备');
+      break;
+    }
+    case 'upgrade-artifact': {
+      const result = upgradeArtifact(save.artifacts, save.heroes, id, save.coins);
+      if (result.ok) { save.artifacts = result.state; save.coins = result.coins; persist(); render(); toast('神兵升级成功'); }
+      else toast(result.reason === 'max_level' ? '神兵已满级' : '铜钱不够');
       break;
     }
     case 'sweep': {

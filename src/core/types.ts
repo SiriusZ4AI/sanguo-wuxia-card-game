@@ -20,6 +20,7 @@ export interface OwnedHero {
   shards: number;
   equip?: Record<string, number>;
   star?: number;
+  awakening?: number;
 }
 
 export interface StageDef {
@@ -33,7 +34,7 @@ export interface StageDef {
   firstClear: { coins: number; ingots: number };
 }
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 export interface SaveData {
   version: number;
@@ -50,5 +51,9 @@ export interface SaveData {
   staminaBuys: { date: string; count: number };
   signIn: { lastDate: string; totalDays: number };
   daily: { date: string; pulls: number; stages: number; levelups: number; claimed: string[] };
+  artifacts: import('./artifact').ArtifactState;
   shop?: import('./shop').ShopState;
+  idle?: { lastClaimAt: number; shardBank: number };
+  towerCleared?: number;
+  eliteCleared?: string[];
 }

@@ -1,6 +1,8 @@
 import { BALANCE, DAILY, heroDef } from './data';
 import { bondBonuses } from './bonds';
 import { starOf } from './stars';
+import { applyArtifactAndAwakening, artifactBonuses } from './artifact';
+import { awakeningBonuses } from './awakening';
 import type { SaveData } from './types';
 import { statsAt} from './progression';
 import { pick, type Rng} from './rng';
@@ -55,7 +57,7 @@ skillMultiplier: def.skill.multiplier, skillTarget: def.skill.target,
 }
 
 /** 玩家阵容：星级 + 装备 + 上阵缘分加成。 */
-export function playerFormation(save: Pick<SaveData, 'formation' | 'heroes'>): Combatant[] {
+export function playerFormation(save: Pick<SaveData, 'formation' | 'heroes' | 'artifacts'>): Combatant[] {
   const seen = new Set<string>();
   const ids = save.formation.map((id) => {
     if (!id || !Object.hasOwn(save.heroes, id) || seen.has(id)) return null;
@@ -67,6 +69,15 @@ export function playerFormation(save: Pick<SaveData, 'formation' | 'heroes'>): C
     if (!id) return [];
     const hero = save.heroes[id];
     const fighter = makeCombatant(id, hero.level, 'player', slot, starOf(hero), hero.equip);
+    const boosted = applyArtifactAndAwakening(
+      { atk: fighter.atk, hp: fighter.maxHp, def: fighter.def, speed: fighter.speed },
+      awakeningBonuses(hero).stats, artifactBonuses(save.artifacts, id));
+    fighter.atk = boosted.atk;
+    fighter.def = boosted.def;
+    fighter.speed = boosted.speed;
+    fighter.maxHp = boosted.hp;
+    fighter.hp = boosted.hp;
+    fighter.skillMultiplier *= 1 + awakeningBonuses(hero).skill;
     const boost = bonuses.get(id);
     if (boost) {
       fighter.atk = Math.round(fighter.atk * (1 + (boost.atk ?? 0)));

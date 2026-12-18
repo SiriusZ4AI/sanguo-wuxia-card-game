@@ -1,0 +1,587 @@
+{
+  "minClearedChapter": 1,
+  "floors": [
+    {
+      "floor": 1,
+      "boss": false,
+      "enemyLevel": 4,
+      "enemies": [
+        "caoren",
+        "weiyan",
+        "tangxiaoman"
+      ],
+      "firstClear": {
+        "coins": 2750,
+        "ingots": 50
+      }
+    },
+    {
+      "floor": 2,
+      "boss": false,
+      "enemyLevel": 4,
+      "enemies": [
+        "xuchu",
+        "yuanshao",
+        "xiaoqiao"
+      ],
+      "firstClear": {
+        "coins": 3200,
+        "ingots": 55
+      }
+    },
+    {
+      "floor": 3,
+      "boss": false,
+      "enemyLevel": 5,
+      "enemies": [
+        "xiahoudun",
+        "zhangliao",
+        "tangxiaoman"
+      ],
+      "firstClear": {
+        "coins": 3650,
+        "ingots": 60
+      }
+    },
+    {
+      "floor": 4,
+      "boss": false,
+      "enemyLevel": 6,
+      "enemies": [
+        "caoren",
+        "weiyan",
+        "tangxiaoman"
+      ],
+      "firstClear": {
+        "coins": 4100,
+        "ingots": 65
+      }
+    },
+    {
+      "floor": 5,
+      "boss": false,
+      "enemyLevel": 7,
+      "enemies": [
+        "xuchu",
+        "yuanshao",
+        "xiaoqiao"
+      ],
+      "firstClear": {
+        "coins": 4550,
+        "ingots": 70
+      }
+    },
+    {
+      "floor": 6,
+      "boss": false,
+      "enemyLevel": 8,
+      "enemies": [
+        "xiahoudun",
+        "zhangliao",
+        "tangxiaoman"
+      ],
+      "firstClear": {
+        "coins": 5000,
+        "ingots": 75
+      }
+    },
+    {
+      "floor": 7,
+      "boss": false,
+      "enemyLevel": 9,
+      "enemies": [
+        "caoren",
+        "weiyan",
+        "tangxiaoman"
+      ],
+      "firstClear": {
+        "coins": 5450,
+        "ingots": 80
+      }
+    },
+    {
+      "floor": 8,
+      "boss": false,
+      "enemyLevel": 10,
+      "enemies": [
+        "xuchu",
+        "yuanshao",
+        "xiaoqiao"
+      ],
+      "firstClear": {
+        "coins": 5900,
+        "ingots": 85
+      }
+    },
+    {
+      "floor": 9,
+      "boss": false,
+      "enemyLevel": 11,
+      "enemies": [
+        "xiahoudun",
+        "zhangliao",
+        "tangxiaoman"
+      ],
+      "firstClear": {
+        "coins": 6350,
+        "ingots": 90
+      }
+    },
+    {
+      "floor": 10,
+      "boss": true,
+      "enemyLevel": 14,
+      "enemies": [
+        "lvbu",
+        "xiahoudun",
+        "diaochan",
+        "tangxiaoman"
+      ],
+      "firstClear": {
+        "coins": 13300,
+        "ingots": 225
+      }
+    },
+    {
+      "floor": 11,
+      "boss": false,
+      "enemyLevel": 13,
+      "enemies": [
+        "ganning",
+        "taishici",
+        "luxun",
+        "huatuo"
+      ],
+      "firstClear": {
+        "coins": 7250,
+        "ingots": 100
+      }
+    },
+    {
+      "floor": 12,
+      "boss": false,
+      "enemyLevel": 13,
+      "enemies": [
+        "luqingshan",
+        "shentinglan",
+        "guchangfeng",
+        "suwanzhao"
+      ],
+      "firstClear": {
+        "coins": 7700,
+        "ingots": 105
+      }
+    },
+    {
+      "floor": 13,
+      "boss": false,
+      "enemyLevel": 14,
+      "enemies": [
+        "zhangfei",
+        "zhaoyun",
+        "huangzhong",
+        "xiaoqiao"
+      ],
+      "firstClear": {
+        "coins": 8150,
+        "ingots": 110
+      }
+    },
+    {
+      "floor": 14,
+      "boss": false,
+      "enemyLevel": 15,
+      "enemies": [
+        "ganning",
+        "taishici",
+        "luxun",
+        "huatuo"
+      ],
+      "firstClear": {
+        "coins": 8600,
+        "ingots": 115
+      }
+    },
+    {
+      "floor": 15,
+      "boss": false,
+      "enemyLevel": 16,
+      "enemies": [
+        "luqingshan",
+        "shentinglan",
+        "guchangfeng",
+        "suwanzhao"
+      ],
+      "firstClear": {
+        "coins": 9050,
+        "ingots": 120
+      }
+    },
+    {
+      "floor": 16,
+      "boss": false,
+      "enemyLevel": 17,
+      "enemies": [
+        "zhangfei",
+        "zhaoyun",
+        "huangzhong",
+        "xiaoqiao"
+      ],
+      "firstClear": {
+        "coins": 9500,
+        "ingots": 125
+      }
+    },
+    {
+      "floor": 17,
+      "boss": false,
+      "enemyLevel": 18,
+      "enemies": [
+        "ganning",
+        "taishici",
+        "luxun",
+        "huatuo"
+      ],
+      "firstClear": {
+        "coins": 9950,
+        "ingots": 130
+      }
+    },
+    {
+      "floor": 18,
+      "boss": false,
+      "enemyLevel": 19,
+      "enemies": [
+        "luqingshan",
+        "shentinglan",
+        "guchangfeng",
+        "suwanzhao"
+      ],
+      "firstClear": {
+        "coins": 10400,
+        "ingots": 135
+      }
+    },
+    {
+      "floor": 19,
+      "boss": false,
+      "enemyLevel": 20,
+      "enemies": [
+        "zhangfei",
+        "zhaoyun",
+        "huangzhong",
+        "xiaoqiao"
+      ],
+      "firstClear": {
+        "coins": 10850,
+        "ingots": 140
+      }
+    },
+    {
+      "floor": 20,
+      "boss": true,
+      "enemyLevel": 23,
+      "enemies": [
+        "sunce",
+        "ganning",
+        "zhouyu",
+        "luxun",
+        "huatuo"
+      ],
+      "firstClear": {
+        "coins": 17800,
+        "ingots": 275
+      }
+    },
+    {
+      "floor": 21,
+      "boss": false,
+      "enemyLevel": 22,
+      "enemies": [
+        "ganning",
+        "sunce",
+        "zhouyu",
+        "luxun",
+        "xiaoqiao"
+      ],
+      "firstClear": {
+        "coins": 11750,
+        "ingots": 150
+      }
+    },
+    {
+      "floor": 22,
+      "boss": false,
+      "enemyLevel": 22,
+      "enemies": [
+        "xiahoudun",
+        "zhangliao",
+        "simayi",
+        "caocao",
+        "huatuo"
+      ],
+      "firstClear": {
+        "coins": 12200,
+        "ingots": 155
+      }
+    },
+    {
+      "floor": 23,
+      "boss": false,
+      "enemyLevel": 23,
+      "enemies": [
+        "zhangfei",
+        "guanyu",
+        "zhaoyun",
+        "zhugeliang",
+        "huangzhong"
+      ],
+      "firstClear": {
+        "coins": 12650,
+        "ingots": 160
+      }
+    },
+    {
+      "floor": 24,
+      "boss": false,
+      "enemyLevel": 24,
+      "enemies": [
+        "ganning",
+        "sunce",
+        "zhouyu",
+        "luxun",
+        "xiaoqiao"
+      ],
+      "firstClear": {
+        "coins": 13100,
+        "ingots": 165
+      }
+    },
+    {
+      "floor": 25,
+      "boss": false,
+      "enemyLevel": 25,
+      "enemies": [
+        "xiahoudun",
+        "zhangliao",
+        "simayi",
+        "caocao",
+        "huatuo"
+      ],
+      "firstClear": {
+        "coins": 13550,
+        "ingots": 170
+      }
+    },
+    {
+      "floor": 26,
+      "boss": false,
+      "enemyLevel": 26,
+      "enemies": [
+        "zhangfei",
+        "guanyu",
+        "zhaoyun",
+        "zhugeliang",
+        "huangzhong"
+      ],
+      "firstClear": {
+        "coins": 14000,
+        "ingots": 175
+      }
+    },
+    {
+      "floor": 27,
+      "boss": false,
+      "enemyLevel": 27,
+      "enemies": [
+        "ganning",
+        "sunce",
+        "zhouyu",
+        "luxun",
+        "xiaoqiao"
+      ],
+      "firstClear": {
+        "coins": 14450,
+        "ingots": 180
+      }
+    },
+    {
+      "floor": 28,
+      "boss": false,
+      "enemyLevel": 28,
+      "enemies": [
+        "xiahoudun",
+        "zhangliao",
+        "simayi",
+        "caocao",
+        "huatuo"
+      ],
+      "firstClear": {
+        "coins": 14900,
+        "ingots": 185
+      }
+    },
+    {
+      "floor": 29,
+      "boss": false,
+      "enemyLevel": 29,
+      "enemies": [
+        "zhangfei",
+        "guanyu",
+        "zhaoyun",
+        "zhugeliang",
+        "huangzhong"
+      ],
+      "firstClear": {
+        "coins": 15350,
+        "ingots": 190
+      }
+    },
+    {
+      "floor": 30,
+      "boss": true,
+      "enemyLevel": 32,
+      "enemies": [
+        "lvbu",
+        "guanyu",
+        "shentinglan",
+        "simayi",
+        "suwanzhao"
+      ],
+      "firstClear": {
+        "coins": 22300,
+        "ingots": 325
+      }
+    }
+  ],
+  "eliteStages": [
+    {
+      "id": "elite-1-1",
+      "chapter": 1,
+      "name": "虎牢余阵",
+      "enemyLevel": 8,
+      "boss": false,
+      "enemies": [
+        "xiahoudun",
+        "zhangliao",
+        "tangxiaoman"
+      ],
+      "rewards": {
+        "coins": 5200,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 6500,
+        "ingots": 140
+      }
+    },
+    {
+      "id": "elite-1-2",
+      "chapter": 1,
+      "name": "温侯伏兵",
+      "enemyLevel": 10,
+      "boss": true,
+      "enemies": [
+        "lvbu",
+        "xiahoudun",
+        "diaochan",
+        "tangxiaoman"
+      ],
+      "rewards": {
+        "coins": 6175,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 8125,
+        "ingots": 160
+      }
+    },
+    {
+      "id": "elite-2-1",
+      "chapter": 2,
+      "name": "江上奇袭",
+      "enemyLevel": 15,
+      "boss": false,
+      "enemies": [
+        "luqingshan",
+        "shentinglan",
+        "guchangfeng",
+        "suwanzhao"
+      ],
+      "rewards": {
+        "coins": 9680,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 12100,
+        "ingots": 180
+      }
+    },
+    {
+      "id": "elite-2-2",
+      "chapter": 2,
+      "name": "赤壁火阵",
+      "enemyLevel": 17,
+      "boss": true,
+      "enemies": [
+        "sunce",
+        "ganning",
+        "zhouyu",
+        "luxun",
+        "huatuo"
+      ],
+      "rewards": {
+        "coins": 11495,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 15125,
+        "ingots": 200
+      }
+    },
+    {
+      "id": "elite-3-1",
+      "chapter": 3,
+      "name": "江湖强敌",
+      "enemyLevel": 22,
+      "boss": false,
+      "enemies": [
+        "ganning",
+        "sunce",
+        "zhouyu",
+        "luxun",
+        "xiaoqiao"
+      ],
+      "rewards": {
+        "coins": 14160,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 17700,
+        "ingots": 220
+      }
+    },
+    {
+      "id": "elite-3-2",
+      "chapter": 3,
+      "name": "诸侯会猎",
+      "enemyLevel": 24,
+      "boss": true,
+      "enemies": [
+        "lvbu",
+        "guanyu",
+        "shentinglan",
+        "simayi",
+        "suwanzhao"
+      ],
+      "rewards": {
+        "coins": 16815,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 22125,
+        "ingots": 240
+      }
+    }
+  ]
+}
