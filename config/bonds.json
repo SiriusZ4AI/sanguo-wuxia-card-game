@@ -1,0 +1,42 @@
+{
+  "bonds": [
+    {
+      "id": "peach_oath",
+      "name": "桃园结义",
+      "tag": "桃园结义",
+      "minMembers": 2,
+      "bonus": {
+        "hp": 0.1,
+        "def": 0.08
+      }
+    },
+    {
+      "id": "five_tigers",
+      "name": "五虎上将",
+      "tag": "五虎上将",
+      "minMembers": 3,
+      "bonus": {
+        "atk": 0.12
+      }
+    },
+    {
+      "id": "five_generals",
+      "name": "五子良将",
+      "tag": "五子良将",
+      "minMembers": 2,
+      "bonus": {
+        "def": 0.15
+      }
+    },
+    {
+      "id": "river_twins",
+      "name": "江东双璧",
+      "tag": "江东双璧",
+      "minMembers": 2,
+      "bonus": {
+        "atk": 0.08,
+        "hp": 0.08
+      }
+    }
+  ]
+}

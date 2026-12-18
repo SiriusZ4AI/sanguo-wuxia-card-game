@@ -1,5 +1,8 @@
 import { BALANCE, heroDef} from './data';
 import { statsAt} from './progression';
+import { bondBonuses } from './bonds';
+import { starOf } from './stars';
+import type { SaveData } from './types';
 import { pick, type Rng} from './rng';
 
 export interface Combatant {
@@ -39,15 +42,39 @@ playerTeam: Combatant[];
 enemyTeam: Combatant[];
 }
 
-export function makeCombatant(id: string, level: number, side: 'player' | 'enemy', slot: number): Combatant {
+export function makeCombatant(id: string, level: number, side: 'player' | 'enemy', slot: number, star?: number): Combatant {
 const def = heroDef(id);
-const s = statsAt(id, level);
+const s = statsAt(id, level, star);
 return {
 id, name: def.name, side, slot, level,
 atk: s.atk, def: s.def, speed: s.speed, maxHp: s.hp, hp: s.hp,
 role: def.role, skillName: def.skill.name, skillKind: def.skill.kind,
 skillMultiplier: def.skill.multiplier, skillTarget: def.skill.target,
 };
+}
+
+/** UI 接入点：战斗阵容同时应用已拥有武将的星级和上阵缘分。 */
+export function playerFormation(save: Pick<SaveData, 'formation' | 'heroes'>): Combatant[] {
+  const seen = new Set<string>();
+  const ids = save.formation.map((id) => {
+    if (!id || !Object.hasOwn(save.heroes, id) || seen.has(id)) return null;
+    seen.add(id);
+    return id;
+  });
+  const bonuses = bondBonuses(ids);
+  return ids.flatMap((id, slot) => {
+    if (!id) return [];
+    const hero = save.heroes[id];
+    const fighter = makeCombatant(id, hero.level, 'player', slot, starOf(hero));
+    const boost = bonuses.get(id);
+    if (boost) {
+      fighter.atk = Math.round(fighter.atk * (1 + (boost.atk ?? 0)));
+      fighter.def = Math.round(fighter.def * (1 + (boost.def ?? 0)));
+      fighter.maxHp = Math.round(fighter.maxHp * (1 + (boost.hp ?? 0)));
+      fighter.hp = fighter.maxHp;
+    }
+    return [fighter];
+  });
 }
 
 /** 敌方按 config 顺序布阵：坦克/猛将优先前排。 */

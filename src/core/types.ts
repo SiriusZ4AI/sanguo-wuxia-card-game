@@ -18,6 +18,8 @@ export interface OwnedHero {
   id: string;
   level: number;
   shards: number;
+  /** 升阶星数，独立于卡面稀有度；缺失按初始星处理。 */
+  star?: number;
 }
 
 export interface StageDef {
@@ -31,7 +33,7 @@ export interface StageDef {
   firstClear: { coins: number; ingots: number };
 }
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 export interface SaveData {
   version: number;
