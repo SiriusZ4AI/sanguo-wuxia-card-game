@@ -43,6 +43,7 @@ type Tab = 'stages' | 'gacha' | 'heroes' | 'formation' | 'shop' | 'arena' | 'dai
 let tab: Tab = 'stages';
 let selectedSlot = 0;
 let detailHero: string | null = null;
+let heroFilter = '全部';
 let battleSpeed = Number(localStorage.getItem('sanguo-battle-speed') ?? 1) || 1;
 let lastPull: PullResult[] | null = null;
 let battleView: { title: string; subtitle: string; result: BattleResult; step: number; timer?: number; rewardText: string; nextStageId?: string } | null = null;
@@ -181,8 +182,10 @@ return html;
 }
 
 function viewHeroes(): string {
-const owned = Object.values(save.heroes).sort((a, b) => powerOf(b, save.artifacts) - powerOf(a, save.artifacts));
-return `<h2>我的武将（${owned.length}/${HEROES.length}）</h2>
+const ownedAll = Object.values(save.heroes).sort((a, b) => powerOf(b, save.artifacts) - powerOf(a, save.artifacts));
+const owned = heroFilter === '全部' ? ownedAll : ownedAll.filter((h) => heroDef(h.id).faction === heroFilter);
+return `<h2>我的武将（${ownedAll.length}/${HEROES.length}）</h2>
+<div class="row wrap" style="margin-bottom:10px">${['全部', '魏', '蜀', '吴', '群'].map((f) => `<button class="btn ${heroFilter === f ? '' : 'ghost'} small" data-action="hero-filter" data-id="${f}">${f === '群' ? '群雄/江湖' : f}</button>`).join('')}</div>
 <div class="hero-grid">${owned.map((h) => heroCard(h.id, `<div class="sub">战力 ${fmt(powerOf(h, save.artifacts))}${h.shards? ` · 碎片 ${h.shards}`: ''}</div>`)).join('')}</div>
 <p class="muted" style="margin-top:12px">点卡面看详情：升级、升星、突破、装备、神兵都在里面。</p>
 <h2>图鉴里程碑</h2>
@@ -717,6 +720,7 @@ app.addEventListener('click', (e) => {
       toast(times ? `扫荡 ${stage.name} ×${times}：铜钱 +${fmt(stage.rewards.coins * times)} · 元宝 +${stage.rewards.ingots * times}` : '体力不够');
       break;
     }
+    case 'hero-filter': heroFilter = id; render(); break;
     case 'sweep': {
       const stage = STAGES.find((s) => s.id === id);
       if (!stage || !save.clearedStages.includes(stage.id)) break;
