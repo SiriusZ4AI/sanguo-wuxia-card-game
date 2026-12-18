@@ -43,6 +43,7 @@ type Tab = 'stages' | 'gacha' | 'heroes' | 'formation' | 'shop' | 'arena' | 'dai
 let tab: Tab = 'stages';
 let selectedSlot = 0;
 let detailHero: string | null = null;
+let battleSpeed = Number(localStorage.getItem('sanguo-battle-speed') ?? 1) || 1;
 let lastPull: PullResult[] | null = null;
 let battleView: { title: string; subtitle: string; result: BattleResult; step: number; timer?: number; rewardText: string } | null = null;
 
@@ -430,7 +431,7 @@ function viewBattle(): string {
     ${done && bv.rewardText ? `<p style="text-align:center">${esc(bv.rewardText)}</p>` : ''}
     ${done && !bv.result.win ? '<p class="muted" style="text-align:center">打不过就去招募新将、给主力升级，或调整前后排再来。</p>' : ''}
     <div class="row battle-actions" style="justify-content:center;margin-top:12px">
-      ${done ? '<button class="btn" data-action="close-battle">收兵</button>' : '<button class="btn ghost" data-action="skip-battle">跳过战斗</button>'}
+      ${done ? '<button class="btn" data-action="close-battle">收兵</button>' : `<button class="btn ghost" data-action="battle-speed">${battleSpeed}x 速度</button><button class="btn ghost" data-action="skip-battle">跳过战斗</button>`}
     </div></div></div>`;
 }
 
@@ -454,7 +455,7 @@ function startBattle(title: string, subtitle: string, enemies: string[], enemyLe
       playSound(battleView.result.win ? 'win' : 'lose');
     }
     render();
-  }, 420);
+  }, 420 / battleSpeed);
 }
 
 function challenge(stage: StageDef) {
@@ -714,6 +715,12 @@ app.addEventListener('click', (e) => {
       toast(err ?? `体力 +${DAILY.stamina.buyWithIngots.amount}`);
       break;
     }
+    case 'battle-speed':
+      battleSpeed = battleSpeed >= 3 ? 1 : battleSpeed + 1;
+      localStorage.setItem('sanguo-battle-speed', String(battleSpeed));
+      toast(`战斗速度 ${battleSpeed}x（下一场生效）`);
+      render();
+      break;
     case 'skip-battle':
       if (battleView) { clearInterval(battleView.timer); battleView.step = battleView.result.events.length; render(); }
       break;
