@@ -45,6 +45,7 @@ let selectedSlot = 0;
 let detailHero: string | null = null;
 let heroFilter = '全部';
 let battleSpeed = Number(localStorage.getItem('sanguo-battle-speed') ?? 1) || 1;
+let autoSkipBattle = localStorage.getItem('sanguo-auto-skip') === '1';
 let lastPull: PullResult[] | null = null;
 let battleView: { title: string; subtitle: string; result: BattleResult; step: number; timer?: number; rewardText: string; nextStageId?: string } | null = null;
 
@@ -340,6 +341,8 @@ let html = `<h2>存档</h2><div class="card">
 <button class="btn ghost small" data-action="reset-save">重置存档</button></div></div>
 <h2>设置</h2><div class="card row"><div class="grow">音效</div>
 <button class="btn ghost small" data-action="toggle-sound">${isMuted() ? '已静音，点开' : '已开启，点关'}</button></div>
+<div class="card row"><div class="grow">战斗直接结算（自动跳过动画）</div>
+<button class="btn ghost small" data-action="toggle-auto-skip">${autoSkipBattle ? '已开启，点关' : '已关闭，点开'}</button></div>
 <h2>更新日志</h2><div class="card muted">
 <b>第三批</b>：挂机收益、试炼塔 30 层、精英关、突破/觉醒、专属神兵。<br/>
 <b>第二批</b>：立绘与整体动效、升星、装备强化、缘分、阵营克制、模拟商城与 VIP（假钱随便充）、签到、每日任务、体力与扫荡。<br/>
@@ -443,12 +446,12 @@ function viewBattle(): string {
   return `<div class="modal"><div class="sheet battle-sheet">
     <div class="row"><div class="grow" style="font-size:17px;font-weight:800">${esc(bv.title)} · ${esc(bv.subtitle)}</div>
     ${done ? `<span class="${bv.result.win ? 'win' : 'lose'}">${bv.result.win ? '胜 利' : '败 北'}</span>` : `<span class="muted">第 ${bv.result.events[Math.min(bv.step, bv.result.events.length - 1)]?.round ?? 1} 回合</span>`}</div>
-    <div class="arena">${lastEvent?.skill && !done ? `<div class="skill-banner">${esc(heroDef(lastEvent.actorId).name)} · ${esc(lastEvent.skillName ?? '')}</div>` : ''}${teamHtml(bv.result.enemyTeam, '敌军')}${teamHtml(bv.result.playerTeam, '我军')}</div>
+    <div class="arena" data-action="skip-battle" title="点任意处跳过">${lastEvent?.skill && !done ? `<div class="skill-banner">${esc(heroDef(lastEvent.actorId).name)} · ${esc(lastEvent.skillName ?? '')}</div>` : ''}${teamHtml(bv.result.enemyTeam, '敌军')}${teamHtml(bv.result.playerTeam, '我军')}</div>
     <div class="log" id="battle-log">${logHtml || '<div class="muted">战斗开始…</div>'}</div>
     ${done && bv.rewardText ? `<p style="text-align:center">${esc(bv.rewardText)}</p>` : ''}
     ${done && !bv.result.win ? '<p class="muted" style="text-align:center">打不过就去招募新将、给主力升级，或调整前后排再来。</p>' : ''}
     <div class="row battle-actions" style="justify-content:center;margin-top:12px">
-      ${done ? `${bv.nextStageId ? `<button class="btn" data-action="next-stage" data-id="${bv.nextStageId}">下一关</button>` : ''}<button class="btn ghost" data-action="close-battle">收兵</button>` : `<button class="btn ghost" data-action="battle-speed">${battleSpeed}x 速度</button><button class="btn ghost" data-action="skip-battle">跳过战斗</button>`}
+      ${done ? `${bv.nextStageId ? `<button class="btn" data-action="next-stage" data-id="${bv.nextStageId}">下一关</button>` : ''}<button class="btn ghost" data-action="close-battle">收兵</button>` : `<button class="btn ghost" data-action="battle-speed">${battleSpeed}x 速度</button><button class="btn" data-action="skip-battle" style="flex:1;padding:14px">跳过战斗（点画面也行）</button>`}
     </div></div></div>`;
 }
 
@@ -461,8 +464,9 @@ function startBattle(title: string, subtitle: string, enemies: string[], enemyLe
   const result = runBattle(player, enemy, mulberry32(seed));
   const rewardText = result.win ? onWin() : (onLose ? onLose() : '');
   persist();
-  battleView = { title, subtitle, result, step: 0, rewardText, nextStageId: result.win ? nextStageId : undefined };
+  battleView = { title, subtitle, result, step: autoSkipBattle ? result.events.length : 0, rewardText, nextStageId: result.win ? nextStageId : undefined };
   render();
+  if (autoSkipBattle) { playSound(result.win ? 'win' : 'lose'); return; }
   battleView.timer = window.setInterval(() => {
     if (!battleView) return;
     battleView.step++;
@@ -660,6 +664,11 @@ app.addEventListener('click', (e) => {
       break;
     }
     case 'toggle-sound': toggleMuted(); render(); break;
+    case 'toggle-auto-skip':
+      autoSkipBattle = !autoSkipBattle;
+      localStorage.setItem('sanguo-auto-skip', autoSkipBattle ? '1' : '0');
+      render();
+      break;
     case 'challenge-arena': {
       save.arena = arenaDailyState(save.arena, Date.now());
       if (save.arena.challenges >= ARENA.dailyLimit) { toast('今日竞技场次数用完'); break; }
