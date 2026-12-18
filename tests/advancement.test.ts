@@ -47,7 +47,7 @@ describe('阵容缘分', () => {
 });
 
 describe('存档迁移', () => {
-  it('v1 补初始星，保留旧资源、布阵、碎片、通关与保底；v2 导出导入保留升星', () => {
+  it('v1 补初始星，保留旧资源、布阵、碎片、通关与保底；v3 导出导入保留升星', () => {
     const old = newSave(23);
     old.version = 1;
     old.coins = 42;
@@ -55,7 +55,7 @@ describe('存档迁移', () => {
     old.clearedStages = ['1-1'];
     old.heroes.zhangfei = { id: 'zhangfei', level: 9, shards: 35 };
     const updated = migrateSave(old);
-    expect(updated.version).toBe(2);
+    expect(updated.version).toBe(3);
     expect(updated).toMatchObject({ coins: 42, clearedStages: ['1-1'], formation: old.formation, gacha: { sinceSSR: 19 }, heroes: { zhangfei: { level: 9, shards: 35, star: BASE_STAR } } });
     expect(old.heroes.zhangfei.star).toBeUndefined();
     updated.heroes.zhangfei.star = BASE_STAR + 1;

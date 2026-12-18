@@ -1,4 +1,6 @@
 import { BALANCE, DAILY } from './data';
+import { newArtifactState, restoreArtifactState } from './artifact';
+import { BASE_AWAKENING, MAX_AWAKENING } from './awakening';
 import { BASE_STAR, MAX_STAR } from './stars';
 import { SAVE_VERSION, type SaveData } from './types';
 
@@ -6,7 +8,7 @@ export const SAVE_KEY = 'sanguo-wuxia-save';
 
 export function newSave(now = Date.now()): SaveData {
   const heroes: SaveData['heroes'] = {};
-  for (const id of BALANCE.starting.heroIds) heroes[id] = { id, level: 1, shards: 0, star: BASE_STAR };
+  for (const id of BALANCE.starting.heroIds) heroes[id] = { id, level: 1, shards: 0, star: BASE_STAR, awakening: BASE_AWAKENING };
   const formation: (string | null)[] = [null, null, null, null, null];
   // 张飞前排，赵云前排，小乔后排
   formation[0] = 'zhangfei';
@@ -21,6 +23,7 @@ export function newSave(now = Date.now()): SaveData {
     clearedStages: [],
     gacha: { sinceSSR: 0, sinceSR: 0, totalPulls: 0 },
     createdAt: now,
+    artifacts: newArtifactState(),
     stamina: DAILY.stamina.max,
     staminaUpdatedAt: now,
     staminaBuys: { date: '', count: 0 },
@@ -33,19 +36,23 @@ export function newSave(now = Date.now()): SaveData {
 export function migrateSave(raw: unknown): SaveData {
   if (!raw || typeof raw !== 'object') throw new Error('存档格式损坏');
   const data = raw as Partial<SaveData> & { version?: number };
-  if (typeof data.version !== 'number') throw new Error('存档缺少版本号');
+  if (typeof data.version !== 'number' || !Number.isInteger(data.version) || data.version < 1) throw new Error('存档版本无效');
   if (data.version > SAVE_VERSION) throw new Error(`存档版本 ${data.version} 高于游戏版本 ${SAVE_VERSION}，请先更新游戏`);
-  // v1 -> v2：补体力/签到/每日任务字段（下方默认值合并即完成迁移）；将来版本在此逐级迁移
+  // v1 -> v2 补体力/签到；v2 -> v3 新增突破与神兵，不改已有资源、装备或商城记录。
   const base = newSave(data.createdAt ?? Date.now());
+  const heroes = Object.fromEntries(Object.entries(data.heroes ?? base.heroes).map(([id, hero]) => {
+    const star = data.version === 1 ? BASE_STAR : (hero.star ?? BASE_STAR);
+    if (!Number.isInteger(star) || star < BASE_STAR || star > MAX_STAR) throw new Error(`武将 ${id} 星级无效`);
+    const awakening = data.version === 3 ? (hero.awakening ?? BASE_AWAKENING) : BASE_AWAKENING;
+    if (!Number.isInteger(awakening) || awakening < BASE_AWAKENING || awakening > MAX_AWAKENING) throw new Error(`武将 ${id} 突破阶数无效`);
+    return [id, { ...hero, star, awakening }];
+  }));
   return {
     ...base,
     ...data,
     version: SAVE_VERSION,
-    heroes: Object.fromEntries(Object.entries(data.heroes ?? base.heroes).map(([id, hero]) => {
-      const star = data.version === 1 ? BASE_STAR : (hero.star ?? BASE_STAR);
-      if (!Number.isInteger(star) || star < BASE_STAR || star > MAX_STAR) throw new Error(`武将 ${id} 星级无效`);
-      return [id, { ...hero, star }];
-    })),
+    heroes,
+    artifacts: data.version === 3 && data.artifacts !== undefined ? restoreArtifactState(data.artifacts, heroes) : newArtifactState(),
     formation: Array.isArray(data.formation) && data.formation.length === 5 ? data.formation : base.formation,
     clearedStages: data.clearedStages ?? [],
     gacha: { ...base.gacha, ...(data.gacha ?? {}) },
