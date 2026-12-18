@@ -1,23 +1,31 @@
-import { BALANCE, heroDef } from './data';
+import { BALANCE, EQUIPMENT, heroDef } from './data';
 import type { OwnedHero } from './types';
 
 export interface Stats { atk: number; hp: number; def: number; speed: number }
 
-export function statsAt(id: string, level: number): Stats {
+export function statsAt(id: string, level: number, equip?: Record<string, number>): Stats {
   const def = heroDef(id);
   const base = BALANCE.rarityBase[def.rarity];
   const grow = 1 + BALANCE.levelGrowthPerLevel * (level - 1);
+  const bonus = (stat: string) => {
+    const slot = EQUIPMENT.slots.find((s) => s.stat === stat);
+    return slot ? 1 + slot.perLevel * (equip?.[slot.id] ?? 0) : 1;
+  };
   return {
-    atk: Math.round(base.atk * def.atkFactor * grow),
-    hp: Math.round(base.hp * def.hpFactor * grow),
-    def: Math.round(base.def * grow),
+    atk: Math.round(base.atk * def.atkFactor * grow * bonus('atk')),
+    hp: Math.round(base.hp * def.hpFactor * grow * bonus('hp')),
+    def: Math.round(base.def * grow * bonus('def')),
     speed: def.speed,
   };
 }
 
+export function enhanceCost(level: number): number {
+  return Math.round(EQUIPMENT.enhanceCostBase * Math.pow(level + 1, EQUIPMENT.enhanceCostExponent));
+}
+
 /** 战力：攻防血加权，UI 与 sim 共用同一口径。 */
 export function powerOf(hero: OwnedHero): number {
-  const s = statsAt(hero.id, hero.level);
+  const s = statsAt(hero.id, hero.level, hero.equip);
   return Math.round(s.atk * 6 + s.hp * 0.6 + s.def * 4 + s.speed * 2);
 }
 

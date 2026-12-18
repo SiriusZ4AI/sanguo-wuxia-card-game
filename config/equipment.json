@@ -1,0 +1,1 @@
+{"enhanceCostBase":300,"enhanceCostExponent":1.4,"maxLevel":20,"slots":[{"id":"weapon","name":"武器","perLevel":0.03,"stat":"atk"},{"id":"armor","name":"防具","perLevel":0.03,"stat":"hp"},{"id":"accessory","name":"饰品","perLevel":0.04,"stat":"def"}]}

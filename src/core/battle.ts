@@ -40,9 +40,9 @@ playerTeam: Combatant[];
 enemyTeam: Combatant[];
 }
 
-export function makeCombatant(id: string, level: number, side: 'player' | 'enemy', slot: number): Combatant {
+export function makeCombatant(id: string, level: number, side: 'player' | 'enemy', slot: number, equip?: Record<string, number>): Combatant {
 const def = heroDef(id);
-const s = statsAt(id, level);
+const s = statsAt(id, level, equip);
 return {
 id, name: def.name, side, slot, level,
 atk: s.atk, def: s.def, speed: s.speed, maxHp: s.hp, hp: s.hp,

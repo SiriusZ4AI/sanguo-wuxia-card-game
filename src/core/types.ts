@@ -18,6 +18,7 @@ export interface OwnedHero {
   id: string;
   level: number;
   shards: number;
+  equip?: Record<string, number>;
 }
 
 export interface StageDef {

@@ -104,3 +104,18 @@ describe('第二批日常', () => {
     expect(migrated.stamina).toBe(DAILY.stamina.max);
   });
 });
+
+import { enhanceCost } from '../src/core/progression';
+import { statsAt } from '../src/core/progression';
+
+describe('装备强化', () => {
+  it('装备等级提升对应属性与战力', () => {
+    const bare = statsAt('guanyu', 10);
+    const geared = statsAt('guanyu', 10, { weapon: 10, armor: 10, accessory: 10 });
+    expect(geared.atk).toBeGreaterThan(bare.atk);
+    expect(geared.hp).toBeGreaterThan(bare.hp);
+    expect(powerOf({ id: 'guanyu', level: 10, shards: 0, equip: { weapon: 10 } }))
+      .toBeGreaterThan(powerOf({ id: 'guanyu', level: 10, shards: 0 }));
+    expect(enhanceCost(5)).toBeGreaterThan(enhanceCost(0));
+  });
+});

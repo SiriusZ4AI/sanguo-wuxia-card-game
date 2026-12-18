@@ -1,10 +1,10 @@
 import './style.css';
 import { portraitSVG } from './portrait';
-import { BALANCE, DAILY, GACHA, HEROES, STAGES, heroDef } from './core/data';
+import { BALANCE, DAILY, EQUIPMENT, GACHA, HEROES, STAGES, heroDef } from './core/data';
 import { buyStamina, claimTask, recordDaily, refreshStamina, signIn, spendStamina, taskProgress, todayKey } from './core/daily';
 import { pull, type PullResult} from './core/gacha';
 import { enemyFormation, makeCombatant, runBattle, type BattleResult} from './core/battle';
-import { levelUpCost, levelUpCostTo, powerOf, statsAt} from './core/progression';
+import { enhanceCost, levelUpCost, levelUpCostTo, powerOf, statsAt } from './core/progression';
 import { mulberry32} from './core/rng';
 import { SAVE_KEY, exportSaveCode, importSaveCode, migrateSave, newSave} from './core/save';
 import type { SaveData, StageDef} from './core/types';
@@ -207,7 +207,7 @@ function viewDetail(id: string): string {
 const d = heroDef(id);
 const owned = save.heroes[id];
 if (!owned) return '';
-const s = statsAt(id, owned.level);
+const s = statsAt(id, owned.level, owned.equip);
 const maxed = owned.level >= BALANCE.maxLevel;
 const cost1 = maxed? 0: levelUpCost(owned.level);
 const to10 = Math.min(BALANCE.maxLevel, owned.level + 10);
@@ -222,7 +222,17 @@ return `<div class="modal" data-action="close-detail"><div class="sheet" data-st
 <button class="btn" data-action="levelup" data-id="1" ${maxed || save.coins < cost1? 'disabled': ''}>${maxed? '已满级': `升 1 级 ◎${fmt(cost1)}`}</button>
 <button class="btn ghost" data-action="levelup" data-id="10" ${maxed || save.coins < cost10? 'disabled': ''}>升到 Lv.${to10} ◎${fmt(cost10)}</button>
 <button class="btn ghost" data-action="close-detail">关闭</button>
-</div></div></div>`;
+</div>
+<h2>装备强化</h2>
+${EQUIPMENT.slots.map((slot) => {
+  const lv = owned.equip?.[slot.id] ?? 0;
+  const cost = enhanceCost(lv);
+  const maxedEquip = lv >= EQUIPMENT.maxLevel;
+  return `<div class="stage"><div class="grow"><div class="nm">${slot.name} +${lv}</div>
+    <div class="muted">${slot.stat === 'atk' ? '攻击' : slot.stat === 'hp' ? '生命' : '防御'} +${Math.round(slot.perLevel * lv * 100)}%${maxedEquip ? '（满级）' : ` → +${Math.round(slot.perLevel * (lv + 1) * 100)}%`}</div></div>
+    <button class="btn small" data-action="enhance" data-id="${slot.id}" ${maxedEquip || save.coins < cost ? 'disabled' : ''}>${maxedEquip ? '满级' : `强化 ◎${fmt(cost)}`}</button></div>`;
+}).join('')}
+</div></div>`;
 }
 
 function viewBattle(): string {
@@ -274,7 +284,7 @@ function challenge(stage: StageDef) {
   recordDaily(save, 'stages');
   const ids = save.formation.filter((id): id is string => !!id && !!save.heroes[id]);
   if (!ids.length) { toast('先布阵上阵武将'); tab = 'formation'; render(); return; }
-  const player = save.formation.map((id, slot) => id && save.heroes[id] ? makeCombatant(id, save.heroes[id].level, 'player', slot) : null)
+  const player = save.formation.map((id, slot) => id && save.heroes[id] ? makeCombatant(id, save.heroes[id].level, 'player', slot, save.heroes[id].equip) : null)
     .filter((c): c is NonNullable<typeof c> => !!c);
   const enemy = enemyFormation(stage.enemies, stage.enemyLevel);
   const seed = (Date.now() % 2147483647) ^ (stage.id.charCodeAt(0) * 1000 + stage.enemyLevel);
@@ -349,6 +359,19 @@ app.addEventListener('click', (e) => {
       owned.level = to;
       persist(); render();
       toast(`${heroDef(detailHero).name} 升到 Lv.${to}，战力 ${fmt(powerOf(owned))}`);
+      break;
+    }
+    case 'enhance': {
+      if (!detailHero) break;
+      const owned = save.heroes[detailHero];
+      owned.equip = owned.equip ?? {};
+      const lv = owned.equip[id] ?? 0;
+      const cost = enhanceCost(lv);
+      if (lv >= EQUIPMENT.maxLevel || save.coins < cost) break;
+      save.coins -= cost;
+      owned.equip[id] = lv + 1;
+      persist(); render();
+      toast(`${heroDef(detailHero).name} 装备强化到 +${lv + 1}，战力 ${fmt(powerOf(owned))}`);
       break;
     }
     case 'pull': {
