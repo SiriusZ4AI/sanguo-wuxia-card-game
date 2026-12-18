@@ -1,5 +1,6 @@
 import './style.css';
 import { portraitSVG } from './portrait';
+import { isMuted, playSound, toggleMuted } from './sound';
 import { BALANCE, DAILY, EQUIPMENT, GACHA, HEROES, STAGES, heroDef } from './core/data';
 import { buyStamina, claimTask, recordDaily, refreshStamina, signIn, spendStamina, taskProgress, todayKey } from './core/daily';
 import { SHOP, buyOffer, claimGrowthMilestone, claimMonthlyDaily, offerRemaining, shopState, vipLevel } from './core/shop';
@@ -269,8 +270,12 @@ let html = `<h2>存档</h2><div class="card">
 <textarea id="save-code" placeholder="导出后显示在这里；导入时把存档码粘贴到这里" style="margin-top:10px"></textarea>
 <div class="row wrap" style="margin-top:10px"><button class="btn ghost small" data-action="import">导入存档码</button>
 <button class="btn ghost small" data-action="reset-save">重置存档</button></div></div>
-<h2>关于</h2><div class="card muted">第一批：招募（含保底）、武将、5 人布阵、自动战斗、前 3 章、升级、GM 面板。<br/>
-第二批预告：升星、装备、缘分、阵营克制、模拟商城与 VIP（假钱随便充）、签到、体力扫荡。<br/>
+<h2>设置</h2><div class="card row"><div class="grow">音效</div>
+<button class="btn ghost small" data-action="toggle-sound">${isMuted() ? '已静音，点开' : '已开启，点关'}</button></div>
+<h2>更新日志</h2><div class="card muted">
+<b>第三批</b>：挂机收益、试炼塔 30 层、精英关、突破/觉醒、专属神兵。<br/>
+<b>第二批</b>：立绘与整体动效、升星、装备强化、缘分、阵营克制、模拟商城与 VIP（假钱随便充）、签到、每日任务、体力与扫荡。<br/>
+<b>第一批</b>：招募（含保底）、武将、5 人布阵、自动战斗、前 3 章推图、升级、GM 面板（?gm=1）。<br/>
 iPhone 上用 Safari 打开后「分享 → 添加到主屏幕」即可当 App 玩。</div>`;
 if (GM) {
 html += `<h2>GM 面板</h2><div class="card"><div class="row wrap">
@@ -396,6 +401,7 @@ function startBattle(title: string, subtitle: string, enemies: string[], enemyLe
     if (battleView.step >= battleView.result.events.length) {
       clearInterval(battleView.timer);
       battleView.step = battleView.result.events.length;
+      playSound(battleView.result.win ? 'win' : 'lose');
     }
     render();
   }, 420);
@@ -516,6 +522,7 @@ app.addEventListener('click', (e) => {
       recordDaily(save, 'pulls', count);
       persist(); render();
       const ssr = lastPull.filter((r) => r.hero.rarity === 'SSR');
+      playSound(ssr.length ? 'ssr' : 'pull');
       if (ssr.length) toast(`出 SSR 了：${ssr.map((r) => r.hero.name).join('、')}！`);
       break;
     }
@@ -526,6 +533,7 @@ app.addEventListener('click', (e) => {
     }
     case 'buy-offer': {
       const err = buyOffer(save, id);
+      if (!err) playSound('buy');
       persist(); render();
       toast(err ?? '购买成功，奖励已到账');
       break;
@@ -582,6 +590,7 @@ app.addEventListener('click', (e) => {
       else toast(result.reason === 'max_level' ? '神兵已满级' : '铜钱不够');
       break;
     }
+    case 'toggle-sound': toggleMuted(); render(); break;
     case 'sweep': {
       const stage = STAGES.find((s) => s.id === id);
       if (!stage || !save.clearedStages.includes(stage.id)) break;
