@@ -67,3 +67,40 @@ describe('养成', () => {
     expect(levelUpCostTo(1, 11)).toBeGreaterThan(levelUpCostTo(1, 2));
   });
 });
+
+import { buyStamina, claimTask, recordDaily, refreshStamina, signIn, spendStamina } from '../src/core/daily';
+import { DAILY } from '../src/core/data';
+
+describe('第二批日常', () => {
+  it('体力消耗与恢复', () => {
+    const save = newSave(0);
+    expect(spendStamina(save, DAILY.stamina.stageCost, 0)).toBe(true);
+    expect(save.stamina).toBe(DAILY.stamina.max - DAILY.stamina.stageCost);
+    refreshStamina(save, DAILY.stamina.regenMinutesPerPoint * 60_000 * 3);
+    expect(save.stamina).toBe(DAILY.stamina.max - DAILY.stamina.stageCost + 3);
+  });
+  it('签到与每日任务只领一次', () => {
+    const save = newSave(0);
+    expect(signIn(save, 0)).toBeTruthy();
+    expect(signIn(save, 0)).toBeNull();
+    recordDaily(save, 'pulls', 1, 0);
+    expect(claimTask(save, 'pull1', 0)).toBeTruthy();
+    expect(claimTask(save, 'pull1', 0)).toBeNull();
+  });
+  it('买体力有每日上限', () => {
+    const save = newSave(0);
+    save.ingots = 100000;
+    for (let i = 0; i < DAILY.stamina.buyWithIngots.dailyLimit; i++) expect(buyStamina(save, 0)).toBeNull();
+    expect(buyStamina(save, 0)).toBeTruthy();
+  });
+  it('v1 存档迁移到 v2 不丢进度', () => {
+    const v1 = { version: 1, ingots: 777, coins: 888, heroes: { guanyu: { id: 'guanyu', level: 9, shards: 3 } },
+      formation: ['guanyu', null, null, null, null], clearedStages: ['1-1'],
+      gacha: { sinceSSR: 5, sinceSR: 2, totalPulls: 20 }, createdAt: 0 };
+    const migrated = migrateSave(v1);
+    expect(migrated.version).toBe(2);
+    expect(migrated.ingots).toBe(777);
+    expect(migrated.heroes.guanyu.level).toBe(9);
+    expect(migrated.stamina).toBe(DAILY.stamina.max);
+  });
+});

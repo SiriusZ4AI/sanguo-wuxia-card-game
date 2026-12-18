@@ -1,6 +1,7 @@
 import './style.css';
 import { portraitSVG } from './portrait';
-import { BALANCE, GACHA, HEROES, STAGES, heroDef} from './core/data';
+import { BALANCE, DAILY, GACHA, HEROES, STAGES, heroDef } from './core/data';
+import { buyStamina, claimTask, recordDaily, refreshStamina, signIn, spendStamina, taskProgress, todayKey } from './core/daily';
 import { pull, type PullResult} from './core/gacha';
 import { enemyFormation, makeCombatant, runBattle, type BattleResult} from './core/battle';
 import { levelUpCost, levelUpCostTo, powerOf, statsAt} from './core/progression';
@@ -27,7 +28,7 @@ function persist() { localStorage.setItem(SAVE_KEY, JSON.stringify(save));}
 const fmt = (n: number) => n.toLocaleString('zh-CN');
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]!));
 
-type Tab = 'stages' | 'gacha' | 'heroes' | 'formation' | 'more';
+type Tab = 'stages' | 'gacha' | 'heroes' | 'formation' | 'daily' | 'more';
 let tab: Tab = 'stages';
 let selectedSlot = 0;
 let detailHero: string | null = null;
@@ -61,12 +62,12 @@ return save.formation.reduce((sum, id) => sum + (id && save.heroes[id]? powerOf(
 
 function render() {
 if (corruptRaw!== null) return renderCorrupt();
-const tabs: [Tab, string][] = [['stages', '推图'], ['gacha', '招募'], ['heroes', '武将'], ['formation', '布阵'], ['more', GM? '更多·GM': '更多']];
+const tabs: [Tab, string][] = [['stages', '推图'], ['gacha', '招募'], ['heroes', '武将'], ['formation', '布阵'], ['daily', '日常'], ['more', GM ? '更多·GM' : '更多']];
 app.innerHTML = `
 <header><h1>三国江湖</h1>
-<div class="res"><span>◆ 元宝 ${fmt(save.ingots)}</span><span>◎ 铜钱 ${fmt(save.coins)}</span></div>
+<div class="res"><span>⚡ ${refreshStamina(save)}/${DAILY.stamina.max}</span><span>◆ ${fmt(save.ingots)}</span><span>◎ ${fmt(save.coins)}</span></div>
 </header>
-<main>${tab === 'stages'? viewStages(): tab === 'gacha'? viewGacha(): tab === 'heroes'? viewHeroes(): tab === 'formation'? viewFormation(): viewMore()}</main>
+<main>${tab === 'stages'? viewStages(): tab === 'gacha'? viewGacha(): tab === 'heroes'? viewHeroes(): tab === 'formation' ? viewFormation() : tab === 'daily' ? viewDaily() : viewMore()}</main>
 <nav>${tabs.map(([t, label]) => `<button class="${tab === t? 'on': ''}" data-action="tab" data-id="${t}">${label}</button>`).join('')}</nav>
 ${detailHero? viewDetail(detailHero): ''}
 ${battleView? viewBattle(): ''}`;
@@ -101,7 +102,7 @@ const foes = stage.enemies.map((id) => heroDef(id).name).join('、');
 html += `<div class="stage ${unlocked? '': 'locked'}">
 <div class="grow"><div class="nm">${stage.name} ${cleared? '✓': unlocked? '': '🔒'}</div>
 <div class="muted">敌军 Lv.${stage.enemyLevel}：${esc(foes)}<br/>奖励 铜钱 ${fmt(stage.rewards.coins)} · 元宝 ${stage.rewards.ingots}${cleared? '': ` · 首通额外 元宝 ${stage.firstClear.ingots}`}</div></div>
-<button class="btn small" data-action="challenge" data-id="${stage.id}" ${unlocked? '': 'disabled'}>${cleared? '再战': '出战'}</button></div>`;
+<div class="row" style="flex-direction:column;gap:6px"><button class="btn small" data-action="challenge" data-id="${stage.id}" ${unlocked ? '' : 'disabled'}>${cleared ? '再战' : '出战'} ⚡${DAILY.stamina.stageCost}</button>${cleared ? `<button class="btn ghost small" data-action="sweep" data-id="${stage.id}">扫荡 ⚡${DAILY.stamina.sweepCost}</button>` : ''}</div></div>`;
 }
 return html;
 }
@@ -151,6 +152,33 @@ return `<h2>布阵 · 战力 ${fmt(teamPower())}</h2>
 <h2>选将上阵（点武将填入选中槽位）</h2>
 <div class="hero-grid">${bench.map((h) => heroCard(h.id, `<div class="sub">${save.formation.includes(h.id)? '已上阵': `战力 ${fmt(powerOf(h))}`}</div>`)).join('')}</div>
 <p class="muted">前排先挨近战的打：坦克、猛将放前面；谋士、射手、医师放后排。</p>`;
+}
+
+function rewardText(r: { ingots?: number; coins?: number }): string {
+  return [r.ingots ? `元宝 +${r.ingots}` : '', r.coins ? `铜钱 +${fmt(r.coins)}` : ''].filter(Boolean).join(' · ');
+}
+
+function viewDaily(): string {
+  refreshStamina(save);
+  const signed = save.signIn.lastDate === todayKey();
+  const nextReward = DAILY.signInRewards[save.signIn.totalDays % DAILY.signInRewards.length];
+  let html = `<h2>体力</h2><div class="card row"><div class="grow"><div style="font-size:17px;font-weight:700">⚡ ${save.stamina}/${DAILY.stamina.max}</div>
+    <div class="muted">每 ${DAILY.stamina.regenMinutesPerPoint} 分钟恢复 1 点 · 推图/扫荡每次 ${DAILY.stamina.stageCost} 点</div></div>
+    <button class="btn small" data-action="buy-stamina">◆${DAILY.stamina.buyWithIngots.cost} 买 ${DAILY.stamina.buyWithIngots.amount} 体力</button></div>
+  <h2>签到（已签 ${save.signIn.totalDays} 天）</h2><div class="card">
+    <div class="row wrap">${DAILY.signInRewards.map((r, i) => `<span class="badge" style="${i === save.signIn.totalDays % 7 && !signed ? 'border-color:var(--gold);color:var(--gold)' : ''}">第${i + 1}天 ${rewardText(r)}</span>`).join('')}</div>
+    <div class="row" style="margin-top:12px"><button class="btn" data-action="signin" ${signed ? 'disabled' : ''}>${signed ? '今日已签到' : `签到领 ${rewardText(nextReward)}`}</button></div></div>
+  <h2>每日任务</h2>`;
+  for (const task of DAILY.dailyTasks) {
+    const prog = Math.min(taskProgress(save, task.id), task.target);
+    const claimed = save.daily.claimed.includes(task.id);
+    const done = prog >= task.target;
+    html += `<div class="stage"><div class="grow"><div class="nm">${task.name}</div>
+      <div class="muted">${prog}/${task.target} · 奖励 ${rewardText(task.reward)}</div></div>
+      <button class="btn small" data-action="claim-task" data-id="${task.id}" ${done && !claimed ? '' : 'disabled'}>${claimed ? '已领取' : '领取'}</button></div>`;
+  }
+  html += `<p class="muted">阵营克制：魏克蜀、蜀克吴、吴克魏，克制方伤害 +${DAILY.factionCounter.bonus * 100}%，群雄不参与克制。</p>`;
+  return html;
 }
 
 function viewMore(): string {
@@ -242,6 +270,8 @@ function viewBattle(): string {
 }
 
 function challenge(stage: StageDef) {
+  if (!spendStamina(save, DAILY.stamina.stageCost)) { toast('体力不够，去日常页买体力或等恢复'); tab = 'daily'; render(); return; }
+  recordDaily(save, 'stages');
   const ids = save.formation.filter((id): id is string => !!id && !!save.heroes[id]);
   if (!ids.length) { toast('先布阵上阵武将'); tab = 'formation'; render(); return; }
   const player = save.formation.map((id, slot) => id && save.heroes[id] ? makeCombatant(id, save.heroes[id].level, 'player', slot) : null)
@@ -315,6 +345,7 @@ app.addEventListener('click', (e) => {
       const cost = levelUpCostTo(owned.level, to);
       if (save.coins < cost || to === owned.level) break;
       save.coins -= cost;
+      recordDaily(save, 'levelups', to - owned.level);
       owned.level = to;
       persist(); render();
       toast(`${heroDef(detailHero).name} 升到 Lv.${to}，战力 ${fmt(powerOf(owned))}`);
@@ -326,6 +357,7 @@ app.addEventListener('click', (e) => {
       if (save.ingots < cost) { toast('元宝不够'); break; }
       save.ingots -= cost;
       lastPull = pull(save, count, mulberry32(Date.now() % 2147483647));
+      recordDaily(save, 'pulls', count);
       persist(); render();
       const ssr = lastPull.filter((r) => r.hero.rarity === 'SSR');
       if (ssr.length) toast(`出 SSR 了：${ssr.map((r) => r.hero.name).join('、')}！`);
@@ -334,6 +366,33 @@ app.addEventListener('click', (e) => {
     case 'challenge': {
       const stage = STAGES.find((s) => s.id === id);
       if (stage) challenge(stage);
+      break;
+    }
+    case 'sweep': {
+      const stage = STAGES.find((s) => s.id === id);
+      if (!stage || !save.clearedStages.includes(stage.id)) break;
+      if (!spendStamina(save, DAILY.stamina.sweepCost)) { toast('体力不够，去日常页买体力或等恢复'); tab = 'daily'; render(); break; }
+      recordDaily(save, 'stages');
+      save.coins += stage.rewards.coins;
+      save.ingots += stage.rewards.ingots;
+      persist(); render();
+      toast(`扫荡 ${stage.name}：铜钱 +${fmt(stage.rewards.coins)} · 元宝 +${stage.rewards.ingots}`);
+      break;
+    }
+    case 'signin': {
+      const reward = signIn(save);
+      if (reward) { persist(); render(); toast(`签到成功：${rewardText(reward)}`); }
+      break;
+    }
+    case 'claim-task': {
+      const reward = claimTask(save, id);
+      if (reward) { persist(); render(); toast(`任务奖励：${rewardText(reward)}`); }
+      break;
+    }
+    case 'buy-stamina': {
+      const err = buyStamina(save);
+      persist(); render();
+      toast(err ?? `体力 +${DAILY.stamina.buyWithIngots.amount}`);
       break;
     }
     case 'skip-battle':

@@ -1,4 +1,4 @@
-import { BALANCE } from './data';
+import { BALANCE, DAILY } from './data';
 import { SAVE_VERSION, type SaveData } from './types';
 
 export const SAVE_KEY = 'sanguo-wuxia-save';
@@ -20,6 +20,11 @@ export function newSave(now = Date.now()): SaveData {
     clearedStages: [],
     gacha: { sinceSSR: 0, sinceSR: 0, totalPulls: 0 },
     createdAt: now,
+    stamina: DAILY.stamina.max,
+    staminaUpdatedAt: now,
+    staminaBuys: { date: '', count: 0 },
+    signIn: { lastDate: '', totalDays: 0 },
+    daily: { date: '', pulls: 0, stages: 0, levelups: 0, claimed: [] },
   };
 }
 
@@ -29,7 +34,7 @@ export function migrateSave(raw: unknown): SaveData {
   const data = raw as Partial<SaveData> & { version?: number };
   if (typeof data.version !== 'number') throw new Error('存档缺少版本号');
   if (data.version > SAVE_VERSION) throw new Error(`存档版本 ${data.version} 高于游戏版本 ${SAVE_VERSION}，请先更新游戏`);
-  // v1 为当前版本；将来版本在此逐级迁移
+  // v1 -> v2：补体力/签到/每日任务字段（下方默认值合并即完成迁移）；将来版本在此逐级迁移
   const base = newSave(data.createdAt ?? Date.now());
   return {
     ...base,
@@ -39,6 +44,11 @@ export function migrateSave(raw: unknown): SaveData {
     formation: Array.isArray(data.formation) && data.formation.length === 5 ? data.formation : base.formation,
     clearedStages: data.clearedStages ?? [],
     gacha: { ...base.gacha, ...(data.gacha ?? {}) },
+    stamina: data.stamina ?? base.stamina,
+    staminaUpdatedAt: data.staminaUpdatedAt ?? base.staminaUpdatedAt,
+    staminaBuys: data.staminaBuys ?? base.staminaBuys,
+    signIn: data.signIn ?? base.signIn,
+    daily: data.daily ?? base.daily,
   } as SaveData;
 }
 

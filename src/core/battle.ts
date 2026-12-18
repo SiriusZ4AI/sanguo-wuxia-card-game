@@ -1,4 +1,4 @@
-import { BALANCE, heroDef} from './data';
+import { BALANCE, DAILY, heroDef } from './data';
 import { statsAt} from './progression';
 import { pick, type Rng} from './rng';
 
@@ -14,6 +14,7 @@ speed: number;
 maxHp: number;
 hp: number;
 role: string;
+faction: string;
 skillName: string;
 skillKind: 'damage' | 'heal';
 skillMultiplier: number;
@@ -45,7 +46,7 @@ const s = statsAt(id, level);
 return {
 id, name: def.name, side, slot, level,
 atk: s.atk, def: s.def, speed: s.speed, maxHp: s.hp, hp: s.hp,
-role: def.role, skillName: def.skill.name, skillKind: def.skill.kind,
+role: def.role, faction: def.faction, skillName: def.skill.name, skillKind: def.skill.kind,
 skillMultiplier: def.skill.multiplier, skillTarget: def.skill.target,
 };
 }
@@ -85,7 +86,8 @@ default: return [lowestHp(foes)];
 function dealDamage(actor: Combatant, target: Combatant, multiplier: number, rng: Rng) {
 const variance = 1 + (rng() * 2 - 1) * BALANCE.battle.damageVariance;
 const crit = rng() < BALANCE.battle.critRate;
-const raw = actor.atk * multiplier * (100 / (100 + target.def)) * variance * (crit? BALANCE.battle.critMultiplier: 1);
+const counter = (DAILY.factionCounter as Record<string, string | number>)[actor.faction] === target.faction ? 1 + DAILY.factionCounter.bonus : 1;
+const raw = actor.atk * multiplier * counter * (100 / (100 + target.def)) * variance * (crit ? BALANCE.battle.critMultiplier : 1);
 const amount = Math.max(1, Math.round(raw));
 target.hp = Math.max(0, target.hp - amount);
 return { targetId: target.id, targetSide: target.side, targetSlot: target.slot, amount, crit, heal: false, hpAfter: target.hp, maxHp: target.maxHp};

@@ -31,7 +31,7 @@ export interface StageDef {
   firstClear: { coins: number; ingots: number };
 }
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 export interface SaveData {
   version: number;
@@ -43,4 +43,9 @@ export interface SaveData {
   clearedStages: string[];
   gacha: { sinceSSR: number; sinceSR: number; totalPulls: number };
   createdAt: number;
+  stamina: number;
+  staminaUpdatedAt: number;
+  staminaBuys: { date: string; count: number };
+  signIn: { lastDate: string; totalDays: number };
+  daily: { date: string; pulls: number; stages: number; levelups: number; claimed: string[] };
 }
