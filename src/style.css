@@ -1,0 +1,67 @@
+:root{--bg:#171310;--panel:#241c15;--panel2:#2e2419;--ink:#e8dcc0;--muted:#a89878;--gold:#c9a227;--red:#b03a2e;--green:#3f7d4e}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+#app{max-width:520px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column}
+header{position:sticky;top:0;z-index:5;background:linear-gradient(#2a2016,#1d1712);padding:10px 14px;border-bottom:1px solid #4a3a22;display:flex;align-items:center;gap:10px}
+header h1{font-size:19px;margin:0;letter-spacing:4px;color:var(--gold)}
+.res{margin-left:auto;display:flex;gap:8px;font-size:13px}
+.res span{background:#0006;padding:4px 9px;border-radius:99px;border:1px solid #4a3a22}
+main{flex:1;padding:14px 14px 92px}
+nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(520px,100%);display:flex;background:#1d1712f2;border-top:1px solid #4a3a22;padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{flex:1;background:none;border:0;color:var(--muted);font-size:15px;padding:13px 0 11px;cursor:pointer}
+nav button.on{color:var(--gold);font-weight:700}
+h2{font-size:16px;color:var(--gold);letter-spacing:2px;margin:18px 0 10px}
+h2:first-child{margin-top:0}
+.card{background:var(--panel);border:1px solid #4a3a22;border-radius:12px;padding:14px;margin-bottom:12px}
+.muted{color:var(--muted);font-size:13px;line-height:1.6}
+.btn{background:linear-gradient(#8a6d1f,#6d5514);color:#fff8e1;border:1px solid var(--gold);border-radius:10px;padding:12px 18px;font-size:16px;cursor:pointer;min-height:48px}
+.btn:disabled{opacity:.45}
+.btn.ghost{background:var(--panel2);color:var(--ink);border-color:#5a482a}
+.btn.small{padding:8px 12px;font-size:14px;min-height:40px}
+.row{display:flex;gap:10px;align-items:center}
+.row.wrap{flex-wrap:wrap}
+.grow{flex:1}
+.hero-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}
+.hero-card{position:relative;border-radius:10px;padding:10px 6px 8px;text-align:center;cursor:pointer;border:2px solid #555;overflow:hidden;min-height:128px;color:#fff}
+.hero-card .big{font-size:52px;font-weight:900;line-height:1.15;text-shadow:0 2px 8px #0009;font-family:serif}
+.hero-card .nm{font-size:15px;font-weight:700;text-shadow:0 1px 4px #000}
+.hero-card .sub{font-size:11px;opacity:.92}
+.hero-card img.portrait{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.hero-card .veil{position:relative;z-index:1}
+.f-魏{background:linear-gradient(160deg,#1d3a5f,#0f2038)}
+.f-蜀{background:linear-gradient(160deg,#24513a,#122b1e)}
+.f-吴{background:linear-gradient(160deg,#6e2620,#3d130f)}
+.f-群{background:linear-gradient(160deg,#4a3566,#261a38)}
+.r-R{border-color:#8d99ae}.r-SR{border-color:#9b59d0;box-shadow:0 0 8px #9b59d066}.r-SSR{border-color:var(--gold);box-shadow:0 0 14px #c9a22788}
+.stars{color:#ffd94d;letter-spacing:2px;font-size:12px}
+.badge{display:inline-block;background:#0008;border:1px solid #ffffff44;border-radius:99px;padding:1px 8px;font-size:11px;margin:2px}
+.stage{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid #4a3a22;border-radius:12px;padding:12px;margin-bottom:9px}
+.stage.locked{opacity:.45}
+.stage .nm{font-size:16px;font-weight:700}
+.slots{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.slot{min-height:118px;border:2px dashed #5a482a;border-radius:10px;display:flex;align-items:center;justify-content:center;color:var(--muted);cursor:pointer;padding:4px}
+.slot.sel{border-color:var(--gold);background:#c9a22722}
+.slot .hero-card{width:100%;min-height:108px}
+.slot-label{font-size:12px;color:var(--muted);text-align:center;margin:4px 0 8px}
+.modal{position:fixed;inset:0;background:#000a;z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.modal .sheet{background:var(--panel);width:min(520px,100%);max-height:88dvh;overflow:auto;border-radius:16px 16px 0 0;padding:18px}
+textarea{width:100%;min-height:90px;background:#120e0a;color:var(--ink);border:1px solid #5a482a;border-radius:8px;padding:10px;font-size:12px}
+input[type=text]{width:100%;background:#120e0a;color:var(--ink);border:1px solid #5a482a;border-radius:8px;padding:11px;font-size:15px}
+#toast{position:fixed;top:64px;left:50%;transform:translateX(-50%);background:#000d;border:1px solid var(--gold);color:var(--ink);padding:10px 16px;border-radius:99px;z-index:50;font-size:14px;max-width:92vw;text-align:center}
+.arena{background:linear-gradient(#241a10,#171310);border:1px solid #4a3a22;border-radius:12px;padding:12px}
+.team{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.fighter{text-align:center;font-size:12px}
+.fighter .face{font-size:34px;font-weight:900;font-family:serif;border-radius:8px;padding:8px 0;color:#fff;text-shadow:0 1px 4px #000}
+.fighter.dead{opacity:.3;filter:grayscale(1)}
+.fighter.act .face{outline:3px solid var(--gold)}
+.hpbar{height:7px;background:#000;border-radius:99px;overflow:hidden;margin:4px 0}
+.hpbar i{display:block;height:100%;background:linear-gradient(90deg,#57a773,#8fd14f);transition:width .35s}
+.hpbar.enemy i{background:linear-gradient(90deg,#b03a2e,#e06c5a)}
+.log{height:150px;overflow:auto;background:#120e0a;border:1px solid #4a3a22;border-radius:10px;padding:10px;font-size:13px;line-height:1.7;margin-top:10px}
+.log .skill{color:var(--gold);font-weight:700}
+.gacha-banner{background:radial-gradient(circle at 50% 0,#5a4310,#241c15 70%);border:1px solid var(--gold);border-radius:14px;padding:22px 14px;text-align:center;margin-bottom:14px}
+.gacha-banner .t{font-size:26px;letter-spacing:6px;color:var(--gold);font-weight:900}
+@keyframes pop{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
+.pop{animation:pop .35s both}
+.win{color:#8fd14f;font-size:22px;font-weight:900;letter-spacing:4px}
+.lose{color:#e06c5a;font-size:22px;font-weight:900;letter-spacing:4px}

@@ -1,0 +1,135 @@
+import { BALANCE, heroDef} from './data';
+import { statsAt} from './progression';
+import { pick, type Rng} from './rng';
+
+export interface Combatant {
+id: string;
+name: string;
+side: 'player' | 'enemy';
+slot: number; // 0,1 前排；2,3,4 后排
+level: number;
+atk: number;
+def: number;
+speed: number;
+maxHp: number;
+hp: number;
+role: string;
+skillName: string;
+skillKind: 'damage' | 'heal';
+skillMultiplier: number;
+skillTarget: string;
+}
+
+export interface BattleEvent {
+round: number;
+actorId: string;
+actorSide: 'player' | 'enemy';
+actorSlot: number;
+skill: boolean;
+skillName?: string;
+hits: { targetId: string; targetSide: 'player' | 'enemy'; targetSlot: number; amount: number; crit: boolean; heal: boolean; hpAfter: number; maxHp: number}[];
+text: string;
+}
+
+export interface BattleResult {
+win: boolean;
+rounds: number;
+events: BattleEvent[];
+playerTeam: Combatant[];
+enemyTeam: Combatant[];
+}
+
+export function makeCombatant(id: string, level: number, side: 'player' | 'enemy', slot: number): Combatant {
+const def = heroDef(id);
+const s = statsAt(id, level);
+return {
+id, name: def.name, side, slot, level,
+atk: s.atk, def: s.def, speed: s.speed, maxHp: s.hp, hp: s.hp,
+role: def.role, skillName: def.skill.name, skillKind: def.skill.kind,
+skillMultiplier: def.skill.multiplier, skillTarget: def.skill.target,
+};
+}
+
+/** 敌方按 config 顺序布阵：坦克/猛将优先前排。 */
+export function enemyFormation(ids: string[], level: number): Combatant[] {
+const frontRoles = new Set(['坦克', '猛将']);
+const sorted = [...ids].sort((a, b) => Number(frontRoles.has(heroDef(b).role)) - Number(frontRoles.has(heroDef(a).role)));
+return sorted.map((id, i) => makeCombatant(id, level, 'enemy', i));
+}
+
+const alive = (team: Combatant[]) => team.filter((c) => c.hp > 0);
+const frontAlive = (team: Combatant[]) => alive(team).filter((c) => c.slot < 2);
+const backAlive = (team: Combatant[]) => alive(team).filter((c) => c.slot >= 2);
+const lowestHp = (team: Combatant[]) => alive(team).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+
+function normalTarget(actor: Combatant, foes: Combatant[], rng: Rng): Combatant {
+const front = frontAlive(foes);
+// 射手/谋士/剑客可越过前排打后排，近战必须先清前排
+const ranged = ['射手', '谋士', '剑客'].includes(actor.role);
+if (ranged && backAlive(foes).length && rng() < 0.45) return pick(rng, backAlive(foes));
+if (front.length) return lowestHp(front.length? foes.filter((c) => c.slot < 2 && c.hp > 0): foes);
+return lowestHp(foes);
+}
+
+function skillTargets(actor: Combatant, allies: Combatant[], foes: Combatant[]): Combatant[] {
+switch (actor.skillTarget) {
+case 'all': return alive(foes);
+case 'front': return frontAlive(foes).length? frontAlive(foes): alive(foes);
+case 'back': return backAlive(foes).length? backAlive(foes): alive(foes);
+case 'lowest': return [lowestHp(foes)];
+case 'allies': return alive(allies);
+default: return [lowestHp(foes)];
+}
+}
+
+function dealDamage(actor: Combatant, target: Combatant, multiplier: number, rng: Rng) {
+const variance = 1 + (rng() * 2 - 1) * BALANCE.battle.damageVariance;
+const crit = rng() < BALANCE.battle.critRate;
+const raw = actor.atk * multiplier * (100 / (100 + target.def)) * variance * (crit? BALANCE.battle.critMultiplier: 1);
+const amount = Math.max(1, Math.round(raw));
+target.hp = Math.max(0, target.hp - amount);
+return { targetId: target.id, targetSide: target.side, targetSlot: target.slot, amount, crit, heal: false, hpAfter: target.hp, maxHp: target.maxHp};
+}
+
+/**
+* 自动战斗。种子随机：同阵容同种子结果一致。
+* 每 skillEveryRounds 回合释放一次技能，其余回合普攻；医师普攻治疗血量最低队友。
+*/
+export function runBattle(player: Combatant[], enemy: Combatant[], rng: Rng): BattleResult {
+const events: BattleEvent[] = [];
+const all = [...player,...enemy];
+let round = 0;
+while (round < BALANCE.battle.maxRounds && alive(player).length && alive(enemy).length) {
+round++;
+const order = alive(all).sort((a, b) => b.speed - a.speed || a.slot - b.slot);
+for (const actor of order) {
+if (actor.hp <= 0) continue;
+const allies = actor.side === 'player'? player: enemy;
+const foes = actor.side === 'player'? enemy: player;
+if (!alive(foes).length) break;
+const useSkill = round % BALANCE.battle.skillEveryRounds === 0;
+if (useSkill && actor.skillKind === 'heal') {
+const hits = skillTargets(actor, allies, foes).map((t) => {
+const amount = Math.round(actor.atk * actor.skillMultiplier);
+t.hp = Math.min(t.maxHp, t.hp + amount);
+return { targetId: t.id, targetSide: t.side, targetSlot: t.slot, amount, crit: false, heal: true, hpAfter: t.hp, maxHp: t.maxHp};
+});
+events.push({ round, actorId: actor.id, actorSide: actor.side, actorSlot: actor.slot, skill: true, skillName: actor.skillName, hits, text: `${actor.name} 施展，全队回复`});
+} else if (useSkill) {
+const hits = skillTargets(actor, allies, foes).map((t) => dealDamage(actor, t, actor.skillMultiplier, rng));
+const kills = hits.filter((h) => h.hpAfter === 0).length;
+events.push({ round, actorId: actor.id, actorSide: actor.side, actorSlot: actor.slot, skill: true, skillName: actor.skillName, hits, text: `${actor.name} 施展${kills? `，击倒 ${kills} 人`: ''}`});
+} else if (actor.role === '医师') {
+const t = lowestHp(allies);
+const amount = Math.round(actor.atk * 0.9);
+t.hp = Math.min(t.maxHp, t.hp + amount);
+events.push({ round, actorId: actor.id, actorSide: actor.side, actorSlot: actor.slot, skill: false, hits: [{ targetId: t.id, targetSide: t.side, targetSlot: t.slot, amount, crit: false, heal: true, hpAfter: t.hp, maxHp: t.maxHp}], text: `${actor.name} 为 ${t.name} 疗伤 +${amount}`});
+} else {
+const t = normalTarget(actor, foes, rng);
+const hit = dealDamage(actor, t, 1, rng);
+events.push({ round, actorId: actor.id, actorSide: actor.side, actorSlot: actor.slot, skill: false, hits: [hit], text: `${actor.name} 攻击 ${t.name}，-${hit.amount}${hit.crit? '（暴击）': ''}${hit.hpAfter === 0? `，${t.name} 倒下`: ''}`});
+}
+}
+}
+return { win: alive(enemy).length === 0 && alive(player).length > 0, rounds: round, events, playerTeam: player, enemyTeam: enemy};
+}

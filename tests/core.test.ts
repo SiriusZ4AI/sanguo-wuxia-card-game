@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import { GACHA, STAGES } from '../src/core/data';
+import { pull } from '../src/core/gacha';
+import { enemyFormation, makeCombatant, runBattle } from '../src/core/battle';
+import { mulberry32 } from '../src/core/rng';
+import { exportSaveCode, importSaveCode, migrateSave, newSave } from '../src/core/save';
+import { levelUpCostTo, powerOf } from '../src/core/progression';
+
+describe('抽卡保底', () => {
+  it('50 抽内必出 SSR', () => {
+    const save = newSave();
+    const results = pull(save, GACHA.ssrPity, mulberry32(42));
+    expect(results.some((r) => r.hero.rarity === 'SSR')).toBe(true);
+  });
+  it('10 抽内必出 SR 以上', () => {
+    for (let seed = 1; seed <= 50; seed++) {
+      const save = newSave();
+      const results = pull(save, GACHA.srPity, mulberry32(seed));
+      expect(results.some((r) => r.hero.rarity !== 'R')).toBe(true);
+    }
+  });
+  it('重复武将转碎片', () => {
+    const save = newSave();
+    pull(save, 200, mulberry32(7));
+    const totalShards = Object.values(save.heroes).reduce((s, h) => s + h.shards, 0);
+    expect(totalShards).toBeGreaterThan(0);
+  });
+});
+
+describe('战斗', () => {
+  it('同种子结果可复现', () => {
+    const mk = () => runBattle(
+      [makeCombatant('guanyu', 10, 'player', 0), makeCombatant('zhugeliang', 10, 'player', 2)],
+      enemyFormation(['lvbu', 'diaochan'], 10),
+      mulberry32(123),
+    );
+    const a = mk(); const b = mk();
+    expect(a.win).toBe(b.win);
+    expect(a.events.map((e) => e.text)).toEqual(b.events.map((e) => e.text));
+  });
+  it('强队碾压弱队', () => {
+    const player = ['guanyu', 'zhaoyun', 'zhugeliang', 'zhouyu', 'huatuo']
+      .map((id, i) => makeCombatant(id, 30, 'player', i));
+    const result = runBattle(player, enemyFormation(STAGES[0].enemies, STAGES[0].enemyLevel), mulberry32(1));
+    expect(result.win).toBe(true);
+  });
+});
+
+describe('存档', () => {
+  it('导出/导入往返一致', () => {
+    const save = newSave();
+    save.ingots = 12345;
+    const back = importSaveCode(exportSaveCode(save));
+    expect(back.ingots).toBe(12345);
+    expect(back.heroes.zhaoyun).toBeTruthy();
+  });
+  it('坏存档抛错而不是悄悄清档', () => {
+    expect(() => migrateSave(null)).toThrow();
+    expect(() => migrateSave({ version: 999 })).toThrow();
+    expect(() => importSaveCode('nonsense')).toThrow();
+  });
+});
+
+describe('养成', () => {
+  it('升级涨战力、花费递增', () => {
+    expect(powerOf({ id: 'guanyu', level: 10, shards: 0 })).toBeGreaterThan(powerOf({ id: 'guanyu', level: 1, shards: 0 }));
+    expect(levelUpCostTo(1, 11)).toBeGreaterThan(levelUpCostTo(1, 2));
+  });
+});

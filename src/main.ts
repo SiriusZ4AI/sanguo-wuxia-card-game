@@ -1,0 +1,377 @@
+import './style.css';
+import { BALANCE, GACHA, HEROES, STAGES, heroDef} from './core/data';
+import { pull, type PullResult} from './core/gacha';
+import { enemyFormation, makeCombatant, runBattle, type BattleResult} from './core/battle';
+import { levelUpCost, levelUpCostTo, powerOf, statsAt} from './core/progression';
+import { mulberry32} from './core/rng';
+import { SAVE_KEY, exportSaveCode, importSaveCode, migrateSave, newSave} from './core/save';
+import type { SaveData, StageDef} from './core/types';
+
+const GM = new URLSearchParams(location.search).get('gm') === '1';
+const app = document.getElementById('app')!;
+
+let save: SaveData;
+let corruptRaw: string | null = null;
+try {
+const raw = localStorage.getItem(SAVE_KEY);
+save = raw? migrateSave(JSON.parse(raw)): newSave();
+persist();
+} catch (e) {
+corruptRaw = localStorage.getItem(SAVE_KEY);
+save = newSave();
+console.error(e);
+}
+
+function persist() { localStorage.setItem(SAVE_KEY, JSON.stringify(save));}
+const fmt = (n: number) => n.toLocaleString('zh-CN');
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]!));
+
+type Tab = 'stages' | 'gacha' | 'heroes' | 'formation' | 'more';
+let tab: Tab = 'stages';
+let selectedSlot = 0;
+let detailHero: string | null = null;
+let lastPull: PullResult[] | null = null;
+let battleView: { stage: StageDef; result: BattleResult; step: number; timer?: number; rewardText: string} | null = null;
+
+function toast(msg: string) {
+document.getElementById('toast')?.remove();
+const el = document.createElement('div');
+el.id = 'toast';
+el.textContent = msg;
+document.body.appendChild(el);
+setTimeout(() => el.remove(), 2600);
+}
+
+function heroCard(id: string, extra = ''): string {
+const d = heroDef(id);
+const owned = save.heroes[id];
+const stars = d.rarity === 'SSR'? '★★★★★': d.rarity === 'SR'? '★★★★': '★★★';
+return `<div class="hero-card f-${d.faction} r-${d.rarity} pop" data-action="detail" data-id="${id}">
+<img class="portrait" src="${import.meta.env.BASE_URL}assets/portraits/${id}.png" alt="" onerror="this.remove()" />
+<div class="veil"><div class="big">${esc(d.name[0])}</div>
+<div class="nm">${esc(d.name)}</div>
+<div class="stars">${stars}</div>
+<div class="sub">${d.faction} · ${d.rarity} · ${d.role}${owned? ` · Lv.${owned.level}`: ''}</div>${extra}</div></div>`;
+}
+
+function teamPower(): number {
+return save.formation.reduce((sum, id) => sum + (id && save.heroes[id]? powerOf(save.heroes[id]): 0), 0);
+}
+
+function render() {
+if (corruptRaw!== null) return renderCorrupt();
+const tabs: [Tab, string][] = [['stages', '推图'], ['gacha', '招募'], ['heroes', '武将'], ['formation', '布阵'], ['more', GM? '更多·GM': '更多']];
+app.innerHTML = `
+<header><h1>三国江湖</h1>
+<div class="res"><span>◆ 元宝 ${fmt(save.ingots)}</span><span>◎ 铜钱 ${fmt(save.coins)}</span></div>
+</header>
+<main>${tab === 'stages'? viewStages(): tab === 'gacha'? viewGacha(): tab === 'heroes'? viewHeroes(): tab === 'formation'? viewFormation(): viewMore()}</main>
+<nav>${tabs.map(([t, label]) => `<button class="${tab === t? 'on': ''}" data-action="tab" data-id="${t}">${label}</button>`).join('')}</nav>
+${detailHero? viewDetail(detailHero): ''}
+${battleView? viewBattle(): ''}`;
+const log = document.getElementById('battle-log');
+if (log) log.scrollTop = log.scrollHeight;
+}
+
+function renderCorrupt() {
+app.innerHTML = `<main style="padding-top:40px"><div class="card">
+<h2>存档读不出来</h2>
+<p class="muted">旧存档没能迁移。我没有清掉它——先把下面的原始存档复制保存好，再决定重置。把这段发给 Muse 也能抢救。</p>
+<textarea readonly>${esc(corruptRaw?? '')}</textarea>
+<div class="row" style="margin-top:12px"><button class="btn" data-action="reset-save">我已保存，重置存档</button></div>
+</div></main>`;
+}
+
+function stageUnlocked(stage: StageDef): boolean {
+const idx = STAGES.findIndex((s) => s.id === stage.id);
+return idx === 0 || save.clearedStages.includes(STAGES[idx - 1].id);
+}
+
+function viewStages(): string {
+let html = `<div class="card row"><div class="grow"><div style="font-size:17px;font-weight:700">阵容战力 ${fmt(teamPower())}</div>
+<div class="muted">${save.formation.filter(Boolean).length}/5 人上阵 · 已通关 ${save.clearedStages.length}/${STAGES.length} 关</div></div>
+<button class="btn ghost small" data-action="tab" data-id="formation">布阵</button></div>`;
+let lastChapter = 0;
+for (const stage of STAGES) {
+if (stage.chapter!== lastChapter) { html += `<h2>${esc(stage.chapterName)}</h2>`; lastChapter = stage.chapter;}
+const cleared = save.clearedStages.includes(stage.id);
+const unlocked = stageUnlocked(stage);
+const foes = stage.enemies.map((id) => heroDef(id).name).join('、');
+html += `<div class="stage ${unlocked? '': 'locked'}">
+<div class="grow"><div class="nm">${stage.name} ${cleared? '✓': unlocked? '': '🔒'}</div>
+<div class="muted">敌军 Lv.${stage.enemyLevel}：${esc(foes)}<br/>奖励 铜钱 ${fmt(stage.rewards.coins)} · 元宝 ${stage.rewards.ingots}${cleared? '': ` · 首通额外 元宝 ${stage.firstClear.ingots}`}</div></div>
+<button class="btn small" data-action="challenge" data-id="${stage.id}" ${unlocked? '': 'disabled'}>${cleared? '再战': '出战'}</button></div>`;
+}
+return html;
+}
+
+function viewGacha(): string {
+const toSSR = GACHA.ssrPity - save.gacha.sinceSSR;
+let html = `<div class="gacha-banner"><div class="t">招贤纳士</div>
+<p class="muted">SSR ${GACHA.rates.SSR * 100}% · SR ${GACHA.rates.SR * 100}% · R ${GACHA.rates.R * 100}%<br/>
+${GACHA.srPity} 抽内必出 SR 以上 · ${GACHA.ssrPity} 抽内必出 SSR（还差 ${toSSR} 抽）· 重复武将转碎片</p>
+<div class="row" style="justify-content:center">
+<button class="btn ghost" data-action="pull" data-id="1" ${save.ingots < GACHA.singleCost? 'disabled': ''}>单抽 ◆${GACHA.singleCost}</button>
+<button class="btn" data-action="pull" data-id="10" ${save.ingots < GACHA.tenCost? 'disabled': ''}>十连 ◆${GACHA.tenCost}</button>
+</div>
+${save.ingots < GACHA.singleCost? '<p class="muted">元宝不够了——推图首通有元宝，第二批商城（假钱）上线后随便充。</p>': ''}
+</div>`;
+if (lastPull) {
+html += `<h2>招募结果</h2><div class="hero-grid">${lastPull.map((r) => heroCard(r.hero.id,
+`<div class="sub">${r.isNew? '✦ 新武将': `碎片 +${r.shardsGained}`}${r.viaPity? ' · 保底': ''}</div>`)).join('')}</div>`;
+} else {
+html += `<div class="card muted">卡池共 ${HEROES.length} 名武将：魏、蜀、吴、群雄与江湖侠客。开局送的 ${fmt(BALANCE.starting.ingots)} 元宝正好够一次十连。</div>`;
+}
+return html;
+}
+
+function viewHeroes(): string {
+const owned = Object.values(save.heroes).sort((a, b) => powerOf(b) - powerOf(a));
+return `<h2>我的武将（${owned.length}/${HEROES.length}）</h2>
+<div class="hero-grid">${owned.map((h) => heroCard(h.id, `<div class="sub">战力 ${fmt(powerOf(h))}${h.shards? ` · 碎片 ${h.shards}`: ''}</div>`)).join('')}</div>
+<p class="muted" style="margin-top:12px">点卡面看详情和升级。升星、缘分、装备在第二批。</p>`;
+}
+
+function viewFormation(): string {
+const slotHtml = (i: number) => {
+const id = save.formation[i];
+return `<div><div class="slot ${selectedSlot === i? 'sel': ''}" data-action="slot" data-id="${i}">${id? heroCard(id): '<span>空位<br/>点选后从下方选将</span>'}</div>
+<div class="slot-label">${i < 2? '前排': '后排'} ${i + 1}</div></div>`;
+};
+const bench = Object.values(save.heroes).sort((a, b) => powerOf(b) - powerOf(a));
+return `<h2>布阵 · 战力 ${fmt(teamPower())}</h2>
+<div class="slots"><div></div>${slotHtml(0)}${slotHtml(1)}</div>
+<div class="slots">${slotHtml(2)}${slotHtml(3)}${slotHtml(4)}</div>
+<div class="row wrap" style="margin:6px 0 14px">
+<button class="btn small" data-action="auto-formation">一键最强阵容</button>
+<button class="btn ghost small" data-action="clear-slot">清空选中槽位</button>
+</div>
+<h2>选将上阵（点武将填入选中槽位）</h2>
+<div class="hero-grid">${bench.map((h) => heroCard(h.id, `<div class="sub">${save.formation.includes(h.id)? '已上阵': `战力 ${fmt(powerOf(h))}`}</div>`)).join('')}</div>
+<p class="muted">前排先挨近战的打：坦克、猛将放前面；谋士、射手、医师放后排。</p>`;
+}
+
+function viewMore(): string {
+let html = `<h2>存档</h2><div class="card">
+<p class="muted">存档存在本机浏览器。换手机/电脑时导出存档码，再在另一台导入。</p>
+<div class="row wrap"><button class="btn small" data-action="export">导出存档码</button></div>
+<textarea id="save-code" placeholder="导出后显示在这里；导入时把存档码粘贴到这里" style="margin-top:10px"></textarea>
+<div class="row wrap" style="margin-top:10px"><button class="btn ghost small" data-action="import">导入存档码</button>
+<button class="btn ghost small" data-action="reset-save">重置存档</button></div></div>
+<h2>关于</h2><div class="card muted">第一批：招募（含保底）、武将、5 人布阵、自动战斗、前 3 章、升级、GM 面板。<br/>
+第二批预告：升星、装备、缘分、阵营克制、模拟商城与 VIP（假钱随便充）、签到、体力扫荡。<br/>
+iPhone 上用 Safari 打开后「分享 → 添加到主屏幕」即可当 App 玩。</div>`;
+if (GM) {
+html += `<h2>GM 面板</h2><div class="card"><div class="row wrap">
+<button class="btn small" data-action="gm-ingots">+10000 元宝</button>
+<button class="btn small" data-action="gm-coins">+100000 铜钱</button>
+<button class="btn small" data-action="gm-heroes">全武将解锁</button>
+<button class="btn small" data-action="gm-level">全员满级</button>
+<button class="btn small" data-action="gm-stages">全关卡解锁</button>
+</div><p class="muted">GM 只在网址带?gm=1 时出现。</p></div>`;
+}
+return html;
+}
+
+function viewDetail(id: string): string {
+const d = heroDef(id);
+const owned = save.heroes[id];
+if (!owned) return '';
+const s = statsAt(id, owned.level);
+const maxed = owned.level >= BALANCE.maxLevel;
+const cost1 = maxed? 0: levelUpCost(owned.level);
+const to10 = Math.min(BALANCE.maxLevel, owned.level + 10);
+const cost10 = levelUpCostTo(owned.level, to10);
+return `<div class="modal" data-action="close-detail"><div class="sheet" data-stop="1">
+<div class="row"><div style="width:110px">${heroCard(id)}</div>
+<div class="grow"><div style="font-size:20px;font-weight:800">${esc(d.name)} <span class="badge">${d.faction}</span><span class="badge">${d.rarity}</span><span class="badge">${d.role}</span></div>
+<div class="muted">Lv.${owned.level}/${BALANCE.maxLevel} · 战力 ${fmt(powerOf(owned))}${owned.shards? ` · 碎片 ${owned.shards}`: ''}<br/>
+攻击 ${s.atk} · 生命 ${s.hp} · 防御 ${s.def} · 速度 ${s.speed}<br/>
+技能${d.skill.kind === 'heal'? '治疗': '伤害'} ×${d.skill.multiplier}${d.tags.length? `<br/>${d.tags.map(esc).join(' · ')}`: ''}</div></div></div>
+<div class="row wrap" style="margin-top:16px">
+<button class="btn" data-action="levelup" data-id="1" ${maxed || save.coins < cost1? 'disabled': ''}>${maxed? '已满级': `升 1 级 ◎${fmt(cost1)}`}</button>
+<button class="btn ghost" data-action="levelup" data-id="10" ${maxed || save.coins < cost10? 'disabled': ''}>升到 Lv.${to10} ◎${fmt(cost10)}</button>
+<button class="btn ghost" data-action="close-detail">关闭</button>
+</div></div></div>`;
+}
+
+function viewBattle(): string {
+  const bv = battleView!;
+  const hp = new Map<string, number>();
+  for (const c of [...bv.result.playerTeam, ...bv.result.enemyTeam]) hp.set(`${c.side}-${c.slot}`, c.maxHp);
+  let acting = '';
+  for (let i = 0; i < bv.step; i++) {
+    const ev = bv.result.events[i];
+    acting = `${ev.actorSide}-${ev.actorSlot}`;
+    for (const h of ev.hits) hp.set(`${h.targetSide}-${h.targetSlot}`, h.hpAfter);
+  }
+  const done = bv.step >= bv.result.events.length;
+  const teamHtml = (team: typeof bv.result.playerTeam, label: string) => `
+    <div class="muted" style="margin:6px 0">${label}</div><div class="team">
+    ${[2, 3, 4, 0, 1].map((slot) => {
+      const c = team.find((x) => x.slot === slot);
+      if (!c) return '<div></div>';
+      const cur = hp.get(`${c.side}-${c.slot}`) ?? c.maxHp;
+      const d = heroDef(c.id);
+      return `<div class="fighter ${cur <= 0 ? 'dead' : ''} ${acting === `${c.side}-${c.slot}` && !done ? 'act' : ''}">
+        <div class="face f-${d.faction}">${esc(d.name[0])}</div>
+        <div>${esc(c.name)} Lv.${c.level}</div>
+        <div class="hpbar ${c.side === 'enemy' ? 'enemy' : ''}"><i style="width:${Math.max(0, (cur / c.maxHp) * 100)}%"></i></div>
+        <div class="muted">${fmt(cur)}/${fmt(c.maxHp)}</div></div>`;
+    }).join('')}</div>`;
+  const logHtml = bv.result.events.slice(0, bv.step).map((ev) =>
+    `<div class="${ev.skill ? 'skill' : ''}">[第${ev.round}回合] ${esc(ev.text)}</div>`).join('');
+  return `<div class="modal"><div class="sheet">
+    <div class="row"><div class="grow" style="font-size:17px;font-weight:800">${bv.stage.name} · ${esc(bv.stage.chapterName)}</div>
+    ${done ? `<span class="${bv.result.win ? 'win' : 'lose'}">${bv.result.win ? '胜 利' : '败 北'}</span>` : `<span class="muted">第 ${bv.result.events[Math.min(bv.step, bv.result.events.length - 1)]?.round ?? 1} 回合</span>`}</div>
+    <div class="arena">${teamHtml(bv.result.enemyTeam, '敌军')}${teamHtml(bv.result.playerTeam, '我军')}</div>
+    <div class="log" id="battle-log">${logHtml || '<div class="muted">战斗开始…</div>'}</div>
+    ${done && bv.rewardText ? `<p style="text-align:center">${esc(bv.rewardText)}</p>` : ''}
+    ${done && !bv.result.win ? '<p class="muted" style="text-align:center">打不过就去招募新将、给主力升级，或调整前后排再来。</p>' : ''}
+    <div class="row" style="justify-content:center;margin-top:12px">
+      ${done ? '<button class="btn" data-action="close-battle">收兵</button>' : '<button class="btn ghost" data-action="skip-battle">跳过战斗</button>'}
+    </div></div></div>`;
+}
+
+function challenge(stage: StageDef) {
+  const ids = save.formation.filter((id): id is string => !!id && !!save.heroes[id]);
+  if (!ids.length) { toast('先布阵上阵武将'); tab = 'formation'; render(); return; }
+  const player = save.formation.map((id, slot) => id && save.heroes[id] ? makeCombatant(id, save.heroes[id].level, 'player', slot) : null)
+    .filter((c): c is NonNullable<typeof c> => !!c);
+  const enemy = enemyFormation(stage.enemies, stage.enemyLevel);
+  const seed = (Date.now() % 2147483647) ^ (stage.id.charCodeAt(0) * 1000 + stage.enemyLevel);
+  const result = runBattle(player, enemy, mulberry32(seed));
+  let rewardText = '';
+  if (result.win) {
+    const first = !save.clearedStages.includes(stage.id);
+    const coins = stage.rewards.coins + (first ? stage.firstClear.coins : 0);
+    const ingots = stage.rewards.ingots + (first ? stage.firstClear.ingots : 0);
+    save.coins += coins;
+    save.ingots += ingots;
+    if (first) save.clearedStages.push(stage.id);
+    rewardText = `${first ? '首通！' : ''}获得 铜钱 +${fmt(coins)} · 元宝 +${ingots}`;
+    persist();
+  }
+  battleView = { stage, result, step: 0, rewardText };
+  render();
+  battleView.timer = window.setInterval(() => {
+    if (!battleView) return;
+    battleView.step++;
+    if (battleView.step >= battleView.result.events.length) {
+      clearInterval(battleView.timer);
+      battleView.step = battleView.result.events.length;
+    }
+    render();
+  }, 420);
+}
+
+function autoFormation() {
+  const sorted = Object.values(save.heroes).sort((a, b) => powerOf(b) - powerOf(a)).slice(0, 5);
+  const frontRoles = new Set(['坦克', '猛将']);
+  const front = sorted.filter((h) => frontRoles.has(heroDef(h.id).role));
+  const back = sorted.filter((h) => !frontRoles.has(heroDef(h.id).role));
+  const ordered = [...front, ...back];
+  save.formation = [ordered[0]?.id ?? null, ordered[1]?.id ?? null, ordered[2]?.id ?? null, ordered[3]?.id ?? null, ordered[4]?.id ?? null];
+  persist();
+  toast('已按战力布阵，前排优先坦克/猛将');
+}
+
+app.addEventListener('click', (e) => {
+  const target = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
+  if (!target) return;
+  const action = target.dataset.action!;
+  const id = target.dataset.id ?? '';
+  if (action === 'close-detail' && (e.target as HTMLElement).closest('[data-stop]') && target.classList.contains('modal')) return;
+
+  switch (action) {
+    case 'tab': tab = id as Tab; render(); break;
+    case 'slot': selectedSlot = Number(id); render(); break;
+    case 'detail': {
+      if (tab === 'formation') {
+        const slotEl = target.closest<HTMLElement>('.slot');
+        if (slotEl) { selectedSlot = Number(slotEl.dataset.id); render(); break; }
+        const existing = save.formation.indexOf(id);
+        if (existing >= 0 && existing !== selectedSlot) save.formation[existing] = save.formation[selectedSlot];
+        save.formation[selectedSlot] = id;
+        persist(); render();
+        toast(`${heroDef(id).name} 上阵到${selectedSlot < 2 ? '前排' : '后排'}`);
+        break;
+      }
+      detailHero = id; render(); break;
+    }
+    case 'close-detail': detailHero = null; render(); break;
+    case 'levelup': {
+      if (!detailHero) break;
+      const owned = save.heroes[detailHero];
+      const to = Math.min(BALANCE.maxLevel, owned.level + Number(id));
+      const cost = levelUpCostTo(owned.level, to);
+      if (save.coins < cost || to === owned.level) break;
+      save.coins -= cost;
+      owned.level = to;
+      persist(); render();
+      toast(`${heroDef(detailHero).name} 升到 Lv.${to}，战力 ${fmt(powerOf(owned))}`);
+      break;
+    }
+    case 'pull': {
+      const count = Number(id);
+      const cost = count === 10 ? GACHA.tenCost : GACHA.singleCost;
+      if (save.ingots < cost) { toast('元宝不够'); break; }
+      save.ingots -= cost;
+      lastPull = pull(save, count, mulberry32(Date.now() % 2147483647));
+      persist(); render();
+      const ssr = lastPull.filter((r) => r.hero.rarity === 'SSR');
+      if (ssr.length) toast(`出 SSR 了：${ssr.map((r) => r.hero.name).join('、')}！`);
+      break;
+    }
+    case 'challenge': {
+      const stage = STAGES.find((s) => s.id === id);
+      if (stage) challenge(stage);
+      break;
+    }
+    case 'skip-battle':
+      if (battleView) { clearInterval(battleView.timer); battleView.step = battleView.result.events.length; render(); }
+      break;
+    case 'close-battle': battleView = null; render(); break;
+    case 'auto-formation': autoFormation(); render(); break;
+    case 'clear-slot': save.formation[selectedSlot] = null; persist(); render(); break;
+    case 'export': {
+      const ta = document.getElementById('save-code') as HTMLTextAreaElement;
+      ta.value = exportSaveCode(save);
+      ta.select();
+      navigator.clipboard?.writeText(ta.value).then(() => toast('存档码已复制')).catch(() => toast('存档码已生成，手动复制'));
+      break;
+    }
+    case 'import': {
+      const ta = document.getElementById('save-code') as HTMLTextAreaElement;
+      try {
+        save = importSaveCode(ta.value);
+        corruptRaw = null;
+        persist(); render();
+        toast('存档导入成功');
+      } catch (err) { toast(`导入失败：${(err as Error).message}`); }
+      break;
+    }
+    case 'reset-save':
+      if (corruptRaw !== null || confirm('确定重置存档？当前进度会清空。')) {
+        save = newSave();
+        corruptRaw = null;
+        lastPull = null;
+        persist(); render();
+        toast('已重置为新存档');
+      }
+      break;
+    case 'gm-ingots': save.ingots += 10000; persist(); render(); break;
+    case 'gm-coins': save.coins += 100000; persist(); render(); break;
+    case 'gm-heroes':
+      for (const h of HEROES) if (!save.heroes[h.id]) save.heroes[h.id] = { id: h.id, level: 1, shards: 0 };
+      persist(); render(); toast('全武将已解锁'); break;
+    case 'gm-level':
+      for (const h of Object.values(save.heroes)) h.level = BALANCE.maxLevel;
+      persist(); render(); break;
+    case 'gm-stages':
+      save.clearedStages = STAGES.map((s) => s.id);
+      persist(); render(); break;
+  }
+});
+
+render();

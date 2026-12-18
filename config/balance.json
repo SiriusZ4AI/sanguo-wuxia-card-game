@@ -1,0 +1,45 @@
+{
+  "battle": {
+    "critMultiplier": 1.5,
+    "critRate": 0.15,
+    "damageVariance": 0.1,
+    "maxRounds": 30,
+    "skillEveryRounds": 3
+  },
+  "levelGrowthPerLevel": 0.11,
+  "levelUpCostBase": 140,
+  "levelUpCostExponent": 1.35,
+  "maxLevel": 30,
+  "rarityBase": {
+    "R": {
+      "atk": 95,
+      "def": 42,
+      "hp": 950
+    },
+    "SR": {
+      "atk": 135,
+      "def": 58,
+      "hp": 1350
+    },
+    "SSR": {
+      "atk": 185,
+      "def": 76,
+      "hp": 1850
+    }
+  },
+  "simAssumptions": {
+    "dailyStageRuns": 12,
+    "f2pDailyIngots": 0,
+    "note": "第二批商城上线前的模拟假设：买满限购礼包约等于每天 6480 元宝（假钱）。商城定价后以 config/shop.json 为准并重跑 sim。",
+    "whaleDailyIngots": 6480
+  },
+  "starting": {
+    "coins": 20000,
+    "heroIds": [
+      "zhaoyun",
+      "zhangfei",
+      "xiaoqiao"
+    ],
+    "ingots": 3000
+  }
+}

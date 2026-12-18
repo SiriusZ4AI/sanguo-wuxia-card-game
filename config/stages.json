@@ -1,0 +1,496 @@
+{
+  "stages": [
+    {
+      "id": "1-1",
+      "chapter": 1,
+      "chapterName": "第一章 · 桃园初起",
+      "name": "1-1",
+      "enemyLevel": 1,
+      "enemies": [
+        "yuanshao",
+        "caoren"
+      ],
+      "rewards": {
+        "coins": 800,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 2000,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "1-2",
+      "chapter": 1,
+      "chapterName": "第一章 · 桃园初起",
+      "name": "1-2",
+      "enemyLevel": 2,
+      "enemies": [
+        "weiyan",
+        "xiaoqiao",
+        "yuanshao"
+      ],
+      "rewards": {
+        "coins": 1150,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 2500,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "1-3",
+      "chapter": 1,
+      "chapterName": "第一章 · 桃园初起",
+      "name": "1-3",
+      "enemyLevel": 2,
+      "enemies": [
+        "xuchu",
+        "sunshangxiang",
+        "tangxiaoman"
+      ],
+      "rewards": {
+        "coins": 1500,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 3000,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "1-4",
+      "chapter": 1,
+      "chapterName": "第一章 · 桃园初起",
+      "name": "1-4",
+      "enemyLevel": 3,
+      "enemies": [
+        "caoren",
+        "weiyan",
+        "xiaoqiao"
+      ],
+      "rewards": {
+        "coins": 1850,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 3500,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "1-5",
+      "chapter": 1,
+      "chapterName": "第一章 · 桃园初起",
+      "name": "1-5",
+      "enemyLevel": 4,
+      "enemies": [
+        "xiahoudun",
+        "sunshangxiang",
+        "yuanshao"
+      ],
+      "rewards": {
+        "coins": 2200,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 4000,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "1-6",
+      "chapter": 1,
+      "chapterName": "第一章 · 桃园初起",
+      "name": "1-6",
+      "enemyLevel": 4,
+      "enemies": [
+        "zhangfei",
+        "huangzhong",
+        "xiaoqiao"
+      ],
+      "rewards": {
+        "coins": 2550,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 4500,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "1-7",
+      "chapter": 1,
+      "chapterName": "第一章 · 桃园初起",
+      "name": "1-7",
+      "enemyLevel": 5,
+      "enemies": [
+        "xiahoudun",
+        "zhangliao",
+        "tangxiaoman"
+      ],
+      "rewards": {
+        "coins": 2900,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 5000,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "1-8",
+      "chapter": 1,
+      "chapterName": "第一章 · 桃园初起",
+      "name": "1-8",
+      "enemyLevel": 6,
+      "enemies": [
+        "lvbu",
+        "diaochan",
+        "yuanshao"
+      ],
+      "rewards": {
+        "coins": 3250,
+        "ingots": 150
+      },
+      "firstClear": {
+        "coins": 5500,
+        "ingots": 600
+      }
+    },
+    {
+      "id": "2-1",
+      "chapter": 2,
+      "chapterName": "第二章 · 赤壁烽火",
+      "name": "2-1",
+      "enemyLevel": 7,
+      "enemies": [
+        "ganning",
+        "luxun",
+        "xiaoqiao"
+      ],
+      "rewards": {
+        "coins": 3600,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 6000,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "2-2",
+      "chapter": 2,
+      "chapterName": "第二章 · 赤壁烽火",
+      "name": "2-2",
+      "enemyLevel": 8,
+      "enemies": [
+        "taishici",
+        "sunshangxiang",
+        "luxun"
+      ],
+      "rewards": {
+        "coins": 3950,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 6500,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "2-3",
+      "chapter": 2,
+      "chapterName": "第二章 · 赤壁烽火",
+      "name": "2-3",
+      "enemyLevel": 9,
+      "enemies": [
+        "ganning",
+        "taishici",
+        "huatuo",
+        "sunshangxiang"
+      ],
+      "rewards": {
+        "coins": 4300,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 7000,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "2-4",
+      "chapter": 2,
+      "chapterName": "第二章 · 赤壁烽火",
+      "name": "2-4",
+      "enemyLevel": 10,
+      "enemies": [
+        "zhouyu",
+        "ganning",
+        "xiaoqiao"
+      ],
+      "rewards": {
+        "coins": 4650,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 7500,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "2-5",
+      "chapter": 2,
+      "chapterName": "第二章 · 赤壁烽火",
+      "name": "2-5",
+      "enemyLevel": 11,
+      "enemies": [
+        "sunce",
+        "taishici",
+        "luxun",
+        "huatuo"
+      ],
+      "rewards": {
+        "coins": 5000,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 8000,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "2-6",
+      "chapter": 2,
+      "chapterName": "第二章 · 赤壁烽火",
+      "name": "2-6",
+      "enemyLevel": 12,
+      "enemies": [
+        "zhouyu",
+        "sunce",
+        "ganning",
+        "xiaoqiao"
+      ],
+      "rewards": {
+        "coins": 5350,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 8500,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "2-7",
+      "chapter": 2,
+      "chapterName": "第二章 · 赤壁烽火",
+      "name": "2-7",
+      "enemyLevel": 12,
+      "enemies": [
+        "sunce",
+        "zhouyu",
+        "luxun",
+        "taishici",
+        "huatuo"
+      ],
+      "rewards": {
+        "coins": 5700,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 9000,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "2-8",
+      "chapter": 2,
+      "chapterName": "第二章 · 赤壁烽火",
+      "name": "2-8",
+      "enemyLevel": 13,
+      "enemies": [
+        "zhouyu",
+        "sunce",
+        "ganning",
+        "luxun",
+        "xiaoqiao"
+      ],
+      "rewards": {
+        "coins": 6050,
+        "ingots": 150
+      },
+      "firstClear": {
+        "coins": 9500,
+        "ingots": 600
+      }
+    },
+    {
+      "id": "3-1",
+      "chapter": 3,
+      "chapterName": "第三章 · 江湖夜雨",
+      "name": "3-1",
+      "enemyLevel": 13,
+      "enemies": [
+        "luqingshan",
+        "tangxiaoman",
+        "suwanzhao"
+      ],
+      "rewards": {
+        "coins": 6400,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 10000,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "3-2",
+      "chapter": 3,
+      "chapterName": "第三章 · 江湖夜雨",
+      "name": "3-2",
+      "enemyLevel": 14,
+      "enemies": [
+        "shentinglan",
+        "luqingshan",
+        "tangxiaoman"
+      ],
+      "rewards": {
+        "coins": 6750,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 10500,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "3-3",
+      "chapter": 3,
+      "chapterName": "第三章 · 江湖夜雨",
+      "name": "3-3",
+      "enemyLevel": 15,
+      "enemies": [
+        "guchangfeng",
+        "suwanzhao",
+        "luqingshan",
+        "tangxiaoman"
+      ],
+      "rewards": {
+        "coins": 7100,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 11000,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "3-4",
+      "chapter": 3,
+      "chapterName": "第三章 · 江湖夜雨",
+      "name": "3-4",
+      "enemyLevel": 16,
+      "enemies": [
+        "shentinglan",
+        "guchangfeng",
+        "suwanzhao"
+      ],
+      "rewards": {
+        "coins": 7450,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 11500,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "3-5",
+      "chapter": 3,
+      "chapterName": "第三章 · 江湖夜雨",
+      "name": "3-5",
+      "enemyLevel": 17,
+      "enemies": [
+        "caocao",
+        "simayi",
+        "xiahoudun",
+        "huatuo"
+      ],
+      "rewards": {
+        "coins": 7800,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 12000,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "3-6",
+      "chapter": 3,
+      "chapterName": "第三章 · 江湖夜雨",
+      "name": "3-6",
+      "enemyLevel": 18,
+      "enemies": [
+        "guanyu",
+        "zhugeliang",
+        "zhaoyun",
+        "zhangfei"
+      ],
+      "rewards": {
+        "coins": 8150,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 12500,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "3-7",
+      "chapter": 3,
+      "chapterName": "第三章 · 江湖夜雨",
+      "name": "3-7",
+      "enemyLevel": 19,
+      "enemies": [
+        "lvbu",
+        "diaochan",
+        "shentinglan",
+        "guchangfeng"
+      ],
+      "rewards": {
+        "coins": 8500,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 13000,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "3-8",
+      "chapter": 3,
+      "chapterName": "第三章 · 江湖夜雨",
+      "name": "3-8",
+      "enemyLevel": 20,
+      "enemies": [
+        "caocao",
+        "guanyu",
+        "zhouyu",
+        "lvbu",
+        "shentinglan"
+      ],
+      "rewards": {
+        "coins": 8850,
+        "ingots": 150
+      },
+      "firstClear": {
+        "coins": 13500,
+        "ingots": 600
+      }
+    }
+  ]
+}

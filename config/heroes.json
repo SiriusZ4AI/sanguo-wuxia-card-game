@@ -1,0 +1,511 @@
+{
+  "heroes": [
+    {
+      "id": "caocao",
+      "name": "曹操",
+      "faction": "魏",
+      "rarity": "SSR",
+      "role": "谋士",
+      "skill": {
+        "name": "乱世奸雄",
+        "kind": "damage",
+        "multiplier": 1.7,
+        "target": "all"
+      },
+      "atkFactor": 1.05,
+      "hpFactor": 0.95,
+      "speed": 62,
+      "tags": [
+        "君主"
+      ]
+    },
+    {
+      "id": "simayi",
+      "name": "司马懿",
+      "faction": "魏",
+      "rarity": "SSR",
+      "role": "谋士",
+      "skill": {
+        "name": "鹰视狼顾",
+        "kind": "damage",
+        "multiplier": 2.4,
+        "target": "lowest"
+      },
+      "atkFactor": 1.12,
+      "hpFactor": 0.9,
+      "speed": 58,
+      "tags": []
+    },
+    {
+      "id": "guanyu",
+      "name": "关羽",
+      "faction": "蜀",
+      "rarity": "SSR",
+      "role": "猛将",
+      "skill": {
+        "name": "青龙偃月",
+        "kind": "damage",
+        "multiplier": 2.2,
+        "target": "front"
+      },
+      "atkFactor": 1.15,
+      "hpFactor": 1.05,
+      "speed": 66,
+      "tags": [
+        "桃园结义",
+        "五虎上将"
+      ]
+    },
+    {
+      "id": "zhugeliang",
+      "name": "诸葛亮",
+      "faction": "蜀",
+      "rarity": "SSR",
+      "role": "谋士",
+      "skill": {
+        "name": "卧龙出山",
+        "kind": "damage",
+        "multiplier": 1.6,
+        "target": "all"
+      },
+      "atkFactor": 1.0,
+      "hpFactor": 0.9,
+      "speed": 64,
+      "tags": [
+        "卧龙凤雏"
+      ]
+    },
+    {
+      "id": "zhouyu",
+      "name": "周瑜",
+      "faction": "吴",
+      "rarity": "SSR",
+      "role": "谋士",
+      "skill": {
+        "name": "赤壁烈焰",
+        "kind": "damage",
+        "multiplier": 1.75,
+        "target": "all"
+      },
+      "atkFactor": 1.08,
+      "hpFactor": 0.88,
+      "speed": 68,
+      "tags": []
+    },
+    {
+      "id": "sunce",
+      "name": "孙策",
+      "faction": "吴",
+      "rarity": "SSR",
+      "role": "猛将",
+      "skill": {
+        "name": "小霸王",
+        "kind": "damage",
+        "multiplier": 2.3,
+        "target": "front"
+      },
+      "atkFactor": 1.13,
+      "hpFactor": 1.0,
+      "speed": 74,
+      "tags": []
+    },
+    {
+      "id": "lvbu",
+      "name": "吕布",
+      "faction": "群",
+      "rarity": "SSR",
+      "role": "猛将",
+      "skill": {
+        "name": "无双乱舞",
+        "kind": "damage",
+        "multiplier": 1.9,
+        "target": "all"
+      },
+      "atkFactor": 1.18,
+      "hpFactor": 1.02,
+      "speed": 70,
+      "tags": []
+    },
+    {
+      "id": "diaochan",
+      "name": "貂蝉",
+      "faction": "群",
+      "rarity": "SSR",
+      "role": "谋士",
+      "skill": {
+        "name": "闭月",
+        "kind": "heal",
+        "multiplier": 1.9,
+        "target": "allies"
+      },
+      "atkFactor": 0.85,
+      "hpFactor": 0.95,
+      "speed": 72,
+      "tags": []
+    },
+    {
+      "id": "shentinglan",
+      "name": "沈听澜",
+      "faction": "群",
+      "rarity": "SSR",
+      "role": "剑客",
+      "skill": {
+        "name": "听澜剑意",
+        "kind": "damage",
+        "multiplier": 2.6,
+        "target": "lowest"
+      },
+      "atkFactor": 1.16,
+      "hpFactor": 0.88,
+      "speed": 86,
+      "tags": [
+        "江湖",
+        "原创"
+      ]
+    },
+    {
+      "id": "guchangfeng",
+      "name": "顾长风",
+      "faction": "群",
+      "rarity": "SSR",
+      "role": "剑客",
+      "skill": {
+        "name": "长风破阵",
+        "kind": "damage",
+        "multiplier": 1.8,
+        "target": "back"
+      },
+      "atkFactor": 1.1,
+      "hpFactor": 0.92,
+      "speed": 82,
+      "tags": [
+        "江湖",
+        "原创"
+      ]
+    },
+    {
+      "id": "zhangliao",
+      "name": "张辽",
+      "faction": "魏",
+      "rarity": "SR",
+      "role": "猛将",
+      "skill": {
+        "name": "威震逍遥津",
+        "kind": "damage",
+        "multiplier": 2.0,
+        "target": "front"
+      },
+      "atkFactor": 1.08,
+      "hpFactor": 1.0,
+      "speed": 70,
+      "tags": [
+        "五子良将"
+      ]
+    },
+    {
+      "id": "xiahoudun",
+      "name": "夏侯惇",
+      "faction": "魏",
+      "rarity": "SR",
+      "role": "坦克",
+      "skill": {
+        "name": "拔矢啖睛",
+        "kind": "damage",
+        "multiplier": 1.6,
+        "target": "front"
+      },
+      "atkFactor": 0.95,
+      "hpFactor": 1.25,
+      "speed": 52,
+      "tags": []
+    },
+    {
+      "id": "zhaoyun",
+      "name": "赵云",
+      "faction": "蜀",
+      "rarity": "SR",
+      "role": "猛将",
+      "skill": {
+        "name": "七进七出",
+        "kind": "damage",
+        "multiplier": 2.1,
+        "target": "lowest"
+      },
+      "atkFactor": 1.1,
+      "hpFactor": 0.98,
+      "speed": 80,
+      "tags": [
+        "五虎上将"
+      ]
+    },
+    {
+      "id": "zhangfei",
+      "name": "张飞",
+      "faction": "蜀",
+      "rarity": "SR",
+      "role": "坦克",
+      "skill": {
+        "name": "当阳怒吼",
+        "kind": "damage",
+        "multiplier": 1.5,
+        "target": "front"
+      },
+      "atkFactor": 1.0,
+      "hpFactor": 1.3,
+      "speed": 50,
+      "tags": [
+        "桃园结义",
+        "五虎上将"
+      ]
+    },
+    {
+      "id": "huangzhong",
+      "name": "黄忠",
+      "faction": "蜀",
+      "rarity": "SR",
+      "role": "射手",
+      "skill": {
+        "name": "百步穿杨",
+        "kind": "damage",
+        "multiplier": 2.3,
+        "target": "lowest"
+      },
+      "atkFactor": 1.14,
+      "hpFactor": 0.85,
+      "speed": 60,
+      "tags": [
+        "五虎上将"
+      ]
+    },
+    {
+      "id": "taishici",
+      "name": "太史慈",
+      "faction": "吴",
+      "rarity": "SR",
+      "role": "射手",
+      "skill": {
+        "name": "神亭酣战",
+        "kind": "damage",
+        "multiplier": 2.0,
+        "target": "back"
+      },
+      "atkFactor": 1.1,
+      "hpFactor": 0.9,
+      "speed": 72,
+      "tags": []
+    },
+    {
+      "id": "ganning",
+      "name": "甘宁",
+      "faction": "吴",
+      "rarity": "SR",
+      "role": "猛将",
+      "skill": {
+        "name": "锦帆夜袭",
+        "kind": "damage",
+        "multiplier": 2.2,
+        "target": "back"
+      },
+      "atkFactor": 1.12,
+      "hpFactor": 0.9,
+      "speed": 78,
+      "tags": []
+    },
+    {
+      "id": "luxun",
+      "name": "陆逊",
+      "faction": "吴",
+      "rarity": "SR",
+      "role": "谋士",
+      "skill": {
+        "name": "火烧连营",
+        "kind": "damage",
+        "multiplier": 1.55,
+        "target": "all"
+      },
+      "atkFactor": 1.05,
+      "hpFactor": 0.88,
+      "speed": 63,
+      "tags": []
+    },
+    {
+      "id": "huatuo",
+      "name": "华佗",
+      "faction": "群",
+      "rarity": "SR",
+      "role": "医师",
+      "skill": {
+        "name": "青囊济世",
+        "kind": "heal",
+        "multiplier": 2.0,
+        "target": "allies"
+      },
+      "atkFactor": 0.8,
+      "hpFactor": 0.95,
+      "speed": 59,
+      "tags": []
+    },
+    {
+      "id": "luqingshan",
+      "name": "陆青衫",
+      "faction": "群",
+      "rarity": "SR",
+      "role": "剑客",
+      "skill": {
+        "name": "青衫夜行",
+        "kind": "damage",
+        "multiplier": 2.2,
+        "target": "lowest"
+      },
+      "atkFactor": 1.12,
+      "hpFactor": 0.86,
+      "speed": 84,
+      "tags": [
+        "江湖",
+        "原创"
+      ]
+    },
+    {
+      "id": "suwanzhao",
+      "name": "苏晚照",
+      "faction": "群",
+      "rarity": "SR",
+      "role": "医师",
+      "skill": {
+        "name": "晚照回春",
+        "kind": "heal",
+        "multiplier": 1.8,
+        "target": "allies"
+      },
+      "atkFactor": 0.85,
+      "hpFactor": 0.92,
+      "speed": 76,
+      "tags": [
+        "江湖",
+        "原创"
+      ]
+    },
+    {
+      "id": "caoren",
+      "name": "曹仁",
+      "faction": "魏",
+      "rarity": "R",
+      "role": "坦克",
+      "skill": {
+        "name": "固守樊城",
+        "kind": "damage",
+        "multiplier": 1.3,
+        "target": "front"
+      },
+      "atkFactor": 0.85,
+      "hpFactor": 1.3,
+      "speed": 46,
+      "tags": []
+    },
+    {
+      "id": "xuchu",
+      "name": "许褚",
+      "faction": "魏",
+      "rarity": "R",
+      "role": "坦克",
+      "skill": {
+        "name": "虎痴",
+        "kind": "damage",
+        "multiplier": 1.4,
+        "target": "front"
+      },
+      "atkFactor": 0.95,
+      "hpFactor": 1.25,
+      "speed": 48,
+      "tags": []
+    },
+    {
+      "id": "weiyan",
+      "name": "魏延",
+      "faction": "蜀",
+      "rarity": "R",
+      "role": "猛将",
+      "skill": {
+        "name": "子午奇谋",
+        "kind": "damage",
+        "multiplier": 1.7,
+        "target": "front"
+      },
+      "atkFactor": 1.05,
+      "hpFactor": 0.95,
+      "speed": 65,
+      "tags": []
+    },
+    {
+      "id": "sunshangxiang",
+      "name": "孙尚香",
+      "faction": "吴",
+      "rarity": "R",
+      "role": "射手",
+      "skill": {
+        "name": "弓腰姬",
+        "kind": "damage",
+        "multiplier": 1.8,
+        "target": "back"
+      },
+      "atkFactor": 1.05,
+      "hpFactor": 0.85,
+      "speed": 73,
+      "tags": []
+    },
+    {
+      "id": "xiaoqiao",
+      "name": "小乔",
+      "faction": "吴",
+      "rarity": "R",
+      "role": "医师",
+      "skill": {
+        "name": "江东二乔",
+        "kind": "heal",
+        "multiplier": 1.5,
+        "target": "allies"
+      },
+      "atkFactor": 0.8,
+      "hpFactor": 0.9,
+      "speed": 67,
+      "tags": []
+    },
+    {
+      "id": "yuanshao",
+      "name": "袁绍",
+      "faction": "群",
+      "rarity": "R",
+      "role": "谋士",
+      "skill": {
+        "name": "四世三公",
+        "kind": "damage",
+        "multiplier": 1.3,
+        "target": "all"
+      },
+      "atkFactor": 0.95,
+      "hpFactor": 0.95,
+      "speed": 55,
+      "tags": []
+    },
+    {
+      "id": "tangxiaoman",
+      "name": "唐小满",
+      "faction": "群",
+      "rarity": "R",
+      "role": "射手",
+      "skill": {
+        "name": "满天星雨",
+        "kind": "damage",
+        "multiplier": 1.6,
+        "target": "all"
+      },
+      "atkFactor": 1.0,
+      "hpFactor": 0.85,
+      "speed": 77,
+      "tags": [
+        "江湖",
+        "原创"
+      ]
+    }
+  ]
+}
