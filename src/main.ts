@@ -1,6 +1,7 @@
 import './style.css';
 import { portraitSVG } from './portrait';
 import { isMuted, playSound, toggleMuted } from './sound';
+import { ARENA, EVENT, arenaOpponents, arenaRank, arenaState, claimEventTask, eventMetric, eventState, exchangeEvent, settleArena } from './core/arena-event';
 import { BALANCE, DAILY, EQUIPMENT, GACHA, HEROES, STAGES, heroDef } from './core/data';
 import { buyStamina, claimTask, recordDaily, refreshStamina, signIn, spendStamina, taskProgress, todayKey } from './core/daily';
 import { SHOP, buyOffer, claimGrowthMilestone, claimMonthlyDaily, offerRemaining, shopState, vipLevel } from './core/shop';
@@ -11,7 +12,7 @@ import { MAX_AWAKENING, awakeningBonuses, awakeningRank, awaken, nextAwakeningCo
 import * as artifactModule from './core/artifact';
 import { artifactBonuses, artifactUpgradeCost, availableArtifacts, equipArtifact, upgradeArtifact } from './core/artifact';
 import { pull, type PullResult} from './core/gacha';
-import { enemyFormation, playerFormation, runBattle, type BattleResult } from './core/battle';
+import { enemyFormation, makeCombatant, playerFormation, runBattle, type BattleResult } from './core/battle';
 import { enhanceCost, levelUpCost, levelUpCostTo, powerOf, statsAt } from './core/progression';
 import { mulberry32} from './core/rng';
 import { SAVE_KEY, exportSaveCode, importSaveCode, migrateSave, newSave} from './core/save';
@@ -36,7 +37,7 @@ function persist() { localStorage.setItem(SAVE_KEY, JSON.stringify(save));}
 const fmt = (n: number) => n.toLocaleString('zh-CN');
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]!));
 
-type Tab = 'stages' | 'gacha' | 'heroes' | 'formation' | 'shop' | 'daily' | 'more';
+type Tab = 'stages' | 'gacha' | 'heroes' | 'formation' | 'shop' | 'arena' | 'daily' | 'more';
 let tab: Tab = 'stages';
 let selectedSlot = 0;
 let detailHero: string | null = null;
@@ -70,12 +71,12 @@ return save.formation.reduce((sum, id) => sum + (id && save.heroes[id]? powerOf(
 
 function render() {
 if (corruptRaw!== null) return renderCorrupt();
-const tabs: [Tab, string][] = [['stages', '推图'], ['gacha', '招募'], ['heroes', '武将'], ['formation', '布阵'], ['shop', '商城'], ['daily', '日常'], ['more', GM ? '更多·GM' : '更多']];
+const tabs: [Tab, string][] = [['stages', '推图'], ['gacha', '招募'], ['heroes', '武将'], ['formation', '布阵'], ['shop', '商城'], ['arena', '竞技'], ['daily', '日常'], ['more', GM ? '更多·GM' : '更多']];
 app.innerHTML = `
 <header><h1>三国江湖</h1>
 <div class="res"><span>⚡ ${refreshStamina(save)}/${DAILY.stamina.max}</span><span>◆ ${fmt(save.ingots)}</span><span>◎ ${fmt(save.coins)}</span></div>
 </header>
-<main>${tab === 'stages'? viewStages(): tab === 'gacha'? viewGacha(): tab === 'heroes'? viewHeroes(): tab === 'formation' ? viewFormation() : tab === 'shop' ? viewShop() : tab === 'daily' ? viewDaily() : viewMore()}</main>
+<main>${tab === 'stages'? viewStages(): tab === 'gacha'? viewGacha(): tab === 'heroes'? viewHeroes(): tab === 'formation' ? viewFormation() : tab === 'shop' ? viewShop() : tab === 'arena' ? viewArena() : tab === 'daily' ? viewDaily() : viewMore()}</main>
 <nav>${tabs.map(([t, label]) => `<button class="${tab === t? 'on': ''}" data-action="tab" data-id="${t}">${label}</button>`).join('')}</nav>
 ${detailHero? viewDetail(detailHero): ''}
 ${battleView? viewBattle(): ''}`;
@@ -235,6 +236,43 @@ function applyStats(base: ReturnType<typeof statsAt>, owned: SaveData['heroes'][
   return applyArtifactAndAwakening(base, awakeningBonuses(owned).stats, artifactBonuses(save.artifacts, owned.id));
 }
 
+function viewArena(): string {
+  const arena = arenaState(save);
+  const ev = eventState(save);
+  const daysLeft = Math.max(0, Math.ceil((ev.startedAt + EVENT.durationDays * 86400000 - Date.now()) / 86400000));
+  let html = `<h2>AI 竞技场</h2><div class="card"><div style="font-size:18px;font-weight:800">${arenaRank(arena.points)} · ${arena.points} 分</div>
+  <div class="muted">今日剩余 ${Math.max(0, ARENA.dailyLimit - arena.usedToday)}/${ARENA.dailyLimit} 次 · 胜 +${ARENA.points.win} 分，负 -${ARENA.points.loss} 分</div></div>`;
+  for (const opp of arenaOpponents(teamPower())) {
+    html += `<div class="stage"><div class="grow"><div class="nm">${opp.name}</div>
+    <div class="muted">${opp.formation.map((f) => `${heroDef(f.heroId).name} Lv.${f.level}`).join('、')}</div></div>
+    <button class="btn small" data-action="challenge-arena" data-id="${opp.id}" ${arena.usedToday >= ARENA.dailyLimit ? 'disabled' : ''}>挑战</button></div>`;
+  }
+  html += `<h2>限时活动 · ${EVENT.name}（剩 ${daysLeft} 天）</h2>
+  <div class="card row"><div class="grow"><b>${EVENT.currency.label} ${ev.tokens}</b><div class="muted">活动关卡首通和活动任务产出，兑换商店消耗，过期清零重开</div></div></div>`;
+  for (const stage of EVENT.stages) {
+    const cleared = ev.cleared.includes(stage.id);
+    html += `<div class="stage"><div class="grow"><div class="nm">${stage.name} ${cleared ? '✓' : ''}</div>
+    <div class="muted">敌军 Lv.${stage.enemyLevel}：${stage.enemies.map((id) => heroDef(id).name).join('、')}${cleared ? '' : `<br/>首通 ${EVENT.currency.label} +${stage.firstClear.tokens} · 元宝 +${stage.firstClear.ingots} · 铜钱 +${fmt(stage.firstClear.coins)}`}</div></div>
+    <button class="btn small" data-action="challenge-event" data-id="${stage.id}">${cleared ? '再战' : '出战'}</button></div>`;
+  }
+  html += '<h2>活动任务</h2>';
+  for (const task of EVENT.tasks) {
+    const prog = Math.min(eventMetric(save, task.metric), task.target);
+    const claimed = ev.claimedTasks.includes(task.id);
+    html += `<div class="stage"><div class="grow"><div class="nm">${task.label}</div>
+    <div class="muted">${prog}/${task.target} · ${EVENT.currency.label} +${task.reward.tokens} · 元宝 +${task.reward.ingots} · 铜钱 +${fmt(task.reward.coins)}</div></div>
+    <button class="btn small" data-action="claim-event-task" data-id="${task.id}" ${prog >= task.target && !claimed ? '' : 'disabled'}>${claimed ? '已领取' : '领取'}</button></div>`;
+  }
+  html += '<h2>活动商店</h2>';
+  for (const item of EVENT.shop) {
+    const bought = ev.exchanged[item.id] ?? 0;
+    html += `<div class="stage"><div class="grow"><div class="nm">${item.name}</div>
+    <div class="muted">${rewardText(item.reward)} · 限兑 ${item.limit}（已兑 ${bought}）</div></div>
+    <button class="btn small" data-action="exchange-event" data-id="${item.id}" ${ev.tokens >= item.tokenCost && bought < item.limit ? '' : 'disabled'}>${EVENT.currency.label} ${item.tokenCost} 兑换</button></div>`;
+  }
+  return html;
+}
+
 function viewDaily(): string {
   refreshStamina(save);
   const signed = save.signIn.lastDate === todayKey();
@@ -384,15 +422,15 @@ function viewBattle(): string {
     </div></div></div>`;
 }
 
-function startBattle(title: string, subtitle: string, enemies: string[], enemyLevel: number, onWin: () => string) {
+function startBattle(title: string, subtitle: string, enemies: string[], enemyLevel: number, onWin: () => string, onLose?: () => string, enemyTeam?: ReturnType<typeof enemyFormation>) {
   const ids = save.formation.filter((id): id is string => !!id && !!save.heroes[id]);
   if (!ids.length) { toast('先布阵上阵武将'); tab = 'formation'; render(); return; }
   const player = playerFormation(save);
-  const enemy = enemyFormation(enemies, enemyLevel);
+  const enemy = enemyTeam ?? enemyFormation(enemies, enemyLevel);
   const seed = (Date.now() % 2147483647) ^ (title.charCodeAt(0) * 1000 + enemyLevel);
   const result = runBattle(player, enemy, mulberry32(seed));
-  const rewardText = result.win ? onWin() : '';
-  if (result.win) persist();
+  const rewardText = result.win ? onWin() : (onLose ? onLose() : '');
+  persist();
   battleView = { title, subtitle, result, step: 0, rewardText };
   render();
   battleView.timer = window.setInterval(() => {
@@ -410,6 +448,7 @@ function startBattle(title: string, subtitle: string, enemies: string[], enemyLe
 function challenge(stage: StageDef) {
   if (!spendStamina(save, DAILY.stamina.stageCost)) { toast('体力不够，去日常页买体力或等恢复'); tab = 'daily'; render(); return; }
   recordDaily(save, 'stages');
+  eventState(save).mainBattles++;
   startBattle(stage.name, stage.chapterName, stage.enemies, stage.enemyLevel, () => {
     const first = !save.clearedStages.includes(stage.id);
     const coins = stage.rewards.coins + (first ? stage.firstClear.coins : 0);
@@ -591,6 +630,39 @@ app.addEventListener('click', (e) => {
       break;
     }
     case 'toggle-sound': toggleMuted(); render(); break;
+    case 'challenge-arena': {
+      const arena = arenaState(save);
+      if (arena.usedToday >= ARENA.dailyLimit) { toast('今日竞技场次数用完'); break; }
+      const opp = arenaOpponents(teamPower()).find((o) => o.id === id);
+      if (!opp) break;
+      const enemyTeam = opp.formation.map((f, slot) => makeCombatant(f.heroId, f.level, 'enemy', slot, f.star));
+      const settle = (win: boolean) => {
+        const r = settleArena(save, win);
+        return `${win ? '胜利' : '惜败'}：积分 ${r.pointsDelta > 0 ? '+' : ''}${r.pointsDelta} · 元宝 +${r.ingots} · 铜钱 +${fmt(r.coins)}`;
+      };
+      startBattle(opp.name, 'AI 竞技场', [], 1, () => settle(true), () => settle(false), enemyTeam);
+      break;
+    }
+    case 'challenge-event': {
+      const stage = EVENT.stages.find((s) => s.id === id);
+      if (!stage) break;
+      startBattle(stage.name, EVENT.name, stage.enemies, stage.enemyLevel, () => {
+        const ev = eventState(save);
+        if (ev.cleared.includes(stage.id)) return '已首通过，无重复奖励';
+        ev.cleared.push(stage.id);
+        ev.tokens += stage.firstClear.tokens;
+        save.ingots += stage.firstClear.ingots;
+        save.coins += stage.firstClear.coins;
+        return `首通！${EVENT.currency.label} +${stage.firstClear.tokens} · 元宝 +${stage.firstClear.ingots} · 铜钱 +${fmt(stage.firstClear.coins)}`;
+      });
+      break;
+    }
+    case 'claim-event-task':
+      if (claimEventTask(save, id)) { persist(); render(); toast('活动任务奖励已领取'); }
+      break;
+    case 'exchange-event':
+      if (exchangeEvent(save, id)) { persist(); render(); toast('兑换成功'); }
+      break;
     case 'sweep': {
       const stage = STAGES.find((s) => s.id === id);
       if (!stage || !save.clearedStages.includes(stage.id)) break;
@@ -609,7 +681,7 @@ app.addEventListener('click', (e) => {
     }
     case 'claim-task': {
       const reward = claimTask(save, id);
-      if (reward) { persist(); render(); toast(`任务奖励：${rewardText(reward)}`); }
+      if (reward) { eventState(save).dailyClaims++; persist(); render(); toast(`任务奖励：${rewardText(reward)}`); }
       break;
     }
     case 'buy-stamina': {

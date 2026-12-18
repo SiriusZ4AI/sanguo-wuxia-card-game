@@ -1,0 +1,176 @@
+{
+  "templates": [
+    {
+      "id": "lantern-trial",
+      "name": "江湖灯会",
+      "durationDays": 7,
+      "cycle": "rolling",
+      "currency": {
+        "id": "lantern_token",
+        "label": "灯会令",
+        "carryOver": false
+      },
+      "stages": [
+        {
+          "id": "lantern-1",
+          "name": "江畔点灯",
+          "enemyLevel": 5,
+          "enemies": [
+            "caoren",
+            "weiyan",
+            "xiaoqiao"
+          ],
+          "firstClear": {
+            "tokens": 20,
+            "ingots": 100,
+            "coins": 2000
+          }
+        },
+        {
+          "id": "lantern-2",
+          "name": "柳桥寻谜",
+          "enemyLevel": 8,
+          "enemies": [
+            "xuchu",
+            "luqingshan",
+            "tangxiaoman"
+          ],
+          "firstClear": {
+            "tokens": 25,
+            "ingots": 150,
+            "coins": 3000
+          }
+        },
+        {
+          "id": "lantern-3",
+          "name": "古渡试艺",
+          "enemyLevel": 11,
+          "enemies": [
+            "ganning",
+            "taishici",
+            "luxun",
+            "xiaoqiao",
+            "sunshangxiang"
+          ],
+          "firstClear": {
+            "tokens": 30,
+            "ingots": 200,
+            "coins": 4000
+          }
+        },
+        {
+          "id": "lantern-4",
+          "name": "夜宴过招",
+          "enemyLevel": 14,
+          "enemies": [
+            "zhangfei",
+            "luqingshan",
+            "suwanzhao",
+            "tangxiaoman",
+            "huangzhong"
+          ],
+          "firstClear": {
+            "tokens": 35,
+            "ingots": 250,
+            "coins": 5000
+          }
+        },
+        {
+          "id": "lantern-5",
+          "name": "灯海问剑",
+          "enemyLevel": 17,
+          "enemies": [
+            "sunce",
+            "ganning",
+            "zhouyu",
+            "taishici",
+            "xiaoqiao"
+          ],
+          "firstClear": {
+            "tokens": 40,
+            "ingots": 300,
+            "coins": 6000
+          }
+        }
+      ],
+      "tasks": [
+        {
+          "id": "clear3",
+          "label": "首通 3 个活动关卡",
+          "metric": "eventFirstClears",
+          "target": 3,
+          "reward": {
+            "tokens": 20,
+            "ingots": 200,
+            "coins": 4000
+          }
+        },
+        {
+          "id": "clear5",
+          "label": "首通全部活动关卡",
+          "metric": "eventFirstClears",
+          "target": 5,
+          "reward": {
+            "tokens": 25,
+            "ingots": 250,
+            "coins": 5000
+          }
+        },
+        {
+          "id": "dailyTasks10",
+          "label": "累计领取 10 次日常任务奖励",
+          "metric": "dailyClaims",
+          "target": 10,
+          "reward": {
+            "tokens": 35,
+            "ingots": 350,
+            "coins": 6500
+          }
+        },
+        {
+          "id": "battle14",
+          "label": "累计完成 14 次主线战斗或扫荡",
+          "metric": "mainClearsOrSweeps",
+          "target": 14,
+          "reward": {
+            "tokens": 40,
+            "ingots": 400,
+            "coins": 7500
+          }
+        }
+      ],
+      "shop": [
+        {
+          "id": "ingot_pouch",
+          "name": "元宝袋",
+          "tokenCost": 45,
+          "limit": 2,
+          "reward": {
+            "ingots": 500,
+            "coins": 0
+          }
+        },
+        {
+          "id": "ingot_chest",
+          "name": "元宝匣",
+          "tokenCost": 60,
+          "limit": 1,
+          "reward": {
+            "ingots": 475,
+            "coins": 0
+          }
+        },
+        {
+          "id": "coin_pack",
+          "name": "强化铜钱袋",
+          "tokenCost": 60,
+          "limit": 2,
+          "reward": {
+            "ingots": 0,
+            "coins": 13000
+          }
+        }
+      ]
+    }
+  ]
+}

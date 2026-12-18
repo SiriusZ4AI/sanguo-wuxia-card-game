@@ -56,4 +56,6 @@ export interface SaveData {
   idle?: { lastClaimAt: number; shardBank: number };
   towerCleared?: number;
   eliteCleared?: string[];
+  arena?: import('./arena-event').ArenaState;
+  event?: import('./arena-event').EventState;
 }
