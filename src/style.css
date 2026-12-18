@@ -108,3 +108,5 @@ main{animation:fadein .25s both}
 .battle-sheet .log{flex:1 1 auto;min-height:64px;height:auto}
 .battle-sheet .battle-actions{flex:0 0 auto}
 @media (max-height:700px){.battle-sheet .fighter .face,.battle-sheet .fighter .face svg{height:54px}}
+nav button{position:relative}
+nav .dot{position:absolute;top:5px;right:8px;width:8px;height:8px;border-radius:50%;background:#e5484d}

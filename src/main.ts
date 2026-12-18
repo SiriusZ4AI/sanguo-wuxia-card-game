@@ -45,7 +45,7 @@ let selectedSlot = 0;
 let detailHero: string | null = null;
 let battleSpeed = Number(localStorage.getItem('sanguo-battle-speed') ?? 1) || 1;
 let lastPull: PullResult[] | null = null;
-let battleView: { title: string; subtitle: string; result: BattleResult; step: number; timer?: number; rewardText: string } | null = null;
+let battleView: { title: string; subtitle: string; result: BattleResult; step: number; timer?: number; rewardText: string; nextStageId?: string } | null = null;
 
 function toast(msg: string) {
 document.getElementById('toast')?.remove();
@@ -72,6 +72,20 @@ function teamPower(): number {
 return save.formation.reduce((sum, id) => sum + (id && save.heroes[id]? powerOf(save.heroes[id], save.artifacts): 0), 0);
 }
 
+function redDot(t: Tab): boolean {
+  if (t === 'daily') {
+    if (save.signIn.lastDate !== todayKey()) return true;
+    if (idleAccrual(save).coins > 0) return true;
+    return DAILY.dailyTasks.some((task) => !save.daily.claimed.includes(task.id) && taskProgress(save, task.id) >= task.target);
+  }
+  if (t === 'shop') {
+    const state = shopState(save);
+    return state.monthlyCardUntil > Date.now() && state.monthlyCardLastClaim !== todayKey();
+  }
+  if (t === 'arena') return arenaDailyState(save.arena, Date.now()).challenges < ARENA.dailyLimit;
+  return false;
+}
+
 function render() {
 if (corruptRaw!== null) return renderCorrupt();
 const tabs: [Tab, string][] = [['stages', '推图'], ['gacha', '招募'], ['heroes', '武将'], ['formation', '布阵'], ['shop', '商城'], ['arena', '竞技'], ['daily', '日常'], ['more', GM ? '更多·GM' : '更多']];
@@ -80,7 +94,7 @@ app.innerHTML = `
 <div class="res"><span>⚡ ${refreshStamina(save)}/${DAILY.stamina.max}</span><span>◆ ${fmt(save.ingots)}</span><span>◎ ${fmt(save.coins)}</span></div>
 </header>
 <main>${tab === 'stages'? viewStages(): tab === 'gacha'? viewGacha(): tab === 'heroes'? viewHeroes(): tab === 'formation' ? viewFormation() : tab === 'shop' ? viewShop() : tab === 'arena' ? viewArena() : tab === 'daily' ? viewDaily() : viewMore()}</main>
-<nav>${tabs.map(([t, label]) => `<button class="${tab === t? 'on': ''}" data-action="tab" data-id="${t}">${label}</button>`).join('')}</nav>
+<nav>${tabs.map(([t, label]) => `<button class="${tab === t ? 'on' : ''}" data-action="tab" data-id="${t}">${label}${redDot(t) ? '<i class="dot"></i>' : ''}</button>`).join('')}</nav>
 ${detailHero? viewDetail(detailHero): ''}
 ${battleView? viewBattle(): ''}`;
 const log = document.getElementById('battle-log');
@@ -114,7 +128,7 @@ const foes = stage.enemies.map((id) => heroDef(id).name).join('、');
 html += `<div class="stage ${unlocked? '': 'locked'}">
 <div class="grow"><div class="nm">${stage.name} ${cleared? '✓': unlocked? '': '🔒'}</div>
 <div class="muted">敌军 Lv.${stage.enemyLevel}：${esc(foes)}<br/>奖励 铜钱 ${fmt(stage.rewards.coins)} · 元宝 ${stage.rewards.ingots}${cleared? '': ` · 首通额外 元宝 ${stage.firstClear.ingots}`}</div></div>
-<div class="row" style="flex-direction:column;gap:6px"><button class="btn small" data-action="challenge" data-id="${stage.id}" ${unlocked ? '' : 'disabled'}>${cleared ? '再战' : '出战'} ⚡${DAILY.stamina.stageCost}</button>${cleared ? `<button class="btn ghost small" data-action="sweep" data-id="${stage.id}">扫荡 ⚡${DAILY.stamina.sweepCost}</button>` : ''}</div></div>`;
+<div class="row" style="flex-direction:column;gap:6px"><button class="btn small" data-action="challenge" data-id="${stage.id}" ${unlocked ? '' : 'disabled'}>${cleared ? '再战' : '出战'} ⚡${DAILY.stamina.stageCost}</button>${cleared ? `<button class="btn ghost small" data-action="sweep" data-id="${stage.id}">扫荡 ⚡${DAILY.stamina.sweepCost}</button><button class="btn ghost small" data-action="sweep10" data-id="${stage.id}">扫荡×10</button>` : ''}</div></div>`;
 }
 const chapter = highestClearedChapter(save);
 html += '<h2>精英关</h2>';
@@ -431,11 +445,11 @@ function viewBattle(): string {
     ${done && bv.rewardText ? `<p style="text-align:center">${esc(bv.rewardText)}</p>` : ''}
     ${done && !bv.result.win ? '<p class="muted" style="text-align:center">打不过就去招募新将、给主力升级，或调整前后排再来。</p>' : ''}
     <div class="row battle-actions" style="justify-content:center;margin-top:12px">
-      ${done ? '<button class="btn" data-action="close-battle">收兵</button>' : `<button class="btn ghost" data-action="battle-speed">${battleSpeed}x 速度</button><button class="btn ghost" data-action="skip-battle">跳过战斗</button>`}
+      ${done ? `${bv.nextStageId ? `<button class="btn" data-action="next-stage" data-id="${bv.nextStageId}">下一关</button>` : ''}<button class="btn ghost" data-action="close-battle">收兵</button>` : `<button class="btn ghost" data-action="battle-speed">${battleSpeed}x 速度</button><button class="btn ghost" data-action="skip-battle">跳过战斗</button>`}
     </div></div></div>`;
 }
 
-function startBattle(title: string, subtitle: string, enemies: string[], enemyLevel: number, onWin: () => string, onLose?: () => string, enemyTeam?: ReturnType<typeof enemyFormation>) {
+function startBattle(title: string, subtitle: string, enemies: string[], enemyLevel: number, onWin: () => string, onLose?: () => string, enemyTeam?: ReturnType<typeof enemyFormation>, nextStageId?: string) {
   const ids = save.formation.filter((id): id is string => !!id && !!save.heroes[id]);
   if (!ids.length) { toast('先布阵上阵武将'); tab = 'formation'; render(); return; }
   const player = playerFormation(save);
@@ -444,7 +458,7 @@ function startBattle(title: string, subtitle: string, enemies: string[], enemyLe
   const result = runBattle(player, enemy, mulberry32(seed));
   const rewardText = result.win ? onWin() : (onLose ? onLose() : '');
   persist();
-  battleView = { title, subtitle, result, step: 0, rewardText };
+  battleView = { title, subtitle, result, step: 0, rewardText, nextStageId: result.win ? nextStageId : undefined };
   render();
   battleView.timer = window.setInterval(() => {
     if (!battleView) return;
@@ -470,7 +484,7 @@ function challenge(stage: StageDef) {
     save.ingots += ingots;
     if (first) save.clearedStages.push(stage.id);
     return `${first ? '首通！' : ''}获得 铜钱 +${fmt(coins)} · 元宝 +${ingots}`;
-  });
+  }, undefined, undefined, STAGES[STAGES.findIndex((s) => s.id === stage.id) + 1]?.id);
 }
 
 function challengeTower(floorNum: number) {
@@ -688,6 +702,21 @@ app.addEventListener('click', (e) => {
       if (result.ok) { save = result.save; persist(); render(); toast(`图鉴奖励：元宝 +${result.reward.ingots} · 铜钱 +${fmt(result.reward.coins)}`); }
       break;
     }
+    case 'sweep10': {
+      const stage = STAGES.find((s) => s.id === id);
+      if (!stage || !save.clearedStages.includes(stage.id)) break;
+      let times = 0;
+      while (times < 10 && spendStamina(save, DAILY.stamina.sweepCost)) {
+        times++;
+        recordDaily(save, 'stages');
+        eventState(save).mainBattles++;
+        save.coins += stage.rewards.coins;
+        save.ingots += stage.rewards.ingots;
+      }
+      persist(); render();
+      toast(times ? `扫荡 ${stage.name} ×${times}：铜钱 +${fmt(stage.rewards.coins * times)} · 元宝 +${stage.rewards.ingots * times}` : '体力不够');
+      break;
+    }
     case 'sweep': {
       const stage = STAGES.find((s) => s.id === id);
       if (!stage || !save.clearedStages.includes(stage.id)) break;
@@ -721,6 +750,12 @@ app.addEventListener('click', (e) => {
       toast(`战斗速度 ${battleSpeed}x（下一场生效）`);
       render();
       break;
+    case 'next-stage': {
+      const stage = STAGES.find((s) => s.id === id);
+      battleView = null;
+      if (stage) challenge(stage);
+      break;
+    }
     case 'skip-battle':
       if (battleView) { clearInterval(battleView.timer); battleView.step = battleView.result.events.length; render(); }
       break;
