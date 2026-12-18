@@ -30,8 +30,9 @@
   "simAssumptions": {
     "dailyStageRuns": 12,
     "f2pDailyIngots": 0,
-    "note": "第二批商城上线前的模拟假设：买满限购礼包约等于每天 6480 元宝（假钱）。商城定价后以 config/shop.json 为准并重跑 sim。",
-    "whaleDailyIngots": 6480
+    "players": 200,
+    "days": 14,
+    "seedBase": 10000
   },
   "starting": {
     "coins": 20000,

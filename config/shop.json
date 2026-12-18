@@ -1,0 +1,157 @@
+{
+  "schemaVersion": 1,
+  "mode": "simulation-only",
+  "periods": {
+    "weekDays": 7,
+    "monthlyCardDays": 30
+  },
+  "offers": [
+    {
+      "id": "first_topup",
+      "name": "首充礼包",
+      "price": 6,
+      "limit": {
+        "period": "save",
+        "count": 1
+      },
+      "rewards": {
+        "ingots": 5400,
+        "coins": 2400
+      }
+    },
+    {
+      "id": "monthly_card",
+      "name": "月卡",
+      "price": 30,
+      "limit": {
+        "period": "month",
+        "count": 1
+      },
+      "rewards": {
+        "ingots": 300,
+        "coins": 0
+      },
+      "dailyRewards": {
+        "ingots": 300,
+        "coins": 0
+      }
+    },
+    {
+      "id": "growth_fund",
+      "name": "成长基金",
+      "price": 68,
+      "limit": {
+        "period": "save",
+        "count": 1
+      },
+      "rewards": {
+        "ingots": 0,
+        "coins": 0
+      },
+      "milestones": [
+        {
+          "chapter": 1,
+          "rewards": {
+            "ingots": 600,
+            "coins": 0
+          }
+        },
+        {
+          "chapter": 2,
+          "rewards": {
+            "ingots": 900,
+            "coins": 0
+          }
+        },
+        {
+          "chapter": 3,
+          "rewards": {
+            "ingots": 1200,
+            "coins": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "daily_recruit",
+      "name": "每日招募包",
+      "price": 12,
+      "limit": {
+        "period": "day",
+        "count": 1
+      },
+      "rewards": {
+        "ingots": 3600,
+        "coins": 0
+      }
+    },
+    {
+      "id": "daily_training",
+      "name": "每日养成包",
+      "price": 12,
+      "limit": {
+        "period": "day",
+        "count": 1
+      },
+      "rewards": {
+        "ingots": 900,
+        "coins": 1700
+      }
+    },
+    {
+      "id": "weekly_supplies",
+      "name": "每周补给包",
+      "price": 30,
+      "limit": {
+        "period": "week",
+        "count": 1
+      },
+      "rewards": {
+        "ingots": 2700,
+        "coins": 4000
+      }
+    }
+  ],
+  "vip": [
+    {
+      "level": 0,
+      "threshold": 0,
+      "perks": {
+        "dailyExtraStamina": 0,
+        "dailyExtraSweeps": 0
+      }
+    },
+    {
+      "level": 1,
+      "threshold": 6,
+      "perks": {
+        "dailyExtraStamina": 10,
+        "dailyExtraSweeps": 1
+      }
+    },
+    {
+      "level": 2,
+      "threshold": 60,
+      "perks": {
+        "dailyExtraStamina": 20,
+        "dailyExtraSweeps": 2
+      }
+    },
+    {
+      "level": 3,
+      "threshold": 180,
+      "perks": {
+        "dailyExtraStamina": 30,
+        "dailyExtraSweeps": 3
+      }
+    },
+    {
+      "level": 4,
+      "threshold": 360,
+      "perks": {
+        "dailyExtraStamina": 40,
+        "dailyExtraSweeps": 4
+      }
+    }
+  ]
+}
