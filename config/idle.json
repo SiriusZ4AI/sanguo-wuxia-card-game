@@ -1,0 +1,45 @@
+{
+  "maxOfflineHours": 12,
+  "targetSweepEquivalent": {
+    "min": 3,
+    "max": 5
+  },
+  "tiers": [
+    {
+      "minClearedChapter": 0,
+      "referenceStageId": null,
+      "perHour": {
+        "coins": 0,
+        "ingots": 0,
+        "shards": 0
+      }
+    },
+    {
+      "minClearedChapter": 1,
+      "referenceStageId": "1-7",
+      "perHour": {
+        "coins": 970,
+        "ingots": 10,
+        "shards": 0.1
+      }
+    },
+    {
+      "minClearedChapter": 2,
+      "referenceStageId": "2-7",
+      "perHour": {
+        "coins": 1900,
+        "ingots": 10,
+        "shards": 0.2
+      }
+    },
+    {
+      "minClearedChapter": 3,
+      "referenceStageId": "3-7",
+      "perHour": {
+        "coins": 2830,
+        "ingots": 10,
+        "shards": 0.3
+      }
+    }
+  ]
+}

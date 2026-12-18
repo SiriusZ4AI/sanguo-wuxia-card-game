@@ -1,3 +1,4 @@
+import IDLE from '../config/idle.json';
 /** 固定种子：不充值 vs 按商城配置买满（假钱）。 */
 import { BALANCE, GACHA, STAGES, heroDef} from '../src/core/data';
 import { pull} from '../src/core/gacha';
@@ -137,3 +138,14 @@ for (const buyMax of [false, true]) {
   console.log(` 第 7 天（全体 ${r.day7N} 人）：战力中位 ${r.day7Power}，SSR 中位 ${r.day7SSR}`);
 }
 console.log('\n节奏目标：不充值第 1 章中位 ≤1 天；买满玩家第 3 章中位 5–9 天。');
+
+console.log(`\n[挂机] 单次上限 ${IDLE.maxOfflineHours} 小时，按各章末尾普通关扫荡计算`);
+for (const tier of IDLE.tiers) {
+  if (!tier.referenceStageId) continue;
+  const stage = STAGES.find((s) => s.id === tier.referenceStageId);
+  if (!stage) throw new Error(`挂机扫荡参照关不存在：${tier.referenceStageId}`);
+  const coins = Math.floor(tier.perHour.coins * IDLE.maxOfflineHours);
+  const ingots = Math.floor(tier.perHour.ingots * IDLE.maxOfflineHours);
+  const shards = Math.floor(tier.perHour.shards * IDLE.maxOfflineHours);
+  console.log(` 第 ${tier.minClearedChapter} 章后：铜钱 ${coins} / 元宝 ${ingots} / 碎片 ${shards}（铜钱 ${(coins / stage.rewards.coins).toFixed(2)} 次扫荡，元宝 ${(ingots / stage.rewards.ingots).toFixed(2)} 次）`);
+}
