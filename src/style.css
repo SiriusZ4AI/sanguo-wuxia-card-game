@@ -95,3 +95,16 @@ main{animation:fadein .25s both}
 .skill-banner{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);z-index:3;background:linear-gradient(90deg,transparent,#000d 18%,#000d 82%,transparent);color:var(--gold);font-size:19px;font-weight:900;letter-spacing:3px;padding:10px 34px;white-space:nowrap;animation:banner .9s both;pointer-events:none}
 @keyframes banner{0%{opacity:0;transform:translate(-50%,-50%) scale(.8)}25%{opacity:1;transform:translate(-50%,-50%) scale(1.05)}70%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(1)}}
 .stage .nm{transition:color .3s}
+
+/* 战斗一屏布局：不再依赖弹窗滚动 */
+.modal{align-items:center;padding:10px}
+.modal .sheet{max-height:calc(100dvh - 20px);border-radius:16px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.battle-sheet{display:flex;flex-direction:column;height:calc(100dvh - 20px);overflow:hidden}
+.battle-sheet .arena{flex:0 1 auto;padding:8px}
+.battle-sheet .team{gap:5px}
+.battle-sheet .fighter{font-size:12px;line-height:1.35}
+.battle-sheet .fighter .face{height:72px;display:flex;justify-content:center;background:#0006;border-radius:8px}
+.battle-sheet .fighter .face svg{height:72px;width:auto}
+.battle-sheet .log{flex:1 1 auto;min-height:64px;height:auto}
+.battle-sheet .battle-actions{flex:0 0 auto}
+@media (max-height:700px){.battle-sheet .fighter .face,.battle-sheet .fighter .face svg{height:54px}}

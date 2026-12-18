@@ -422,14 +422,14 @@ function viewBattle(): string {
     }).join('')}</div>`;
   const logHtml = bv.result.events.slice(0, bv.step).map((ev) =>
     `<div class="${ev.skill ? 'skill' : ''}">[第${ev.round}回合] ${esc(ev.text)}</div>`).join('');
-  return `<div class="modal"><div class="sheet">
+  return `<div class="modal"><div class="sheet battle-sheet">
     <div class="row"><div class="grow" style="font-size:17px;font-weight:800">${esc(bv.title)} · ${esc(bv.subtitle)}</div>
     ${done ? `<span class="${bv.result.win ? 'win' : 'lose'}">${bv.result.win ? '胜 利' : '败 北'}</span>` : `<span class="muted">第 ${bv.result.events[Math.min(bv.step, bv.result.events.length - 1)]?.round ?? 1} 回合</span>`}</div>
     <div class="arena">${lastEvent?.skill && !done ? `<div class="skill-banner">${esc(heroDef(lastEvent.actorId).name)} · ${esc(lastEvent.skillName ?? '')}</div>` : ''}${teamHtml(bv.result.enemyTeam, '敌军')}${teamHtml(bv.result.playerTeam, '我军')}</div>
     <div class="log" id="battle-log">${logHtml || '<div class="muted">战斗开始…</div>'}</div>
     ${done && bv.rewardText ? `<p style="text-align:center">${esc(bv.rewardText)}</p>` : ''}
     ${done && !bv.result.win ? '<p class="muted" style="text-align:center">打不过就去招募新将、给主力升级，或调整前后排再来。</p>' : ''}
-    <div class="row" style="justify-content:center;margin-top:12px">
+    <div class="row battle-actions" style="justify-content:center;margin-top:12px">
       ${done ? '<button class="btn" data-action="close-battle">收兵</button>' : '<button class="btn ghost" data-action="skip-battle">跳过战斗</button>'}
     </div></div></div>`;
 }
