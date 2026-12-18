@@ -3,7 +3,7 @@
 最后更新：2026-12-18（Muse）
 
 ## 当前批次
-第一批（本地已完成，待仓库创建后推送并发布 Pages）
+第一批（代码已推 main，待 workflow 落地后发布 Pages）
 
 ## 已完成
 - 项目骨架：TypeScript + Vite，base=/sanguo-wuxia-card-game/，manifest（无 service worker）
@@ -14,11 +14,12 @@
 - docs/BRIEF.md、docs/balance.md、tools/sim.ts、核心逻辑测试
 
 ## 进行中
-- 等 Sirius 创建公开仓库 sanguo-wuxia-card-game（Muse 的 GitHub App 无建仓权限，2026-12-18 实测 403；
-  试验仓库 Bridge-test 为私有，免费账号 Pages 不可用）
-- 仓库就绪后：推送 main → 建第一批 Issues → 给 Dot 发第一封邮件（仓库地址+读 BRIEF+分给它的 Issues）→ 确认 Pages 上线
+- 仓库 SiriusZ4AI/sanguo-wuxia-card-game（公开）已建，第一批 28 个文件已推 main（37ba656）。
+- 阻塞：Muse 的 GitHub App 无 workflows 权限，.github/workflows/* 写入 403（实测）。已建 Issue #1 请 Dot 提交两个 workflow 文件（全文在 Issue 里）。
+- Sirius 2026-12-18 授权：Muse 在本仓库内全权操作，尽量减少让他批准（系统审批卡仍可能弹出，非 Muse 可控）。
+- Issues：#1 [Dot][P0] workflow；#2 [Dot] 第二批商城配置与 sim 校准；#3 [Dot] 升星与缘分逻辑。
+- Pages 上线还差：workflow 落地 + Sirius 在 Settings > Pages 把 Source 选为 GitHub Actions。
 
 ## 下一步（第一批发布后）
-- Dot 队列（建仓后建成 Issues）：① 用 sim 校准第二批数值并写 config/shop.json 草案（商城/VIP/礼包限购）；
-  ② 升星与缘分系统逻辑（src/core）+ 测试
+- Dot 队列：Issue #1（P0 workflow）→ #2（商城配置/sim）→ #3（升星/缘分逻辑）
 - Muse：第二批 UI 与集成（升星/装备/缘分/商城/VIP/签到/体力扫荡），收 Sirius 第一批试玩反馈转 Issues
