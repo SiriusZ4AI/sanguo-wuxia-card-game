@@ -167,7 +167,11 @@ function viewHeroes(): string {
 const owned = Object.values(save.heroes).sort((a, b) => powerOf(b, save.artifacts) - powerOf(a, save.artifacts));
 return `<h2>我的武将（${owned.length}/${HEROES.length}）</h2>
 <div class="hero-grid">${owned.map((h) => heroCard(h.id, `<div class="sub">战力 ${fmt(powerOf(h, save.artifacts))}${h.shards? ` · 碎片 ${h.shards}`: ''}</div>`)).join('')}</div>
-<p class="muted" style="margin-top:12px">点卡面看详情和升级。升星、缘分、装备在第二批。</p>`;
+<p class="muted" style="margin-top:12px">点卡面看详情：升级、升星、突破、装备、神兵都在里面。</p>
+<h2>武将图鉴（${owned.length}/${HEROES.length}）</h2>
+<div class="hero-grid">${HEROES.map((d) => save.heroes[d.id]
+  ? heroCard(d.id, `<div class="sub">已拥有 · ${'★'.repeat(starOf(save.heroes[d.id]))}</div>`)
+  : `<div class="hero-card f-${d.faction} r-${d.rarity}" style="filter:grayscale(1);opacity:.55"><div class="portrait-wrap">${portraitSVG(d)}</div><div class="veil"><div class="nm">${esc(d.name)}</div><div class="sub">${d.faction} · ${d.rarity} · 未拥有</div></div></div>`).join('')}</div>`;
 }
 
 function viewFormation(): string {
