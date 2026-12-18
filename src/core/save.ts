@@ -1,3 +1,5 @@
+import { newArenaState, restoreArenaState } from './arena';
+import { newCodexState, restoreCodexState } from './codex';
 import { BALANCE, DAILY } from './data';
 import { BASE_STAR, MAX_STAR } from './stars';
 import { newArtifactState, restoreArtifactState } from './artifact';
@@ -24,6 +26,8 @@ export function newSave(now = Date.now()): SaveData {
     gacha: { sinceSSR: 0, sinceSR: 0, totalPulls: 0 },
     createdAt: now,
     artifacts: newArtifactState(),
+    arena: newArenaState(),
+    codex: newCodexState(),
     stamina: DAILY.stamina.max,
     staminaUpdatedAt: now,
     staminaBuys: { date: '', count: 0 },
@@ -36,9 +40,10 @@ export function newSave(now = Date.now()): SaveData {
 export function migrateSave(raw: unknown): SaveData {
   if (!raw || typeof raw !== 'object') throw new Error('存档格式损坏');
   const data = raw as Partial<SaveData> & { version?: number };
-  if (typeof data.version !== 'number') throw new Error('存档缺少版本号');
-  if (data.version > SAVE_VERSION) throw new Error(`存档版本 ${data.version} 高于游戏版本 ${SAVE_VERSION}，请先更新游戏`);
-  // v1 -> v2：补体力/签到/每日任务字段（下方默认值合并即完成迁移）；将来版本在此逐级迁移
+  const version = data.version;
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) throw new Error('存档版本无效');
+  if (version > SAVE_VERSION) throw new Error(`存档版本 ${data.version} 高于游戏版本 ${SAVE_VERSION}，请先更新游戏`);
+  // v3 -> v4 仅补竞技场和图鉴；保留已有突破、神兵、活动之外的全部存档进度。
   const base = newSave(data.createdAt ?? Date.now());
   return {
     ...base,
@@ -48,13 +53,15 @@ export function migrateSave(raw: unknown): SaveData {
       const heroes = Object.fromEntries(Object.entries(data.heroes ?? base.heroes).map(([id, hero]) => {
         const star = data.version === 1 ? BASE_STAR : (hero.star ?? BASE_STAR);
         if (!Number.isInteger(star) || star < BASE_STAR || star > MAX_STAR) throw new Error(`武将 ${id} 星级无效`);
-        const awakening = data.version === 3 ? (hero.awakening ?? BASE_AWAKENING) : BASE_AWAKENING;
+        const awakening = version >= 3 ? (hero.awakening ?? BASE_AWAKENING) : BASE_AWAKENING;
         if (!Number.isInteger(awakening) || awakening < BASE_AWAKENING || awakening > MAX_AWAKENING) throw new Error(`武将 ${id} 突破阶数无效`);
         return [id, { ...hero, star, awakening }];
       }));
       return heroes;
     })(),
-    artifacts: data.version === 3 && data.artifacts
+    arena: version >= 4 && data.arena !== undefined ? restoreArenaState(data.arena) : newArenaState(),
+    codex: version >= 4 && data.codex !== undefined ? restoreCodexState(data.codex) : newCodexState(),
+    artifacts: version >= 3 && data.artifacts !== undefined
       ? restoreArtifactState(data.artifacts, data.heroes ?? base.heroes)
       : newArtifactState(),
     formation: Array.isArray(data.formation) && data.formation.length === 5 ? data.formation : base.formation,

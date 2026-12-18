@@ -1,0 +1,79 @@
+import config from '../../config/arena.json';
+import { makeCombatant, playerFormation, runBattle } from './battle';
+import { todayKey } from './daily';
+import { powerOf } from './progression';
+import { mulberry32 } from './rng';
+import type { SaveData } from './types';
+
+export const ARENA = config;
+export interface ArenaState { date: string; challenges: number; points: number; wins: number; losses: number }
+type Opponent = typeof config.tiers[number]['opponents'][number];
+type Outcome = 'win' | 'loss';
+type Reward = typeof config.rewards.win;
+
+export function newArenaState(): ArenaState {
+  return { date: '', challenges: 0, points: config.points.initial, wins: 0, losses: 0 };
+}
+
+export function restoreArenaState(value: ArenaState): ArenaState {
+  if (!value || typeof value.date !== 'string' || (value.date !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(value.date)) ||
+      ![value.challenges, value.points, value.wins, value.losses].every((v) => Number.isSafeInteger(v) && v >= 0) ||
+      value.points < config.points.min || value.challenges > config.dailyLimit) throw new Error('竞技场存档格式损坏');
+  return { ...value };
+}
+
+export function arenaRank(points: number) {
+  return [...config.ranks].reverse().find((rank) => points >= rank.minPoints) ?? config.ranks[0];
+}
+
+export function arenaDailyState(state: ArenaState, now: number): ArenaState {
+  const date = todayKey(now);
+  // 更早的本地日期不刷新次数（例如向后调时钟）。
+  return date > state.date ? { ...state, date, challenges: 0 } : { ...state };
+}
+
+export function matchArenaOpponent(playerPower: number, seed: number) {
+  if (!Number.isFinite(playerPower) || playerPower < 0 || !Number.isSafeInteger(seed)) throw new Error('竞技场匹配参数无效');
+  const tier = [...config.tiers].reverse().find((t) => playerPower >= t.minPower) ?? config.tiers[0];
+  const close = tier.opponents.map((opponent) => ({
+    opponent,
+    power: opponent.formation.reduce((sum, m) => sum + powerOf({ id: m.heroId, level: m.level, star: m.star, shards: 0 }), 0),
+  })).sort((a, b) => Math.abs(a.power - playerPower) - Math.abs(b.power - playerPower))
+    .slice(0, config.match.nearbyCandidates);
+  return { tierId: tier.id, ...close[Math.floor(mulberry32(seed)() * close.length)] };
+}
+
+export function arenaEnemyFormation(opponent: Opponent) {
+  return opponent.formation.map((member, slot) => makeCombatant(member.heroId, member.level, 'enemy', slot, member.star));
+}
+
+export type ArenaSettlement =
+  | { ok: false; reason: 'daily_limit' }
+  | { ok: true; state: ArenaState; reward: Reward; delta: number; rank: ReturnType<typeof arenaRank> };
+
+export function settleArena(state: ArenaState, outcome: Outcome, now: number): ArenaSettlement {
+  const active = arenaDailyState(state, now);
+  if (active.challenges >= config.dailyLimit) return { ok: false, reason: 'daily_limit' };
+  const won = outcome === 'win';
+  const points = Math.max(config.points.min, active.points + (won ? config.points.win : -config.points.loss));
+  return {
+    ok: true, reward: { ...config.rewards[outcome] }, delta: points - active.points, rank: arenaRank(points),
+    state: { ...active, points, challenges: active.challenges + 1, wins: active.wins + Number(won), losses: active.losses + Number(!won) },
+  };
+}
+
+/** 离线开战 + 结算。UI 消费返回的新存档一次，再播放战报。 */
+export function playArena(save: SaveData, now: number, seed: number) {
+  if (arenaDailyState(save.arena, now).challenges >= config.dailyLimit) return { ok: false, reason: 'daily_limit' } as const;
+  const team = playerFormation(save);
+  if (team.length === 0) return { ok: false, reason: 'empty_formation' } as const;
+  const power = team.reduce((sum, unit) => sum + powerOf(save.heroes[unit.id], save.artifacts), 0);
+  const match = matchArenaOpponent(power, seed);
+  const result = runBattle(team, arenaEnemyFormation(match.opponent), mulberry32(seed));
+  const settlement = settleArena(save.arena, result.win ? 'win' : 'loss', now);
+  if (!settlement.ok) return settlement;
+  return {
+    ...settlement, match, result,
+    save: { ...save, arena: settlement.state, coins: save.coins + settlement.reward.coins, ingots: save.ingots + settlement.reward.ingots },
+  };
+}

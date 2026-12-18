@@ -47,7 +47,7 @@ it('神兵花费、满级与独占装备；词条与突破叠加', () => {
   expect(artifactBonuses(action.state, 'zhaoyun')).toEqual({});
 });
 
-it('v2 保留体力、装备、星级、保底等；v3 导出再导入保留新进度', () => {
+it('v2 保留体力、装备、星级、保底等；v4 导出再导入保留新进度', () => {
   const { artifacts: _, ...old } = newSave(20);
   old.version = 2;
   old.stamina = 27;
@@ -56,13 +56,13 @@ it('v2 保留体力、装备、星级、保底等；v3 导出再导入保留新�
   old.gacha.sinceSSR = 18;
   old.heroes.zhangfei = { ...old.heroes.zhangfei, star: 2, shards: 14, equip: { weapon: 3 } };
   const v3 = migrateSave(old);
-  expect(v3).toMatchObject({ version: 3, stamina: 27, coins: 4200, clearedStages: ['1-1'], gacha: { sinceSSR: 18 }, artifacts: newArtifactState(), heroes: { zhangfei: { star: 2, shards: 14, equip: { weapon: 3 }, awakening: 0 } } });
+  expect(v3).toMatchObject({ version: 4, stamina: 27, coins: 4200, clearedStages: ['1-1'], gacha: { sinceSSR: 18 }, artifacts: newArtifactState(), heroes: { zhangfei: { star: 2, shards: 14, equip: { weapon: 3 }, awakening: 0 } } });
   v3.heroes.zhangfei.awakening = 1;
   v3.artifacts = { levels: { iron_blade: 2 }, equippedByHero: { zhangfei: 'iron_blade' } };
   expect(importSaveCode(exportSaveCode(v3))).toEqual(v3);
 });
 
-it('v3 的已装备神兵损坏时明确报错，不静默清空', () => {
+it('v4 的已装备神兵损坏时明确报错，不静默清空', () => {
   const broken = newSave(0);
   broken.artifacts.equippedByHero.zhangfei = 'missing';
   expect(() => migrateSave(broken)).toThrow('神兵装备');
