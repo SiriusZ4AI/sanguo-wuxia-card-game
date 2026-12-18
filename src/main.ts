@@ -1,4 +1,5 @@
 import './style.css';
+import { portraitSVG } from './portrait';
 import { BALANCE, GACHA, HEROES, STAGES, heroDef} from './core/data';
 import { pull, type PullResult} from './core/gacha';
 import { enemyFormation, makeCombatant, runBattle, type BattleResult} from './core/battle';
@@ -47,8 +48,8 @@ const d = heroDef(id);
 const owned = save.heroes[id];
 const stars = d.rarity === 'SSR'? '★★★★★': d.rarity === 'SR'? '★★★★': '★★★';
 return `<div class="hero-card f-${d.faction} r-${d.rarity} pop" data-action="detail" data-id="${id}">
-<img class="portrait" src="${import.meta.env.BASE_URL}assets/portraits/${id}.png" alt="" onerror="this.remove()" />
-<div class="veil"><div class="big">${esc(d.name[0])}</div>
+<div class="portrait-wrap">${portraitSVG(d)}<img class="portrait" src="${import.meta.env.BASE_URL}assets/portraits/${id}.png" alt="" onerror="this.remove()" /></div>
+<div class="veil">
 <div class="nm">${esc(d.name)}</div>
 <div class="stars">${stars}</div>
 <div class="sub">${d.faction} · ${d.rarity} · ${d.role}${owned? ` · Lv.${owned.level}`: ''}</div>${extra}</div></div>`;
@@ -117,8 +118,9 @@ ${GACHA.srPity} 抽内必出 SR 以上 · ${GACHA.ssrPity} 抽内必出 SSR（�
 ${save.ingots < GACHA.singleCost? '<p class="muted">元宝不够了——推图首通有元宝，第二批商城（假钱）上线后随便充。</p>': ''}
 </div>`;
 if (lastPull) {
-html += `<h2>招募结果</h2><div class="hero-grid">${lastPull.map((r) => heroCard(r.hero.id,
-`<div class="sub">${r.isNew? '✦ 新武将': `碎片 +${r.shardsGained}`}${r.viaPity? ' · 保底': ''}</div>`)).join('')}</div>`;
+html += `<h2>招募结果</h2><div class="hero-grid reveal">${lastPull.map((r, i) =>
+      `<div class="reveal-item" style="animation-delay:${i * 0.14}s">${heroCard(r.hero.id,
+        `<div class="sub">${r.isNew ? '✦ 新武将' : `碎片 +${r.shardsGained}`}${r.viaPity ? ' · 保底' : ''}</div>`)}</div>`).join('')}</div>`;
 } else {
 html += `<div class="card muted">卡池共 ${HEROES.length} 名武将：魏、蜀、吴、群雄与江湖侠客。开局送的 ${fmt(BALANCE.starting.ingots)} 元宝正好够一次十连。</div>`;
 }
@@ -200,10 +202,15 @@ function viewBattle(): string {
   const hp = new Map<string, number>();
   for (const c of [...bv.result.playerTeam, ...bv.result.enemyTeam]) hp.set(`${c.side}-${c.slot}`, c.maxHp);
   let acting = '';
+  let lastEvent = bv.step > 0 ? bv.result.events[bv.step - 1] : null;
   for (let i = 0; i < bv.step; i++) {
     const ev = bv.result.events[i];
     acting = `${ev.actorSide}-${ev.actorSlot}`;
     for (const h of ev.hits) hp.set(`${h.targetSide}-${h.targetSlot}`, h.hpAfter);
+  }
+  const hitMap = new Map<string, { amount: number; crit: boolean; heal: boolean }>();
+  if (lastEvent && bv.step < bv.result.events.length + 1) {
+    for (const h of lastEvent.hits) hitMap.set(`${h.targetSide}-${h.targetSlot}`, h);
   }
   const done = bv.step >= bv.result.events.length;
   const teamHtml = (team: typeof bv.result.playerTeam, label: string) => `
@@ -213,8 +220,9 @@ function viewBattle(): string {
       if (!c) return '<div></div>';
       const cur = hp.get(`${c.side}-${c.slot}`) ?? c.maxHp;
       const d = heroDef(c.id);
-      return `<div class="fighter ${cur <= 0 ? 'dead' : ''} ${acting === `${c.side}-${c.slot}` && !done ? 'act' : ''}">
-        <div class="face f-${d.faction}">${esc(d.name[0])}</div>
+      const hit = hitMap.get(`${c.side}-${c.slot}`);
+      return `<div class="fighter ${cur <= 0 ? 'dead' : ''} ${acting === `${c.side}-${c.slot}` && !done ? 'act' : ''} ${hit && !done ? 'hit' : ''}">
+        <div class="face f-${d.faction}">${portraitSVG(d)}${hit && !done ? `<span class="float-num ${hit.heal ? 'heal' : ''} ${hit.crit ? 'crit' : ''}">${hit.heal ? '+' : '-'}${hit.amount}${hit.crit ? ' 暴击' : ''}</span>` : ''}</div>
         <div>${esc(c.name)} Lv.${c.level}</div>
         <div class="hpbar ${c.side === 'enemy' ? 'enemy' : ''}"><i style="width:${Math.max(0, (cur / c.maxHp) * 100)}%"></i></div>
         <div class="muted">${fmt(cur)}/${fmt(c.maxHp)}</div></div>`;
@@ -224,7 +232,7 @@ function viewBattle(): string {
   return `<div class="modal"><div class="sheet">
     <div class="row"><div class="grow" style="font-size:17px;font-weight:800">${bv.stage.name} · ${esc(bv.stage.chapterName)}</div>
     ${done ? `<span class="${bv.result.win ? 'win' : 'lose'}">${bv.result.win ? '胜 利' : '败 北'}</span>` : `<span class="muted">第 ${bv.result.events[Math.min(bv.step, bv.result.events.length - 1)]?.round ?? 1} 回合</span>`}</div>
-    <div class="arena">${teamHtml(bv.result.enemyTeam, '敌军')}${teamHtml(bv.result.playerTeam, '我军')}</div>
+    <div class="arena">${lastEvent?.skill && !done ? `<div class="skill-banner">${esc(heroDef(lastEvent.actorId).name)} · ${esc(lastEvent.skillName ?? '')}</div>` : ''}${teamHtml(bv.result.enemyTeam, '敌军')}${teamHtml(bv.result.playerTeam, '我军')}</div>
     <div class="log" id="battle-log">${logHtml || '<div class="muted">战斗开始…</div>'}</div>
     ${done && bv.rewardText ? `<p style="text-align:center">${esc(bv.rewardText)}</p>` : ''}
     ${done && !bv.result.win ? '<p class="muted" style="text-align:center">打不过就去招募新将、给主力升级，或调整前后排再来。</p>' : ''}

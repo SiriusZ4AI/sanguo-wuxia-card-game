@@ -3,7 +3,8 @@
 最后更新：2026-12-18（Muse）
 
 ## 当前批次
-第一批已发布 GitHub Pages：https://siriusz4ai.github.io/sanguo-wuxia-card-game/ （2026-12-18 验证可打开，标题「三国江湖」）
+第二批进行中。第一批已发布 GitHub Pages：https://siriusz4ai.github.io/sanguo-wuxia-card-game/
+Sirius 2026-12-18 指令：立绘与整体动效做出来之前不用再找他试玩，一直做下去；Muse 额度到 80% 时提醒他（当时约 15%，12/23 重置）。
 
 ## 已完成
 - 项目骨架：TypeScript + Vite，base=/sanguo-wuxia-card-game/，manifest（无 service worker）
@@ -16,9 +17,10 @@
 ## 进行中
 - 仓库 SiriusZ4AI/sanguo-wuxia-card-game（公开），Pages Source 为 GitHub Actions，push main 自动部署。
 - Sirius 2026-12-18 授权：Muse 在本仓库内全权操作，尽量减少让他批准（系统审批卡仍可能弹出，非 Muse 可控）。
-- Issues：#2 [Dot] 第二批商城配置与 sim 校准；#3 [Dot] 升星与缘分逻辑（#1 已关闭）。
+- Issues：#2 [Dot] 商城配置/sim；#3 [Dot] 升星/缘分逻辑；#5 [Muse] 立绘与整体动效；#6 [Muse] 第二批 UI 集成。
 - 已知缺口（第二批）：无体力、无商城/VIP、无升星/装备/缘分/签到。
 
 ## 下一步
-- Dot 队列：Issue #2（商城配置/sim）→ #3（升星/缘分逻辑）
+- Dot 队列：Issue #2（商城配置/sim）→ #3（升星/缘分逻辑），已邮件通知不等试玩直接推进
+- Muse：#5 立绘/动效第一版完成（SVG 生成立绘、战斗飘字/技能横幅/受击抖动、抽卡翻牌、SSR 金光）；下一步 #6 第二批 UI，等 Dot #2/#3 合并后集成
 - Muse：第二批 UI 与集成（升星/装备/缘分/商城/VIP/签到/体力扫荡），收 Sirius 第一批试玩反馈转 Issues
