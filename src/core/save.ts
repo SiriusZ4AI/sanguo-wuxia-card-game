@@ -2,6 +2,8 @@ import { BALANCE, DAILY } from './data';
 import { BASE_STAR, MAX_STAR } from './stars';
 import { newArtifactState, restoreArtifactState } from './artifact';
 import { BASE_AWAKENING, MAX_AWAKENING } from './awakening';
+import { newArenaState, restoreArenaState } from './arena';
+import { newCodexState, restoreCodexState } from './codex';
 import { SAVE_VERSION, type SaveData } from './types';
 
 export const SAVE_KEY = 'sanguo-wuxia-save';
@@ -24,6 +26,8 @@ export function newSave(now = Date.now()): SaveData {
     gacha: { sinceSSR: 0, sinceSR: 0, totalPulls: 0 },
     createdAt: now,
     artifacts: newArtifactState(),
+    arena: newArenaState(),
+    codex: newCodexState(),
     stamina: DAILY.stamina.max,
     staminaUpdatedAt: now,
     staminaBuys: { date: '', count: 0 },
@@ -48,15 +52,22 @@ export function migrateSave(raw: unknown): SaveData {
       const heroes = Object.fromEntries(Object.entries(data.heroes ?? base.heroes).map(([id, hero]) => {
         const star = data.version === 1 ? BASE_STAR : (hero.star ?? BASE_STAR);
         if (!Number.isInteger(star) || star < BASE_STAR || star > MAX_STAR) throw new Error(`武将 ${id} 星级无效`);
-        const awakening = data.version === 3 ? (hero.awakening ?? BASE_AWAKENING) : BASE_AWAKENING;
+        const awakening = (data.version ?? 0) >= 3 ? (hero.awakening ?? BASE_AWAKENING) : BASE_AWAKENING;
         if (!Number.isInteger(awakening) || awakening < BASE_AWAKENING || awakening > MAX_AWAKENING) throw new Error(`武将 ${id} 突破阶数无效`);
         return [id, { ...hero, star, awakening }];
       }));
       return heroes;
     })(),
-    artifacts: data.version === 3 && data.artifacts
+    artifacts: (data.version ?? 0) >= 3 && data.artifacts
       ? restoreArtifactState(data.artifacts, data.heroes ?? base.heroes)
       : newArtifactState(),
+    arena: data.version === 4 && data.arena
+      ? restoreArenaState(data.arena)
+      : data.arena
+        ? { date: (data.arena as { date?: string }).date ?? '', challenges: (data.arena as { usedToday?: number }).usedToday ?? 0,
+            points: data.arena.points, wins: 0, losses: 0 }
+        : newArenaState(),
+    codex: data.version === 4 && data.codex ? restoreCodexState(data.codex) : newCodexState(),
     formation: Array.isArray(data.formation) && data.formation.length === 5 ? data.formation : base.formation,
     clearedStages: data.clearedStages ?? [],
     gacha: { ...base.gacha, ...(data.gacha ?? {}) },

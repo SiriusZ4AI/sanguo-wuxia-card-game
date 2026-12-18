@@ -1,7 +1,9 @@
 import './style.css';
 import { portraitSVG } from './portrait';
 import { isMuted, playSound, toggleMuted } from './sound';
-import { ARENA, EVENT, arenaOpponents, arenaRank, arenaState, claimEventTask, eventMetric, eventState, exchangeEvent, settleArena } from './core/arena-event';
+import { EVENT, claimEventTask, eventMetric, eventState, exchangeEvent } from './core/arena-event';
+import { ARENA, arenaDailyState, arenaRank } from './core/arena';
+import { claimCodex, codexProgress } from './core/codex';
 import { BALANCE, DAILY, EQUIPMENT, GACHA, HEROES, STAGES, heroDef } from './core/data';
 import { buyStamina, claimTask, recordDaily, refreshStamina, signIn, spendStamina, taskProgress, todayKey } from './core/daily';
 import { SHOP, buyOffer, claimGrowthMilestone, claimMonthlyDaily, offerRemaining, shopState, vipLevel } from './core/shop';
@@ -168,6 +170,10 @@ const owned = Object.values(save.heroes).sort((a, b) => powerOf(b, save.artifact
 return `<h2>我的武将（${owned.length}/${HEROES.length}）</h2>
 <div class="hero-grid">${owned.map((h) => heroCard(h.id, `<div class="sub">战力 ${fmt(powerOf(h, save.artifacts))}${h.shards? ` · 碎片 ${h.shards}`: ''}</div>`)).join('')}</div>
 <p class="muted" style="margin-top:12px">点卡面看详情：升级、升星、突破、装备、神兵都在里面。</p>
+<h2>图鉴里程碑</h2>
+${codexProgress(save).milestones.map((m) => `<div class="stage"><div class="grow"><div class="nm">${m.metric === 'owned' ? `收集 ${m.target} 名武将` : m.metric === 'stars' ? `全队总星数 ${m.target}` : `全队总突破 ${m.target} 阶`}</div>
+<div class="muted">${Math.min(m.progress, m.target)}/${m.target} · 元宝 +${m.reward.ingots} · 铜钱 +${fmt(m.reward.coins)}</div></div>
+<button class="btn small" data-action="claim-codex" data-id="${m.id}" ${m.ready ? '' : 'disabled'}>${m.claimed ? '已领取' : '领取'}</button></div>`).join('')}
 <h2>武将图鉴（${owned.length}/${HEROES.length}）</h2>
 <div class="hero-grid">${HEROES.map((d) => save.heroes[d.id]
   ? heroCard(d.id, `<div class="sub">已拥有 · ${'★'.repeat(starOf(save.heroes[d.id]))}</div>`)
@@ -241,15 +247,17 @@ function applyStats(base: ReturnType<typeof statsAt>, owned: SaveData['heroes'][
 }
 
 function viewArena(): string {
-  const arena = arenaState(save);
+  const arena = arenaDailyState(save.arena, Date.now());
+  save.arena = arena;
   const ev = eventState(save);
   const daysLeft = Math.max(0, Math.ceil((ev.startedAt + EVENT.durationDays * 86400000 - Date.now()) / 86400000));
-  let html = `<h2>AI 竞技场</h2><div class="card"><div style="font-size:18px;font-weight:800">${arenaRank(arena.points)} · ${arena.points} 分</div>
-  <div class="muted">今日剩余 ${Math.max(0, ARENA.dailyLimit - arena.usedToday)}/${ARENA.dailyLimit} 次 · 胜 +${ARENA.points.win} 分，负 -${ARENA.points.loss} 分</div></div>`;
-  for (const opp of arenaOpponents(teamPower())) {
+  let html = `<h2>AI 竞技场</h2><div class="card"><div style="font-size:18px;font-weight:800">${arenaRank(arena.points).label} · ${arena.points} 分 · ${arena.wins}胜${arena.losses}负</div>
+  <div class="muted">今日剩余 ${Math.max(0, ARENA.dailyLimit - arena.challenges)}/${ARENA.dailyLimit} 次 · 胜 +${ARENA.points.win} 分，负 -${ARENA.points.loss} 分</div></div>`;
+  const tier = [...ARENA.tiers].reverse().find((x) => teamPower() >= x.minPower) ?? ARENA.tiers[0];
+  for (const opp of tier.opponents) {
     html += `<div class="stage"><div class="grow"><div class="nm">${opp.name}</div>
     <div class="muted">${opp.formation.map((f) => `${heroDef(f.heroId).name} Lv.${f.level}`).join('、')}</div></div>
-    <button class="btn small" data-action="challenge-arena" data-id="${opp.id}" ${arena.usedToday >= ARENA.dailyLimit ? 'disabled' : ''}>挑战</button></div>`;
+    <button class="btn small" data-action="challenge-arena" data-id="${opp.id}" ${arena.challenges >= ARENA.dailyLimit ? 'disabled' : ''}>挑战</button></div>`;
   }
   html += `<h2>限时活动 · ${EVENT.name}（剩 ${daysLeft} 天）</h2>
   <div class="card row"><div class="grow"><b>${EVENT.currency.label} ${ev.tokens}</b><div class="muted">活动关卡首通和活动任务产出，兑换商店消耗，过期清零重开</div></div></div>`;
@@ -635,14 +643,21 @@ app.addEventListener('click', (e) => {
     }
     case 'toggle-sound': toggleMuted(); render(); break;
     case 'challenge-arena': {
-      const arena = arenaState(save);
-      if (arena.usedToday >= ARENA.dailyLimit) { toast('今日竞技场次数用完'); break; }
-      const opp = arenaOpponents(teamPower()).find((o) => o.id === id);
+      save.arena = arenaDailyState(save.arena, Date.now());
+      if (save.arena.challenges >= ARENA.dailyLimit) { toast('今日竞技场次数用完'); break; }
+      const tier = [...ARENA.tiers].reverse().find((x) => teamPower() >= x.minPower) ?? ARENA.tiers[0];
+      const opp = tier.opponents.find((o) => o.id === id);
       if (!opp) break;
       const enemyTeam = opp.formation.map((f, slot) => makeCombatant(f.heroId, f.level, 'enemy', slot, f.star));
       const settle = (win: boolean) => {
-        const r = settleArena(save, win);
-        return `${win ? '胜利' : '惜败'}：积分 ${r.pointsDelta > 0 ? '+' : ''}${r.pointsDelta} · 元宝 +${r.ingots} · 铜钱 +${fmt(r.coins)}`;
+        const reward = win ? ARENA.rewards.win : ARENA.rewards.loss;
+        const delta = win ? ARENA.points.win : -ARENA.points.loss;
+        save.arena.challenges++;
+        if (win) save.arena.wins++; else save.arena.losses++;
+        save.arena.points = Math.max(ARENA.points.min, save.arena.points + delta);
+        save.ingots += reward.ingots;
+        save.coins += reward.coins;
+        return `${win ? '胜利' : '惜败'}：积分 ${delta > 0 ? '+' : ''}${delta}（${arenaRank(save.arena.points).label} ${save.arena.points} 分）· 元宝 +${reward.ingots} · 铜钱 +${fmt(reward.coins)}`;
       };
       startBattle(opp.name, 'AI 竞技场', [], 1, () => settle(true), () => settle(false), enemyTeam);
       break;
@@ -667,6 +682,11 @@ app.addEventListener('click', (e) => {
     case 'exchange-event':
       if (exchangeEvent(save, id)) { persist(); render(); toast('兑换成功'); }
       break;
+    case 'claim-codex': {
+      const result = claimCodex(save, id);
+      if (result.ok) { save = result.save; persist(); render(); toast(`图鉴奖励：元宝 +${result.reward.ingots} · 铜钱 +${fmt(result.reward.coins)}`); }
+      break;
+    }
     case 'sweep': {
       const stage = STAGES.find((s) => s.id === id);
       if (!stage || !save.clearedStages.includes(stage.id)) break;

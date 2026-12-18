@@ -1,0 +1,94 @@
+{
+  "milestones": [
+    {
+      "id": "owned-5",
+      "metric": "owned",
+      "target": 5,
+      "reward": {
+        "ingots": 150,
+        "coins": 3000
+      }
+    },
+    {
+      "id": "owned-12",
+      "metric": "owned",
+      "target": 12,
+      "reward": {
+        "ingots": 300,
+        "coins": 6000
+      }
+    },
+    {
+      "id": "owned-20",
+      "metric": "owned",
+      "target": 20,
+      "reward": {
+        "ingots": 600,
+        "coins": 10000
+      }
+    },
+    {
+      "id": "owned-28",
+      "metric": "owned",
+      "target": 28,
+      "reward": {
+        "ingots": 1000,
+        "coins": 17000
+      }
+    },
+    {
+      "id": "stars-5",
+      "metric": "stars",
+      "target": 5,
+      "reward": {
+        "ingots": 150,
+        "coins": 3500
+      }
+    },
+    {
+      "id": "stars-12",
+      "metric": "stars",
+      "target": 12,
+      "reward": {
+        "ingots": 300,
+        "coins": 7000
+      }
+    },
+    {
+      "id": "stars-24",
+      "metric": "stars",
+      "target": 24,
+      "reward": {
+        "ingots": 600,
+        "coins": 12000
+      }
+    },
+    {
+      "id": "awakening-3",
+      "metric": "awakening",
+      "target": 3,
+      "reward": {
+        "ingots": 180,
+        "coins": 4000
+      }
+    },
+    {
+      "id": "awakening-8",
+      "metric": "awakening",
+      "target": 8,
+      "reward": {
+        "ingots": 360,
+        "coins": 8000
+      }
+    },
+    {
+      "id": "awakening-16",
+      "metric": "awakening",
+      "target": 16,
+      "reward": {
+        "ingots": 720,
+        "coins": 14000
+      }
+    }
+  ]
+}

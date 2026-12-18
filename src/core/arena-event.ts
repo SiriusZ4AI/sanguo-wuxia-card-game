@@ -1,12 +1,8 @@
-import arenaJson from '../../config/arena.json';
 import eventJson from '../../config/event.json';
-import { todayKey } from './daily';
 import type { SaveData } from './types';
 
-export const ARENA = arenaJson;
 export const EVENT = eventJson.templates[0];
 
-export interface ArenaState { points: number; date: string; usedToday: number }
 export interface EventState {
   startedAt: number;
   cleared: string[];
@@ -15,34 +11,6 @@ export interface EventState {
   exchanged: Record<string, number>;
   dailyClaims: number;
   mainBattles: number;
-}
-
-export function arenaState(save: SaveData, now = Date.now()): ArenaState {
-  if (!save.arena) save.arena = { points: ARENA.points.initial, date: todayKey(now), usedToday: 0 };
-  if (save.arena.date !== todayKey(now)) { save.arena.date = todayKey(now); save.arena.usedToday = 0; }
-  return save.arena;
-}
-
-export function arenaRank(points: number): string {
-  let label = ARENA.ranks[0].label;
-  for (const r of ARENA.ranks) if (points >= r.minPoints) label = r.label;
-  return label;
-}
-
-export function arenaOpponents(teamPower: number) {
-  const tier = [...ARENA.tiers].reverse().find((t) => teamPower >= t.minPower) ?? ARENA.tiers[0];
-  return tier.opponents;
-}
-
-export function settleArena(save: SaveData, win: boolean, now = Date.now()): { pointsDelta: number; ingots: number; coins: number } {
-  const state = arenaState(save, now);
-  state.usedToday++;
-  const reward = win ? ARENA.rewards.win : ARENA.rewards.loss;
-  const delta = win ? ARENA.points.win : -ARENA.points.loss;
-  state.points = Math.max(ARENA.points.min, state.points + delta);
-  save.ingots += reward.ingots;
-  save.coins += reward.coins;
-  return { pointsDelta: delta, ingots: reward.ingots, coins: reward.coins };
 }
 
 export function eventState(save: SaveData, now = Date.now()): EventState {
