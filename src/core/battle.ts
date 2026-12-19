@@ -5,6 +5,7 @@ import { applyArtifactAndAwakening, artifactBonuses } from './artifact';
 import { awakeningBonuses } from './awakening';
 import type { SaveData } from './types';
 import { statsAt} from './progression';
+import { comboMembers, troopForRole, troopMultiplier, TACTICS, type Troop } from './tactics';
 import { pick, type Rng} from './rng';
 
 export interface Combatant {
@@ -19,6 +20,7 @@ speed: number;
 maxHp: number;
 hp: number;
 role: string;
+troop?: Troop;
 faction: string;
 skillName: string;
 skillKind: 'damage' | 'heal';
@@ -33,6 +35,9 @@ actorSide: 'player' | 'enemy';
 actorSlot: number;
 skill: boolean;
 skillName?: string;
+kind?: 'combo';
+comboId?: string;
+comboMembers?: string[];
 hits: { targetId: string; targetSide: 'player' | 'enemy'; targetSlot: number; amount: number; crit: boolean; heal: boolean; hpAfter: number; maxHp: number}[];
 text: string;
 }
@@ -51,7 +56,7 @@ const s = statsAt(id, level, star, equip);
 return {
 id, name: def.name, side, slot, level,
 atk: s.atk, def: s.def, speed: s.speed, maxHp: s.hp, hp: s.hp,
-role: def.role, faction: def.faction, skillName: def.skill.name, skillKind: def.skill.kind,
+role: def.role, troop: troopForRole(def.role), faction: def.faction, skillName: def.skill.name, skillKind: def.skill.kind,
 skillMultiplier: def.skill.multiplier, skillTarget: def.skill.target,
 };
 }
@@ -121,14 +126,61 @@ default: return [lowestHp(foes)];
 }
 }
 
-function dealDamage(actor: Combatant, target: Combatant, multiplier: number, rng: Rng) {
+function dealDamage(actor: Combatant, target: Combatant, multiplier: number, rng: Rng, dampening = 1) {
 const variance = 1 + (rng() * 2 - 1) * BALANCE.battle.damageVariance;
 const crit = rng() < BALANCE.battle.critRate;
 const counter = (DAILY.factionCounter as Record<string, string | number>)[actor.faction] === target.faction ? 1 + DAILY.factionCounter.bonus : 1;
-const raw = actor.atk * multiplier * counter * (100 / (100 + target.def)) * variance * (crit ? BALANCE.battle.critMultiplier : 1);
+const raw = actor.atk * multiplier * counter * troopMultiplier(actor.troop, target.troop) * dampening * (100 / (100 + target.def)) * variance * (crit ? BALANCE.battle.critMultiplier : 1);
 const amount = Math.max(1, Math.round(raw));
 target.hp = Math.max(0, target.hp - amount);
 return { targetId: target.id, targetSide: target.side, targetSlot: target.slot, amount, crit, heal: false, hpAfter: target.hp, maxHp: target.maxHp};
+}
+
+type Timed = { until: number; fraction: number };
+type TacticsState = {
+  comboAt: Map<string, number>; sideAt: Map<Combatant['side'], number>;
+  guard: Map<Combatant, Timed>; slow: Map<Combatant, Timed>;
+};
+const modifier = (map: Map<Combatant, Timed>, unit: Combatant, round: number) => {
+  const effect = map.get(unit);
+  return effect && effect.until >= round ? effect.fraction : 0;
+};
+
+function applyCombo(team: Combatant[], foes: Combatant[], round: number, state: TacticsState): BattleEvent | null {
+  const allies = alive(team);
+  const opponents = alive(foes);
+  const side = allies[0]?.side;
+  if (!side || !opponents.length || round - (state.sideAt.get(side) ?? -Infinity) < TACTICS.sideGap) return null;
+  for (const combo of TACTICS.combos) {
+    if (round < combo.firstRound) continue;
+    const key = side + ':' + combo.id;
+    if (round - (state.comboAt.get(key) ?? -Infinity) < combo.cooldown) continue;
+    const members = comboMembers(allies.map((a) => a.id), combo);
+    if (members.length < combo.minMembers) continue;
+    const participants = allies.filter((a) => members.includes(a.id));
+    const actor = participants[0];
+    const atk = participants.reduce((sum, a) => sum + a.atk, 0) / participants.length;
+    const heal = combo.effect === 'heal_guard';
+    const control = combo.effect === 'control';
+    const targets = heal ? allies : control ? [...opponents].sort((a, b) => b.speed - a.speed).slice(0, TACTICS.controlTargets) : opponents;
+    const hits = targets.map((target) => {
+      const hp = target.hp;
+      if (heal) {
+        target.hp = Math.min(target.maxHp, hp + Math.round(atk * combo.multiplier));
+        state.guard.set(target, { until: round + TACTICS.guardRounds, fraction: combo.secondary });
+      } else {
+        const damp = 1 - modifier(state.guard, target, round);
+        target.hp = Math.max(0, hp - Math.max(1, Math.round(atk * combo.multiplier * 100 / (100 + target.def) * damp)));
+        if (control && target.hp > 0) state.slow.set(target, { until: round + TACTICS.controlRounds, fraction: combo.secondary });
+      }
+      return { targetId: target.id, targetSide: target.side, targetSlot: target.slot, amount: Math.abs(target.hp - hp), crit: false, heal, hpAfter: target.hp, maxHp: target.maxHp };
+    });
+    state.comboAt.set(key, round);
+    state.sideAt.set(side, round);
+    return { kind: 'combo', comboId: combo.id, comboMembers: members, round, actorId: actor.id, actorSide: side,
+      actorSlot: actor.slot, skill: true, skillName: combo.name, hits, text: `${combo.name}！` };
+  }
+  return null;
 }
 
 /**
@@ -138,10 +190,12 @@ return { targetId: target.id, targetSide: target.side, targetSlot: target.slot, 
 export function runBattle(player: Combatant[], enemy: Combatant[], rng: Rng): BattleResult {
 const events: BattleEvent[] = [];
 const all = [...player,...enemy];
+const tactics: TacticsState = { comboAt: new Map(), sideAt: new Map(), guard: new Map(), slow: new Map() };
 let round = 0;
 while (round < BALANCE.battle.maxRounds && alive(player).length && alive(enemy).length) {
 round++;
-const order = alive(all).sort((a, b) => b.speed - a.speed || a.slot - b.slot);
+const speed = (unit: Combatant) => unit.speed * (1 - modifier(tactics.slow, unit, round));
+const order = alive(all).sort((a, b) => speed(b) - speed(a) || a.slot - b.slot);
 for (const actor of order) {
 if (actor.hp <= 0) continue;
 const allies = actor.side === 'player'? player: enemy;
@@ -156,7 +210,7 @@ return { targetId: t.id, targetSide: t.side, targetSlot: t.slot, amount, crit: f
 });
 events.push({ round, actorId: actor.id, actorSide: actor.side, actorSlot: actor.slot, skill: true, skillName: actor.skillName, hits, text: `${actor.name} 施展，全队回复`});
 } else if (useSkill) {
-const hits = skillTargets(actor, allies, foes).map((t) => dealDamage(actor, t, actor.skillMultiplier, rng));
+const hits = skillTargets(actor, allies, foes).map((t) => dealDamage(actor, t, actor.skillMultiplier, rng, 1 - modifier(tactics.guard, t, round)));
 const kills = hits.filter((h) => h.hpAfter === 0).length;
 events.push({ round, actorId: actor.id, actorSide: actor.side, actorSlot: actor.slot, skill: true, skillName: actor.skillName, hits, text: `${actor.name} 施展${kills? `，击倒 ${kills} 人`: ''}`});
 } else if (actor.role === '医师') {
@@ -166,9 +220,14 @@ t.hp = Math.min(t.maxHp, t.hp + amount);
 events.push({ round, actorId: actor.id, actorSide: actor.side, actorSlot: actor.slot, skill: false, hits: [{ targetId: t.id, targetSide: t.side, targetSlot: t.slot, amount, crit: false, heal: true, hpAfter: t.hp, maxHp: t.maxHp}], text: `${actor.name} 为 ${t.name} 疗伤 +${amount}`});
 } else {
 const t = normalTarget(actor, foes, rng);
-const hit = dealDamage(actor, t, 1, rng);
+const hit = dealDamage(actor, t, 1, rng, 1 - modifier(tactics.guard, t, round));
 events.push({ round, actorId: actor.id, actorSide: actor.side, actorSlot: actor.slot, skill: false, hits: [hit], text: `${actor.name} 攻击 ${t.name}，-${hit.amount}${hit.crit? '（暴击）': ''}${hit.hpAfter === 0? `，${t.name} 倒下`: ''}`});
 }
+}
+// 合击是回合末独立事件，不替换普通技能、不消耗更多随机数。
+for (const side of new Set(order.map((unit) => unit.side))) {
+  const combo = side === 'player' ? applyCombo(player, enemy, round, tactics) : applyCombo(enemy, player, round, tactics);
+  if (combo) events.push(combo);
 }
 }
 return { win: alive(enemy).length === 0 && alive(player).length > 0, rounds: round, events, playerTeam: player, enemyTeam: enemy};

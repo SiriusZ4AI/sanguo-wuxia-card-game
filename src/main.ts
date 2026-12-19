@@ -19,6 +19,8 @@ import { enhanceCost, levelUpCost, levelUpCostTo, powerOf, statsAt } from './cor
 import { mulberry32} from './core/rng';
 import { SAVE_KEY, exportSaveCode, importSaveCode, migrateSave, newSave} from './core/save';
 import type { SaveData, StageDef} from './core/types';
+import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMaterials, settleExpedition, startExpedition, stepExpedition, type ExpeditionAction } from './core/expedition';
+import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
 const app = document.getElementById('app')!;
@@ -89,7 +91,7 @@ return `<div class="hero-card f-${d.faction} r-${d.rarity} pop" data-action="det
 <div class="veil">
 <div class="nm">${esc(d.name)}</div>
 <div class="stars">${stars}</div>
-<div class="sub">${d.faction} · ${d.rarity} · ${d.role}${owned? ` · Lv.${owned.level}`: ''}</div>${extra}</div></div>`;
+<div class="sub">${d.faction} · ${d.rarity} · ${d.role}${troopForHero(id) ? ' · ' + troopForHero(id) : ''}${owned? ` · Lv.${owned.level}`: ''}</div>${extra}</div></div>`;
 }
 
 function teamPower(): number {
@@ -106,7 +108,7 @@ function redDot(t: Tab): boolean {
     const state = shopState(save);
     return state.monthlyCardUntil > Date.now() && state.monthlyCardLastClaim !== todayKey();
   }
-  if (t === 'arena') return arenaDailyState(save.arena, Date.now()).challenges < ARENA.dailyLimit;
+  if (t === 'arena') return arenaDailyState(save.arena, Date.now()).challenges < ARENA.dailyLimit || !!save.expedition?.run || expeditionLeft() > 0;
   return false;
 }
 
@@ -124,6 +126,14 @@ ${battleView? viewBattle(): ''}`;
 const log = document.getElementById('battle-log');
 if (log) log.scrollTop = log.scrollHeight;
 hydratePortraits();
+const expRun = save.expedition?.run;
+if (tab === 'arena' && expRun && !battleView && ['battle', 'event', 'shop', 'draft', 'won', 'lost'].includes(expRun.phase)) {
+  const key = `${expRun.seed}-${expRun.floor}-${expRun.phase}`;
+  if (key !== lastExpScrollKey) {
+    lastExpScrollKey = key;
+    document.getElementById('exp-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+}
 }
 
 function renderCorrupt() {
@@ -238,6 +248,11 @@ return `<h2>布阵 · 战力 ${fmt(teamPower())}</h2>
 </div>
 <h2>选将上阵（点武将填入选中槽位）</h2>
 <div class="hero-grid">${bench.map((h) => heroCard(h.id, `<div class="sub">${save.formation.includes(h.id)? '已上阵': `战力 ${fmt(powerOf(h, save.artifacts))}`}</div>`)).join('')}</div>
+<h2>兵种与合击</h2>
+<div class="card"><div class="muted">兵种克制：骑兵克弓兵、弓兵克步兵、步兵克骑兵，克制方伤害 +4%（与阵营克制叠加）。谋士/医师不参与克制。</div>
+<div style="margin-top:6px">${previewTroops(save.formation).map((x) => `<span class="badge">${esc(heroDef(x.id).name)} · ${x.troop ?? '—'}</span>`).join('') || '<span class="muted">尚未上阵</span>'}</div></div>
+${previewCombos(save.formation).map((c) => `<div class="stage"><div class="grow"><div class="nm">合击「${c.name}」${c.ready ? '<span style="color:var(--gold)"> 已就绪</span>' : ''}</div>
+<div class="muted">${c.tag} ${c.members.map((id) => heroDef(id).name).join('、') || '无成员上阵'}（${c.members.length}/${c.minMembers}）· 战斗中第 ${c.firstRound} 回合起自动释放，冷却 ${c.cooldown} 回合</div></div></div>`).join('')}
 <h2>阵容缘分</h2>
 ${bondProgress(save.formation).map((b) => `<div class="stage"><div class="grow"><div class="nm">${b.name} ${b.active ? '<span style="color:var(--gold)">已激活</span>' : ''}</div>
 <div class="muted">${b.members.map((id) => heroDef(id).name).join('、') || '无成员上阵'}（${b.members.length}/${b.minMembers}）· ${Object.entries(b.bonus).map(([k, v]) => `${k === 'atk' ? '攻击' : k === 'hp' ? '生命' : '防御'} +${Math.round((v ?? 0) * 100)}%`).join(' ')}</div></div></div>`).join('')}
@@ -288,12 +303,127 @@ function applyStats(base: ReturnType<typeof statsAt>, owned: SaveData['heroes'][
   return applyArtifactAndAwakening(base, awakeningBonuses(owned).stats, artifactBonuses(save.artifacts, owned.id));
 }
 
+
+const NODE_META: Record<string, { icon: string; label: string; desc: string }> = {
+  battle: { icon: '战', label: '战斗', desc: '胜后三选一增益' },
+  elite: { icon: '精', label: '精英', desc: '更强敌军，银两更多' },
+  event: { icon: '事', label: '事件', desc: '江湖抉择，有得有失' },
+  shop: { icon: '店', label: '商店', desc: '花银两买增益' },
+  rest: { icon: '休', label: '休息', desc: '恢复精力' },
+  chest: { icon: '箱', label: '宝箱', desc: '银两 + 三选一增益' },
+  boss: { icon: '王', label: 'BOSS', desc: '最后一层，通关结算' },
+};
+const BOOST_KIND: Record<string, string> = { atk: '攻击', def: '防御', hp: '生命', speed: '速度', skill: '技能倍率', bond: '缘分武将攻击', revive: '战败复活并恢复精力', silver: '银两' };
+const RARITY_LABEL: Record<string, string> = { common: '普通', rare: '稀有', legendary: '传说' };
+function boostDesc(b: { kind: string; value: number }): string {
+  if (b.kind === 'revive') return `${BOOST_KIND[b.kind]} +${b.value}`;
+  if (b.kind === 'silver') return `${BOOST_KIND[b.kind]} +${b.value}`;
+  return `全队${BOOST_KIND[b.kind]} +${Math.round(b.value * 100)}%`;
+}
+function expeditionLeft(): number {
+  const st = save.expedition;
+  return st.date === todayKey() ? Math.max(0, EXPEDITION.dailyEntries - st.started) : EXPEDITION.dailyEntries;
+}
+let settleShardPick: string | null = null;
+let lastExpScrollKey = '';
+
+function viewExpedition(): string {
+  const st = save.expedition;
+  const run = st.run;
+  let html = '<h2>江湖历练</h2>';
+  if (!run) {
+    const left = expeditionLeft();
+    html += `<div class="card">
+      <div style="font-size:18px;font-weight:800">六层江湖路，每局构筑不同</div>
+      <div class="muted">选路线推进：战斗/精英/事件/商店/休息/宝箱，胜后增益三选一，第六层打 BOSS。精力决定全队血量，银两在局内花。通关有碎片与神兵材料，走多远结算多少。</div>
+      <div class="muted" style="margin:8px 0">今日剩余 ${left}/${EXPEDITION.dailyEntries} 次 · 神兵材料 ${st.materials}（可兑铜钱 ${EXPEDITION.settlement.materialCopperValue}/个）</div>
+      <div class="row wrap"><button class="btn" data-action="exp-start" ${left <= 0 ? 'disabled' : ''}>${left > 0 ? '开始历练' : '今日次数用完'}</button>
+      ${st.materials > 0 ? `<button class="btn ghost small" data-action="exp-redeem">材料全兑铜钱 +${fmt(st.materials * EXPEDITION.settlement.materialCopperValue)}</button>` : ''}</div></div>`;
+    return html;
+  }
+  const boosts = run.boosts.map((id) => EXPEDITION.boosts.find((b) => b.id === id)).filter(Boolean);
+  html += `<div class="card">
+    <div class="row"><div class="grow" style="font-size:17px;font-weight:800">第 ${Math.max(1, run.floor)}/${EXPEDITION.floors} 层 · 精力 ${run.vigor} · 银两 ${run.silver}</div>
+    <button class="btn ghost small" data-action="exp-abandon">放弃本局</button></div>
+    <div class="hpbar" style="margin-top:8px"><i style="width:${run.vigor}%"></i></div>
+    <div class="muted">${boosts.length ? '已选增益：' + boosts.map((b) => `${b!.name}（${boostDesc(b!)}）`).join('、') : '尚未选择增益，打赢战斗后三选一'}</div></div>`;
+  // 地图
+  const choices = new Set(expeditionChoices(run).map((n) => n.id));
+  html += '<div class="exp-map">' + run.map.map((floorNodes, fi) => {
+    const cells = floorNodes.map((n) => {
+      const meta = NODE_META[n.kind];
+      const isChoice = choices.has(n.id);
+      const isCurrent = run.nodeId === n.id && run.floor === n.floor;
+      const passed = n.floor < run.floor || (n.floor === run.floor && !isCurrent && run.phase !== 'route');
+      return `<button class="exp-node ${isChoice ? 'choice' : ''} ${isCurrent ? 'current' : ''} ${passed ? 'passed' : ''}" ${isChoice ? `data-action="exp-node" data-id="${n.id}"` : 'disabled'}>
+        <span class="exp-icon k-${n.kind}">${meta.icon}</span><span>${meta.label}</span>
+        ${isChoice ? `<small>${meta.desc}</small>` : ''}</button>`;
+    }).join('');
+    return `<div class="exp-floor"><div class="exp-floor-label">${fi + 1}层</div><div class="exp-cells">${cells}</div></div>`;
+  }).join('') + '</div>';
+  // 阶段面板
+  if (run.phase === 'route') {
+    html += '<p class="muted" style="text-align:center">点亮着的节点选路线</p>';
+  } else if (run.phase === 'battle') {
+    const node = run.map[run.floor - 1]?.find((n) => n.id === run.nodeId);
+    html += `<div class="card" id="exp-panel" style="text-align:center">
+      <div style="font-size:18px;font-weight:800">${node?.kind === 'boss' ? 'BOSS 战' : node?.kind === 'elite' ? '精英战' : '战斗'}${run.retry ? '（复活再战）' : ''}</div>
+      <div class="muted">敌军：${(node?.enemies ?? []).map((id) => heroDef(id).name).join('、')}</div>
+      <div class="row" style="justify-content:center;margin-top:10px"><button class="btn" data-action="exp-battle" style="flex:1;padding:14px">出战</button></div></div>`;
+  } else if (run.phase === 'event') {
+    const scene = expeditionScene(run);
+    if (scene) {
+      html += `<div class="card" id="exp-panel"><div style="font-size:18px;font-weight:800">${esc(scene.name)}</div>
+        <p class="muted">${esc(scene.description)}</p>
+        <div class="row" style="flex-direction:column;align-items:stretch">
+        ${scene.options.map((o, i) => `<button class="btn ghost" data-action="exp-event" data-id="${i}" ${run.silver + o.silver < 0 ? 'disabled' : ''}>${esc(o.label)}<small style="display:block;opacity:.85">${[o.silver ? `银两 ${o.silver > 0 ? '+' : ''}${o.silver}` : '', o.vigor ? `精力 ${o.vigor > 0 ? '+' : ''}${o.vigor}` : '', o.draft ? '得增益三选一' : ''].filter(Boolean).join(' · ') || '无消耗'}</small></button>`).join('')}
+        </div></div>`;
+    }
+  } else if (run.phase === 'shop') {
+    html += `<div class="card" id="exp-panel" style="text-align:center"><div style="font-size:18px;font-weight:800">江湖商店</div>
+      <div class="muted">银两 ${run.silver} · 花 ${EXPEDITION.shopPrice} 银两买一次增益三选一</div>
+      <div class="row" style="margin-top:10px"><button class="btn" data-action="exp-buy" style="flex:1" ${run.silver < EXPEDITION.shopPrice ? 'disabled' : ''}>购买增益（${EXPEDITION.shopPrice} 银两）</button>
+      <button class="btn ghost" data-action="exp-leave">离开</button></div></div>`;
+  } else if (run.phase === 'draft') {
+    html += `<h2 id="exp-panel">选择增益（三选一）</h2><div class="exp-draft">` + run.draft.map((id) => {
+      const b = EXPEDITION.boosts.find((x) => x.id === id)!;
+      return `<button class="exp-boost r-${b.rarity}" data-action="exp-boost" data-id="${b.id}">
+        <div class="exp-boost-name">${esc(b.name)}</div>
+        <div class="exp-boost-rarity">${RARITY_LABEL[b.rarity]}</div>
+        <div class="muted">${boostDesc(b)}</div></button>`;
+    }).join('') + '</div>';
+  } else if (run.phase === 'won' || run.phase === 'lost') {
+    const won = run.phase === 'won';
+    const t = EXPEDITION.settlement;
+    const coins = t.perFloor.coins * run.cleared + (won ? t.final.coins : 0);
+    const ingots = t.perFloor.ingots * run.cleared + (won ? t.final.ingots : 0);
+    const shards = won ? t.final.shards : Number(run.cleared >= t.lossFloorShards);
+    const materials = won ? t.final.materials : 0;
+    const pick = settleShardPick && run.squad.some((u) => u.id === settleShardPick) ? settleShardPick : run.squad[0]?.id;
+    html += `<div class="card" id="exp-panel" style="text-align:center">
+      <div class="${won ? 'win' : 'lose'}">${won ? '历练通关' : '历练结束'}</div>
+      <p class="muted">走完 ${run.cleared} 层 · 结算：铜钱 +${fmt(coins)} · 元宝 +${ingots}${shards ? ` · 碎片 +${shards}` : ''}${materials ? ` · 神兵材料 +${materials}` : ''}</p>
+      ${shards ? `<div class="muted">碎片给谁：</div><div class="row wrap" style="justify-content:center;margin:8px 0">${run.squad.map((u) => `<button class="btn small ${pick === u.id ? '' : 'ghost'}" data-action="exp-shard-pick" data-id="${u.id}">${esc(u.name)}</button>`).join('')}</div>` : ''}
+      <div class="row" style="justify-content:center"><button class="btn" data-action="exp-settle" style="flex:1;padding:14px">领取结算</button></div></div>`;
+  }
+  return html;
+}
+
+function expStep(action: ExpeditionAction, after?: (phase: string) => void) {
+  const step = stepExpedition(save, action);
+  if (!step) { toast('这一步走不通'); return; }
+  save = step.save;
+  persist();
+  after?.(save.expedition.run?.phase ?? '');
+  render();
+}
+
 function viewArena(): string {
   const arena = arenaDailyState(save.arena, Date.now());
   save.arena = arena;
   const ev = eventState(save);
   const daysLeft = Math.max(0, Math.ceil((ev.startedAt + EVENT.durationDays * 86400000 - Date.now()) / 86400000));
-  let html = `<h2>AI 竞技场</h2><div class="card"><div style="font-size:18px;font-weight:800">${arenaRank(arena.points).label} · ${arena.points} 分 · ${arena.wins}胜${arena.losses}负</div>
+  let html = viewExpedition() + `<h2>AI 竞技场</h2><div class="card"><div style="font-size:18px;font-weight:800">${arenaRank(arena.points).label} · ${arena.points} 分 · ${arena.wins}胜${arena.losses}负</div>
   <div class="muted">今日剩余 ${Math.max(0, ARENA.dailyLimit - arena.challenges)}/${ARENA.dailyLimit} 次 · 胜 +${ARENA.points.win} 分，负 -${ARENA.points.loss} 分</div></div>`;
   const tier = [...ARENA.tiers].reverse().find((x) => teamPower() >= x.minPower) ?? ARENA.tiers[0];
   for (const opp of tier.opponents) {
@@ -367,6 +497,7 @@ let html = `<h2>存档</h2><div class="card">
 <div class="card row"><div class="grow">战斗直接结算（自动跳过动画）</div>
 <button class="btn ghost small" data-action="toggle-auto-skip">${autoSkipBattle ? '已开启，点关' : '已关闭，点开'}</button></div>
 <h2>更新日志</h2><div class="card muted">
+<b>玩法扩充</b>：江湖历练（roguelite 节点模式，每日 2 次）、合击技、兵种克制、全武将国风立绘。<br/>
 <b>第三批</b>：挂机收益、试炼塔 30 层、精英关、突破/觉醒、专属神兵。<br/>
 <b>第二批</b>：立绘与整体动效、升星、装备强化、缘分、阵营克制、模拟商城与 VIP（假钱随便充）、签到、每日任务、体力与扫荡。<br/>
 <b>第一批</b>：招募（含保底）、武将、5 人布阵、自动战斗、前 3 章推图、升级、GM 面板（?gm=1）。<br/>
@@ -378,6 +509,7 @@ html += `<h2>GM 面板</h2><div class="card"><div class="row wrap">
 <button class="btn small" data-action="gm-heroes">全武将解锁</button>
 <button class="btn small" data-action="gm-level">全员满级</button>
 <button class="btn small" data-action="gm-stages">全关卡解锁</button>
+<button class="btn small" data-action="gm-expedition">历练次数重置</button>
 </div><p class="muted">GM 只在网址带?gm=1 时出现。</p></div>`;
 }
 return html;
@@ -465,11 +597,11 @@ function viewBattle(): string {
         <div class="muted">${fmt(cur)}/${fmt(c.maxHp)}</div></div>`;
     }).join('')}</div>`;
   const logHtml = bv.result.events.slice(0, bv.step).map((ev) =>
-    `<div class="${ev.skill ? 'skill' : ''}">[第${ev.round}回合] ${esc(ev.text)}</div>`).join('');
+    `<div class="${ev.kind === 'combo' ? 'combo-log' : ev.skill ? 'skill' : ''}">[第${ev.round}回合] ${esc(ev.text)}</div>`).join('');
   return `<div class="modal"><div class="sheet battle-sheet">
     <div class="row"><div class="grow" style="font-size:17px;font-weight:800">${esc(bv.title)} · ${esc(bv.subtitle)}</div>
     ${done ? `<span class="${bv.result.win ? 'win' : 'lose'}">${bv.result.win ? '胜 利' : '败 北'}</span>` : `<span class="muted">第 ${bv.result.events[Math.min(bv.step, bv.result.events.length - 1)]?.round ?? 1} 回合</span>`}</div>
-    <div class="arena" data-action="skip-battle" title="点任意处跳过">${lastEvent?.skill && !done ? `<div class="skill-banner">${esc(heroDef(lastEvent.actorId).name)} · ${esc(lastEvent.skillName ?? '')}</div>` : ''}${teamHtml(bv.result.enemyTeam, '敌军')}${teamHtml(bv.result.playerTeam, '我军')}</div>
+    <div class="arena" data-action="skip-battle" title="点任意处跳过">${lastEvent?.kind === 'combo' && !done ? `<div class="combo-banner"><div class="combo-title">合击 · ${esc(lastEvent.skillName ?? '')}</div><div class="combo-members">${(lastEvent.comboMembers ?? []).map((id) => esc(heroDef(id).name)).join(' × ')}</div></div>` : lastEvent?.skill && !done ? `<div class="skill-banner">${esc(heroDef(lastEvent.actorId).name)} · ${esc(lastEvent.skillName ?? '')}</div>` : ''}${teamHtml(bv.result.enemyTeam, '敌军')}${teamHtml(bv.result.playerTeam, '我军')}</div>
     <div class="log" id="battle-log">${logHtml || '<div class="muted">战斗开始…</div>'}</div>
     ${done && bv.rewardText ? `<p style="text-align:center">${esc(bv.rewardText)}</p>` : ''}
     ${done && !bv.result.win ? '<p class="muted" style="text-align:center">打不过就去招募新将、给主力升级，或调整前后排再来。</p>' : ''}
@@ -823,6 +955,80 @@ app.addEventListener('click', (e) => {
         persist(); render();
         toast('已重置为新存档');
       }
+      break;
+
+    case 'exp-start': {
+      const next = startExpedition(save, (Date.now() % 2147483647) | 0, Date.now());
+      if (!next) { toast(expeditionLeft() <= 0 ? '今日历练次数用完' : '先布阵上阵武将'); break; }
+      save = next; settleShardPick = null; persist(); render();
+      toast('历练开始，选第一层路线');
+      break;
+    }
+    case 'exp-node': {
+      const before = save.expedition.run;
+      const node = before ? expeditionChoices(before).find((n) => n.id === id) : undefined;
+      expStep({ type: 'node', id }, () => {
+        if (node?.kind === 'rest') toast(`休息恢复精力 +${EXPEDITION.restVigor}`);
+        else if (node?.kind === 'chest') toast(`开宝箱：银两 +${EXPEDITION.chestSilver}，选一个增益`);
+      });
+      break;
+    }
+    case 'exp-battle': {
+      const step = stepExpedition(save, { type: 'battle' });
+      if (!step?.battle) { toast('战斗开不起来'); break; }
+      save = step.save; persist();
+      const run = save.expedition.run!;
+      const node = run.map[run.floor - 1]?.find((n) => n.id === run.nodeId);
+      const kindLabel = node?.kind === 'boss' ? 'BOSS 战' : node?.kind === 'elite' ? '精英战' : '战斗';
+      const rewardText = step.battle.win
+        ? (run.phase === 'won' ? '击败 BOSS，历练通关！去领取结算' : `胜利！银两 +${node?.kind === 'elite' ? EXPEDITION.eliteSilver : EXPEDITION.regularSilver}，选一个增益`)
+        : run.phase === 'battle' ? '战败触发复活增益，精力恢复后可再战' : '战败，历练结束，去领取结算';
+      battleView = { title: '江湖历练', subtitle: `第 ${run.floor} 层 · ${kindLabel}`, result: step.battle, step: autoSkipBattle ? step.battle.events.length : 0, rewardText };
+      render();
+      if (autoSkipBattle) { playSound(step.battle.win ? 'win' : 'lose'); break; }
+      battleView.timer = window.setInterval(() => {
+        if (!battleView) return;
+        battleView.step++;
+        if (battleView.step >= battleView.result.events.length) {
+          clearInterval(battleView.timer);
+          battleView.step = battleView.result.events.length;
+          playSound(battleView.result.win ? 'win' : 'lose');
+        }
+        render();
+      }, 420 / battleSpeed);
+      break;
+    }
+    case 'exp-event': expStep({ type: 'event', index: Number(id) }); break;
+    case 'exp-buy': expStep({ type: 'buy' }, () => toast('买到了，选一个增益')); break;
+    case 'exp-leave': expStep({ type: 'leave' }); break;
+    case 'exp-boost': {
+      const b = EXPEDITION.boosts.find((x) => x.id === id);
+      expStep({ type: 'boost', id }, () => { if (b) toast(`获得增益「${b.name}」：${boostDesc(b)}`); });
+      break;
+    }
+    case 'exp-abandon':
+      if (confirm('放弃本局？按已走完层数结算。')) expStep({ type: 'abandon' });
+      break;
+    case 'exp-shard-pick': settleShardPick = id; render(); break;
+    case 'exp-settle': {
+      const run = save.expedition.run;
+      const pick = settleShardPick && run?.squad.some((u) => u.id === settleShardPick) ? settleShardPick : run?.squad[0]?.id;
+      const settled = settleExpedition(save, pick);
+      if (!settled) { toast('结算失败'); break; }
+      save = settled.save; settleShardPick = null; persist(); render();
+      const r = settled.reward;
+      playSound('buy');
+      toast(`历练结算：铜钱 +${fmt(r.coins)} · 元宝 +${r.ingots}${r.shards ? ` · ${pick ? heroDef(pick).name : ''}碎片 +${r.shards}` : ''}${r.materials ? ` · 神兵材料 +${r.materials}` : ''}`);
+      break;
+    }
+    case 'exp-redeem': {
+      const next = redeemExpeditionMaterials(save, save.expedition.materials);
+      if (next) { const got = next.coins - save.coins; save = next; persist(); render(); toast(`神兵材料兑换铜钱 +${fmt(got)}`); }
+      break;
+    }
+    case 'gm-expedition':
+      save.expedition = { ...save.expedition, date: '', started: 0 };
+      persist(); render(); toast('历练次数已重置');
       break;
     case 'gm-ingots': save.ingots += 10000; persist(); render(); break;
     case 'gm-coins': save.coins += 100000; persist(); render(); break;
