@@ -58,12 +58,34 @@ document.body.appendChild(el);
 setTimeout(() => el.remove(), 2600);
 }
 
+
+const portraitCache = new Map<string, string | null>();
+function portraitImg(id: string): string {
+  const cached = portraitCache.get(id);
+  if (cached) return `<img class="portrait" src="${cached}" alt="" />`;
+  if (cached === null) return '';
+  return `<img class="portrait" data-portrait="${id}" alt="" style="opacity:0" />`;
+}
+function hydratePortraits() {
+  document.querySelectorAll<HTMLImageElement>('img[data-portrait]').forEach((img) => {
+    const id = img.dataset.portrait!;
+    fetch(`${import.meta.env.BASE_URL}assets/portraits/${id}.b64.txt`)
+      .then((r) => (r.ok ? r.text() : Promise.reject(new Error('no portrait'))))
+      .then((b64) => {
+        const uri = `data:image/webp;base64,${b64.trim()}`;
+        portraitCache.set(id, uri);
+        document.querySelectorAll<HTMLImageElement>(`img[data-portrait="${id}"]`).forEach((el) => { el.src = uri; el.style.opacity = '1'; });
+      })
+      .catch(() => { portraitCache.set(id, null); img.remove(); });
+  });
+}
+
 function heroCard(id: string, extra = ''): string {
 const d = heroDef(id);
 const owned = save.heroes[id];
 const stars = d.rarity === 'SSR'? '★★★★★': d.rarity === 'SR'? '★★★★': '★★★';
 return `<div class="hero-card f-${d.faction} r-${d.rarity} pop" data-action="detail" data-id="${id}">
-<div class="portrait-wrap">${portraitSVG(d)}<img class="portrait" src="${import.meta.env.BASE_URL}assets/portraits/${id}.png" alt="" onerror="this.remove()" /></div>
+<div class="portrait-wrap">${portraitSVG(d)}${portraitImg(id)}</div>
 <div class="veil">
 <div class="nm">${esc(d.name)}</div>
 <div class="stars">${stars}</div>
@@ -101,6 +123,7 @@ ${detailHero? viewDetail(detailHero): ''}
 ${battleView? viewBattle(): ''}`;
 const log = document.getElementById('battle-log');
 if (log) log.scrollTop = log.scrollHeight;
+hydratePortraits();
 }
 
 function renderCorrupt() {
