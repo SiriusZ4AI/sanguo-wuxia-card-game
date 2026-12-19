@@ -1,0 +1,45 @@
+{
+  "dailyAttempts": 3,
+  "ai": {
+    "count": 30,
+    "minScoreFactor": 0.45,
+    "maxScoreFactor": 1.55,
+    "dailyVariance": 0.16,
+    "startProgress": 0.04,
+    "earliestFinish": 0.45,
+    "latestFinish": 0.98,
+    "names": [
+      "桥下半壶", "霜瓦客", "采灯人", "拂松舟", "折芦小满", "炊烟第九家",
+      "鹭影裁纸", "挂剑听茶", "逐潮砚", "巷尾石榴", "白楸夜行", "六弦渔叟",
+      "梅坡借火", "驿南长鹤", "竹筛听雨", "挽弓种菊", "星泥渡客", "枕桥凉月",
+      "孤灯卖藕", "青绳束云", "一瓢春水", "棋罢藏剑", "拢月郎", "杏墙书生",
+      "三更补衣", "野渡寻钟", "斜槐笑客", "拾篆阿青", "折雪烘茶", "过岭停笛",
+      "墨鱼点灯", "亭北研盐", "江心慢橹", "屋脊晒书", "红泥问卜", "落柿听雷"
+    ]
+  },
+  "referenceScoreByChapter": [35000, 85000, 145000, 204000, 223000, 243000, 260000],
+  "combatScaleByChapter": [15000, 21000, 28000, 36000, 44000, 53000, 62000],
+  "worldHpFactor": 27,
+  "trainingHpFactor": 4,
+  "bossAtkPerScore": 0.008,
+  "bossDefByChapter": [24, 31, 38, 45, 52, 59, 66],
+  "bossSpeed": 72,
+  "summons": { "atkFactor": 0.30, "hpFactor": 0.035, "defFactor": 0.65, "speed": 68 },
+  "rotationMondayFirst": [
+    { "id": "emberhorn", "name": "灰炉埋角", "trait": "shield", "skill": "熔壳叩地", "atkFactor": 1, "defFactor": 1.35, "hpFactor": 1, "skillMultiplier": 1.4, "target": "front", "adds": [] },
+    { "id": "reedjaw", "name": "踏塘骨吻", "trait": "fury", "skill": "芦泽折浪", "atkFactor": 1.35, "defFactor": 0.9, "hpFactor": 1, "skillMultiplier": 1.7, "target": "lowest", "adds": [] },
+    { "id": "siltkeeper", "name": "负瓮伏潮信", "trait": "summons", "skill": "倒瓮逐潮", "atkFactor": 0.86, "defFactor": 0.9, "hpFactor": 1, "skillMultiplier": 1.1, "target": "all", "adds": ["青泥瓮侍", "赤泥瓮侍"] },
+    { "id": "ironbell", "name": "锁岫铜罴", "trait": "shield", "skill": "千钧坠铃", "atkFactor": 0.92, "defFactor": 1.5, "hpFactor": 1, "skillMultiplier": 1.55, "target": "front", "adds": [] },
+    { "id": "paleplume", "name": "暮羽剔星枭", "trait": "fury", "skill": "剪烛啸", "atkFactor": 1.3, "defFactor": 0.88, "hpFactor": 1, "skillMultiplier": 1.55, "target": "back", "adds": [] },
+    { "id": "brineweaver", "name": "织雾盐姥", "trait": "summons", "skill": "霜网缠灯", "atkFactor": 0.85, "defFactor": 0.92, "hpFactor": 1, "skillMultiplier": 1.25, "target": "back", "adds": ["灰盐线童", "雪盐线童"] },
+    { "id": "paperarmor", "name": "还灯纸甲侯", "trait": "shield", "skill": "叠甲吹灯", "atkFactor": 1.04, "defFactor": 1.3, "hpFactor": 1, "skillMultiplier": 1.48, "target": "lowest", "adds": [] }
+  ],
+  "rewards": [
+    { "maxPercentile": 0.1, "ingots": 120, "coins": 4200, "shards": 3, "materials": 2 },
+    { "maxPercentile": 0.35, "ingots": 80, "coins": 2800, "shards": 2, "materials": 2 },
+    { "maxPercentile": 0.7, "ingots": 50, "coins": 1900, "shards": 1, "materials": 1 },
+    { "maxPercentile": 1, "ingots": 25, "coins": 1250, "shards": 1, "materials": 1 }
+  ],
+  "killBonus": { "ingots": 35, "coins": 1250, "shards": 1, "materials": 1 },
+  "materialCopperValue": 450
+}
