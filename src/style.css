@@ -212,3 +212,21 @@ nav .dot{position:absolute;top:5px;right:8px;width:8px;height:8px;border-radius:
 .fighter .face.r-SSR{border:2px solid #e8c34a}
 .fighter .face.r-SR{border:2px solid #c7d2e0}
 .fighter .face.r-R{border:2px solid #a67c52}
+
+/* ===== 大厅 ===== */
+.lobby-hero{position:relative;border:1px solid #e8c34a;border-radius:14px;overflow:hidden;margin-bottom:12px;background:#120e0a;box-shadow:0 0 22px #c9a22744}
+.lobby-art{position:relative;aspect-ratio:16/10;cursor:pointer}
+.lobby-art svg{position:absolute;inset:0;width:100%;height:100%}
+.lobby-art img.portrait{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top center}
+.lobby-hero-info{position:absolute;left:0;right:0;bottom:0;padding:26px 14px 12px;background:linear-gradient(transparent,#000d 55%)}
+.lobby-hero-name{font-size:24px;font-weight:900;letter-spacing:3px;background:linear-gradient(180deg,#fff3c4,#ffd94d 55%,#b8860b);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 5px #000)}
+.lobby-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.lobby-entry{position:relative;background:var(--panel);border:1px solid #4a3a22;border-radius:12px;color:var(--ink);padding:14px 4px 10px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;min-height:92px}
+.lobby-entry:active{transform:scale(.96);border-color:var(--gold)}
+.lobby-icon{width:40px;height:40px;border-radius:50%;background:radial-gradient(circle at 50% 30%,#5a4310,#2e2419);border:1px solid var(--gold);color:#ffd94d;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:900}
+.lobby-name{font-size:15px;font-weight:700}
+.lobby-status{font-size:10px;color:var(--muted);line-height:1.35;text-align:center;padding:0 2px}
+.lobby-entry .dot{position:absolute;top:7px;right:7px;width:9px;height:9px;border-radius:50%;background:#e5484d;box-shadow:0 0 6px #e5484d}
+nav button{font-size:14px;padding:13px 0 11px}
+.lobby-hero-info{pointer-events:none}
+nav button{white-space:nowrap;font-size:13.5px}

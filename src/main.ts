@@ -8,7 +8,7 @@ import { BALANCE, DAILY, EQUIPMENT, GACHA, HEROES, STAGES, heroDef } from './cor
 import { buyStamina, claimTask, recordDaily, refreshStamina, signIn, spendStamina, taskProgress, todayKey } from './core/daily';
 import { SHOP, buyOffer, claimGrowthMilestone, claimMonthlyDaily, offerRemaining, shopState, vipLevel } from './core/shop';
 import { MAX_STAR, nextStarCost, starOf, starUp } from './core/stars';
-import { bondProgress } from './core/bonds';
+import { BONDS, bondProgress } from './core/bonds';
 import { IDLE, TOWER, claimIdle, highestClearedChapter, idleAccrual } from './core/idle';
 import { MAX_AWAKENING, awakeningBonuses, awakeningRank, awaken, nextAwakeningCost } from './core/awakening';
 import * as artifactModule from './core/artifact';
@@ -41,8 +41,8 @@ function persist() { localStorage.setItem(SAVE_KEY, JSON.stringify(save));}
 const fmt = (n: number) => n.toLocaleString('zh-CN');
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]!));
 
-type Tab = 'stages' | 'gacha' | 'heroes' | 'formation' | 'shop' | 'arena' | 'daily' | 'more';
-let tab: Tab = 'stages';
+type Tab = 'home' | 'stages' | 'gacha' | 'heroes' | 'formation' | 'shop' | 'arena' | 'daily' | 'more';
+let tab: Tab = 'home';
 let selectedSlot = 0;
 let detailHero: string | null = null;
 let heroFilter = '全部';
@@ -143,17 +143,75 @@ function redDot(t: Tab): boolean {
     return state.monthlyCardUntil > Date.now() && state.monthlyCardLastClaim !== todayKey();
   }
   if (t === 'arena') return arenaDailyState(save.arena, Date.now()).challenges < ARENA.dailyLimit || !!save.expedition?.run || expeditionLeft() > 0;
+  if (t === 'heroes') {
+    if (codexProgress(save).milestones.some((m) => m.ready)) return true;
+    return Object.values(save.heroes).some((h) => {
+      const sc = nextStarCost(h);
+      const ac = nextAwakeningCost(h);
+      return (sc !== null && h.shards >= sc) || (ac !== null && h.shards >= ac.shards && save.coins >= ac.coins);
+    });
+  }
+  if (t === 'home') return claimableCount() > 0;
   return false;
+}
+
+/** 今日可一键领取的奖励项数（签到/日常任务/挂机/月卡/成长基金/图鉴/活动任务）。 */
+function claimableCount(): number {
+  let n = 0;
+  if (save.signIn.lastDate !== todayKey()) n++;
+  n += DAILY.dailyTasks.filter((task) => !save.daily.claimed.includes(task.id) && taskProgress(save, task.id) >= task.target).length;
+  const idle = idleAccrual(save);
+  if (idle.coins + idle.ingots > 0) n++;
+  const state = shopState(save);
+  if (state.monthlyCardUntil > Date.now() && state.monthlyCardLastClaim !== todayKey()) n++;
+  const fund = SHOP.offers.find((o) => o.id === 'growth_fund');
+  if (fund && 'milestones' in fund && offerRemaining(save, 'growth_fund') === 0) {
+    n += (fund.milestones ?? []).filter((m) => !state.growthFundClaimed.includes(m.chapter)
+      && save.clearedStages.some((id) => Number(id.split('-')[0]) >= m.chapter)).length;
+  }
+  n += codexProgress(save).milestones.filter((m) => m.ready).length;
+  const ev = eventState(save);
+  n += EVENT.tasks.filter((task) => !ev.claimedTasks.includes(task.id) && eventMetric(save, task.metric) >= task.target).length;
+  return n;
+}
+
+function claimAll(): string {
+  const got: string[] = [];
+  let ingots = 0, coins = 0;
+  const add = (r: { ingots?: number; coins?: number } | null, label: string) => {
+    if (!r) return;
+    ingots += r.ingots ?? 0; coins += r.coins ?? 0; got.push(label);
+  };
+  add(signIn(save), '签到');
+  for (const task of DAILY.dailyTasks) {
+    const r = claimTask(save, task.id);
+    if (r) eventState(save).dailyClaims++;
+    add(r, '日常任务');
+  }
+  const idle = claimIdle(save);
+  if (idle.coins + idle.ingots > 0) { coins += idle.coins; ingots += idle.ingots; got.push('挂机'); }
+  add(claimMonthlyDaily(save), '月卡');
+  const fund = SHOP.offers.find((o) => o.id === 'growth_fund');
+  if (fund && 'milestones' in fund) for (const m of fund.milestones ?? []) add(claimGrowthMilestone(save, m.chapter), '成长基金');
+  for (const m of codexProgress(save).milestones.filter((x) => x.ready)) {
+    const result = claimCodex(save, m.id);
+    if (result.ok) { save = result.save; add(result.reward, '图鉴里程碑'); }
+  }
+  const ev = eventState(save);
+  for (const task of EVENT.tasks) if (claimEventTask(save, task.id)) got.push('活动任务');
+  if (!got.length) return '现在没有可领取的奖励';
+  const parts = [...new Set(got)].join('、');
+  return `一键领取（${parts}）：元宝 +${ingots} · 铜钱 +${fmt(coins)}${ev.tokens ? ` · ${EVENT.currency.label} ${ev.tokens}` : ''}`;
 }
 
 function render() {
 if (corruptRaw!== null) return renderCorrupt();
-const tabs: [Tab, string][] = [['stages', '推图'], ['gacha', '招募'], ['heroes', '武将'], ['formation', '布阵'], ['shop', '商城'], ['arena', '竞技'], ['daily', '日常'], ['more', GM ? '更多·GM' : '更多']];
+const tabs: [Tab, string][] = [['home', '大厅'], ['stages', '推图'], ['gacha', '招募'], ['heroes', '武将'], ['formation', '布阵'], ['shop', '商城'], ['arena', '竞技'], ['daily', '日常'], ['more', GM ? '更多·GM' : '更多']];
 app.innerHTML = `
 <header><h1>三国江湖</h1>
 <div class="res"><span>⚡ ${refreshStamina(save)}/${DAILY.stamina.max}</span><span>◆ ${fmt(save.ingots)}</span><span>◎ ${fmt(save.coins)}</span></div>
 </header>
-<main>${tab === 'stages'? viewStages(): tab === 'gacha'? viewGacha(): tab === 'heroes'? viewHeroes(): tab === 'formation' ? viewFormation() : tab === 'shop' ? viewShop() : tab === 'arena' ? viewArena() : tab === 'daily' ? viewDaily() : viewMore()}</main>
+<main>${tab === 'home'? viewHome(): tab === 'stages'? viewStages(): tab === 'gacha'? viewGacha(): tab === 'heroes'? viewHeroes(): tab === 'formation' ? viewFormation() : tab === 'shop' ? viewShop() : tab === 'arena' ? viewArena() : tab === 'daily' ? viewDaily() : viewMore()}</main>
 <nav>${tabs.map(([t, label]) => `<button class="${tab === t ? 'on' : ''}" data-action="tab" data-id="${t}">${label}${redDot(t) ? '<i class="dot"></i>' : ''}</button>`).join('')}</nav>
 ${detailHero? viewDetail(detailHero): ''}
 ${codexView? viewCodex(codexView.id, codexView.awk): ''}
@@ -185,6 +243,44 @@ app.innerHTML = `<main style="padding-top:40px"><div class="card">
 function stageUnlocked(stage: StageDef): boolean {
 const idx = STAGES.findIndex((s) => s.id === stage.id);
 return idx === 0 || save.clearedStages.includes(STAGES[idx - 1].id);
+}
+
+function viewHome(): string {
+  const owned = Object.values(save.heroes).sort((a, b) => powerOf(b, save.artifacts) - powerOf(a, save.artifacts));
+  const featured = owned[0];
+  const vip = vipLevel(save);
+  const claimable = claimableCount();
+  const idle = idleAccrual(save);
+  const arenaLeft = Math.max(0, ARENA.dailyLimit - arenaDailyState(save.arena, Date.now()).challenges);
+  const nextStage = STAGES.find((s) => !save.clearedStages.includes(s.id) && stageUnlocked(s));
+  const entry = (t: Tab, icon: string, name: string, status: string) =>
+    `<button class="lobby-entry" data-action="tab" data-id="${t}"><span class="lobby-icon">${icon}</span><span class="lobby-name">${name}</span><span class="lobby-status">${status}</span>${redDot(t) ? '<i class="dot"></i>' : ''}</button>`;
+  return `
+  <div class="lobby-hero">
+    ${featured ? `<div class="lobby-art" data-action="detail" data-id="${featured.id}">${portraitSVG(heroDef(featured.id))}${portraitImg(displayPortraitId(featured.id))}</div>
+    <div class="lobby-hero-info"><div class="lobby-hero-name">${esc(heroDef(featured.id).name)}${awakeningRank(featured) >= 1 ? ' <span class="badge awk-badge-inline">觉醒</span>' : ''}</div>
+    <div class="muted">${heroDef(featured.id).faction} · ${heroDef(featured.id).rarity} · Lv.${featured.level} · ${starOf(featured)} 星 · 战力 ${fmt(powerOf(featured, save.artifacts))}</div>
+    <div class="muted">麾下最强武将，点立绘看详情</div></div>` : '<div class="muted" style="padding:20px">还没有武将，去招募吧</div>'}
+  </div>
+  <div class="card row"><div class="grow"><b>主公 · VIP ${vip.level}</b>
+    <div class="muted">阵容战力 ${fmt(teamPower())} · 收集 ${owned.length}/${HEROES.length} 将 · 已通关 ${save.clearedStages.length}/${STAGES.length} 关 · 试炼塔 ${save.towerCleared ?? 0} 层</div></div>
+    ${nextStage ? `<button class="btn small" data-action="tab" data-id="stages">继续推图<br/><small>${esc(nextStage.name)}</small></button>` : '<span class="badge">主线已通关</span>'}
+  </div>
+  <div class="card row"><div class="grow"><b>今日待办</b>
+    <div class="muted">${claimable > 0 ? `有 ${claimable} 项奖励可领取（签到/任务/挂机/月卡等）` : '奖励都领完了'}${idle.coins > 0 ? ` · 挂机已积累 ${idle.hours.toFixed(1)} 小时` : ''}</div></div>
+    <button class="btn" data-action="claim-all" ${claimable > 0 ? '' : 'disabled'}>一键领取</button>
+  </div>
+  <div class="lobby-grid">
+    ${entry('stages', '⚔', '推图', nextStage ? `下一关 ${esc(nextStage.name)}` : '主线通关')}
+    ${entry('gacha', '✦', '招募', `SSR 保底还差 ${GACHA.ssrPity - save.gacha.sinceSSR} 抽`)}
+    ${entry('heroes', '将', '武将', `${owned.length} 名在麾下`)}
+    ${entry('formation', '阵', '布阵', `战力 ${fmt(teamPower())}`)}
+    ${entry('arena', '竞', '竞技·历练', `历练剩 ${expeditionLeft()} 次 · 竞技剩 ${arenaLeft} 次`)}
+    ${entry('daily', '日', '日常', save.signIn.lastDate === todayKey() ? '今日已签到' : '今日未签到')}
+    ${entry('shop', '◆', '商城', `VIP ${vip.level} · 假钱随便充`)}
+    ${entry('more', '…', '更多', '存档/设置/日志')}
+  </div>
+  <p class="muted" style="margin-top:12px">每日节奏：大厅一键领取 → 历练 2 局 → 竞技场打满 → 推图/扫荡耗体力 → 养成主力。路线图见仓库 docs/ROADMAP.md。</p>`;
 }
 
 function viewStages(): string {
@@ -535,6 +631,7 @@ let html = `<h2>存档</h2><div class="card">
 <div class="card row"><div class="grow">战斗直接结算（自动跳过动画）</div>
 <button class="btn ghost small" data-action="toggle-auto-skip">${autoSkipBattle ? '已开启，点关' : '已关闭，点开'}</button></div>
 <h2>更新日志</h2><div class="card muted">
+<b>大厅与打磨</b>：主界面大厅（最强武将立绘展示+系统入口+今日待办）、一键领取、武将详情一站式（技能/缘分/下一级预览）、红点补全；对标审计路线图 docs/ROADMAP.md。<br/>
 <b>玩法扩充</b>：江湖历练（roguelite 节点模式，每日 2 次）、合击技、兵种克制、全武将国风立绘。<br/>
 <b>第三批</b>：挂机收益、试炼塔 30 层、精英关、突破/觉醒、专属神兵。<br/>
 <b>第二批</b>：立绘与整体动效、升星、装备强化、缘分、阵营克制、模拟商城与 VIP（假钱随便充）、签到、每日任务、体力与扫荡。<br/>
@@ -569,7 +666,8 @@ return `<div class="modal" data-action="close-detail"><div class="sheet" data-st
 <div class="grow"><div style="font-size:20px;font-weight:800" class="${awakeningRank(owned) >= MAX_AWAKENING ? 'nm-gold' : ''}">${esc(d.name)} <span class="badge">${d.faction}</span><span class="badge">${d.rarity}</span><span class="badge">${d.role}</span>${awakeningRank(owned) >= 1 ? '<span class="badge awk-badge-inline">觉醒立绘已解锁</span>' : ''}</div>
 <div class="muted">Lv.${owned.level}/${BALANCE.maxLevel} · ${'★'.repeat(starOf(owned))}${'☆'.repeat(MAX_STAR - starOf(owned))} · 战力 ${fmt(powerOf(owned, save.artifacts))} · 碎片 ${owned.shards}<br/>
 攻击 ${s.atk} · 生命 ${s.hp} · 防御 ${s.def} · 速度 ${s.speed}<br/>
-技能${d.skill.kind === 'heal'? '治疗': '伤害'} ×${d.skill.multiplier}${d.tags.length? `<br/>${d.tags.map(esc).join(' · ')}`: ''}</div></div></div>
+技能「${esc(d.skill.name)}」${d.skill.kind === 'heal' ? '治疗' : '伤害'} ×${d.skill.multiplier} · ${d.skill.target === 'all' ? '全体' : d.skill.target === 'front' ? '前排' : d.skill.target === 'back' ? '后排' : '单体'}（每 3 回合释放）${d.tags.length ? `<br/>${d.tags.map(esc).join(' · ')}` : ''}${maxed ? '' : `<br/>升到 Lv.${owned.level + 1}：攻击 ${applyStats(statsAt(id, owned.level + 1, starOf(owned), owned.equip), owned).atk} · 生命 ${applyStats(statsAt(id, owned.level + 1, starOf(owned), owned.equip), owned).hp}`}</div></div></div>
+${(() => { const myBonds = BONDS.filter((b) => d.tags.includes(b.tag)); return myBonds.length ? `<h2>缘分</h2>${myBonds.map((b) => { const prog = bondProgress(save.formation).find((x) => x.id === b.id)!; const mates = HEROES.filter((h) => h.tags.includes(b.tag) && h.id !== id).map((h) => `${esc(h.name)}${save.heroes[h.id] ? '' : '（未拥有）'}`).join('、'); return `<div class="stage"><div class="grow"><div class="nm">${b.name} ${prog.active ? '<span style="color:var(--gold)">已激活</span>' : `<span class="muted">上阵 ${prog.members.length}/${b.minMembers}</span>`}</div><div class="muted">同缘：${mates} · ${Object.entries(b.bonus).map(([k, v]) => `${k === 'atk' ? '攻击' : k === 'hp' ? '生命' : '防御'} +${Math.round((v ?? 0) * 100)}%`).join(' ')}</div></div></div>`; }).join('')}` : ''; })()}
 <div class="row wrap" style="margin-top:16px">
 <button class="btn" data-action="levelup" data-id="1" ${maxed || save.coins < cost1? 'disabled': ''}>${maxed? '已满级': `升 1 级 ◎${fmt(cost1)}`}</button>
 <button class="btn ghost" data-action="levelup" data-id="10" ${maxed || save.coins < cost10? 'disabled': ''}>升到 Lv.${to10} ◎${fmt(cost10)}</button>
@@ -971,6 +1069,7 @@ app.addEventListener('click', (e) => {
       toast(`扫荡 ${stage.name}：铜钱 +${fmt(stage.rewards.coins)} · 元宝 +${stage.rewards.ingots}`);
       break;
     }
+    case 'claim-all': { const msg = claimAll(); persist(); render(); toast(msg); playSound('buy'); break; }
     case 'signin': {
       const reward = signIn(save);
       if (reward) { persist(); render(); toast(`签到成功：${rewardText(reward)}`); }
