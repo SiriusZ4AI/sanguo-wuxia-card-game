@@ -139,3 +139,76 @@ nav .dot{position:absolute;top:5px;right:8px;width:8px;height:8px;border-radius:
 .combo-members{font-size:14px;color:#fff8e1;letter-spacing:2px;margin-top:4px}
 @keyframes comboin{0%{opacity:0;transform:translateY(-50%) scaleX(.6)}22%{opacity:1;transform:translateY(-50%) scaleX(1.03)}45%{transform:translateY(-50%) scaleX(1)}78%{opacity:1}100%{opacity:0;transform:translateY(-50%) scaleX(1)}}
 .log .combo-log{color:#ffd94d;font-weight:900}
+
+/* ===== 美术升级：稀有度卡框 / 觉醒立绘 / 升星特效 ===== */
+.hero-card .frame{position:absolute;inset:3px;border-radius:7px;pointer-events:none;z-index:2}
+.hero-card .corners i{position:absolute;width:14px;height:14px;z-index:3;pointer-events:none}
+.hero-card .corners .tl{top:1px;left:1px;border-top:3px solid;border-left:3px solid;border-top-left-radius:9px}
+.hero-card .corners .tr{top:1px;right:1px;border-top:3px solid;border-right:3px solid;border-top-right-radius:9px}
+.hero-card .corners .bl{bottom:1px;left:1px;border-bottom:3px solid;border-left:3px solid;border-bottom-left-radius:9px}
+.hero-card .corners .br{bottom:1px;right:1px;border-bottom:3px solid;border-right:3px solid;border-bottom-right-radius:9px}
+/* R：素面铜框，名字素色 */
+.r-R{border-color:#a67c52;box-shadow:inset 0 0 0 1px #6e5233}
+.r-R .frame{border:1px solid #a67c5288}
+.r-R .corners i{border-color:#8a6a45}
+.r-R .nm{color:#efe3c8}
+/* SR：银框云纹，名字银蓝 */
+.r-SR{border-color:#c7d2e0;box-shadow:0 0 10px #9db8d955,inset 0 0 0 1px #7d8ea3}
+.r-SR .frame{border:1px solid #d7e3f2aa;outline:1px dashed #aebfd655;outline-offset:-4px}
+.r-SR .corners i{border-color:#e3edf9}
+.r-SR .nm{color:#cfe4ff;text-shadow:0 1px 6px #2a4a73,0 1px 3px #000}
+/* SSR：金框龙纹角饰 + 流光扫卡，名字鎏金 */
+.r-SSR{border-color:#e8c34a;box-shadow:0 0 16px #c9a22777,inset 0 0 0 1px #8a6d1f}
+.r-SSR .frame{border:1px solid #ffd94dcc;outline:1px solid #c9a22766;outline-offset:-4px}
+.r-SSR .corners i{width:17px;height:17px;border-color:#ffd94d;filter:drop-shadow(0 0 3px #c9a227)}
+.r-SSR .nm{background:linear-gradient(180deg,#fff3c4,#ffd94d 55%,#b8860b);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 1px 2px #000a)}
+.hero-card.r-SSR::after{content:"";position:absolute;inset:0;z-index:3;pointer-events:none;background:linear-gradient(115deg,transparent 35%,#fff2b866 50%,transparent 65%);background-size:260% 100%;animation:shine 3.2s ease-in-out infinite}
+.hero-card .veil{position:relative;z-index:4}
+.stars .star-on{color:#ffd94d;text-shadow:0 0 5px #c9a22799}
+.stars .star-off{color:#ffffff38}
+.awk-badge{position:absolute;top:6px;right:6px;z-index:5;background:linear-gradient(#8a6d1f,#5a4310);border:1px solid #ffd94d;color:#ffe9a8;font-size:10px;font-weight:900;letter-spacing:1px;padding:1px 6px;border-radius:99px;box-shadow:0 0 8px #c9a22788}
+.awk-badge-inline{border-color:var(--gold);color:#ffe9a8}
+.hero-card.unowned{filter:grayscale(.85);opacity:.6}
+/* 升星渐进：3星纹路镶边，5星呼吸光晕+飘浮粒子 */
+.hero-card.star3 .frame{border-width:2px;border-style:double}
+.hero-card.star3{box-shadow:0 0 12px #c9a22755,inset 0 0 0 2px #c9a22766}
+.hero-card.star5{animation:halo 2.4s ease-in-out infinite}
+@keyframes halo{0%,100%{box-shadow:0 0 10px #ffd94d66,inset 0 0 0 1px #ffd94d88}50%{box-shadow:0 0 24px #ffd94dcc,inset 0 0 12px #ffd94d55}}
+.sparkles{position:absolute;inset:0;z-index:4;pointer-events:none;overflow:hidden}
+.sparkles i{position:absolute;bottom:6%;width:5px;height:5px;border-radius:50%;background:#ffe9a8;box-shadow:0 0 7px 2px #ffd94d99;opacity:0;animation:rise 2.7s ease-in infinite}
+@keyframes rise{0%{opacity:0;transform:translateY(0) scale(.6)}25%{opacity:1}100%{opacity:0;transform:translateY(-110px) scale(1.15)}}
+/* 觉醒满阶名字金色描边 */
+.nm-gold{color:#ffd94d;text-shadow:0 0 1px #ffd94d,1px 0 0 #8a6d1f,-1px 0 0 #8a6d1f,0 1px 0 #8a6d1f,0 -1px 0 #8a6d1f,0 2px 8px #c9a227aa}
+.hero-card.awk-max .nm{-webkit-text-stroke:.4px #8a6d1f}
+/* 抽卡 SSR 全屏金光粒子（不挡点击、不拖慢十连） */
+.ssr-fx{position:fixed;inset:0;z-index:40;pointer-events:none;overflow:hidden;animation:ssrfade 1.9s ease-out both}
+.ssr-rays{position:absolute;left:50%;top:42%;width:150vmax;height:150vmax;transform:translate(-50%,-50%);background:repeating-conic-gradient(from 0deg,#ffd94d33 0 7deg,transparent 7deg 16deg);border-radius:50%;animation:raysspin 1.9s ease-out both;mask-image:radial-gradient(circle,#000 0 34%,transparent 68%);-webkit-mask-image:radial-gradient(circle,#000 0 34%,transparent 68%)}
+.ssr-fx .sparkles i{bottom:12%;width:7px;height:7px}
+.ssr-text{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);font-size:64px;font-weight:900;letter-spacing:10px;background:linear-gradient(180deg,#fff8dc,#ffd94d 55%,#b8860b);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 3px 14px #c9a227);animation:ssrpop 1.9s ease-out both}
+@keyframes raysspin{from{transform:translate(-50%,-50%) rotate(0) scale(.6);opacity:0}25%{opacity:1}100%{transform:translate(-50%,-50%) rotate(38deg) scale(1.05);opacity:0}}
+@keyframes ssrpop{0%{opacity:0;transform:translate(-50%,-50%) scale(.5)}22%{opacity:1;transform:translate(-50%,-50%) scale(1.12)}40%{transform:translate(-50%,-50%) scale(1)}75%{opacity:1}100%{opacity:0;transform:translate(-50%,-58%) scale(1)}}
+@keyframes ssrfade{0%,78%{opacity:1}100%{opacity:0}}
+.reveal-ssr .hero-card{animation:ssrcard .8s both}
+@keyframes ssrcard{0%{box-shadow:0 0 0 #ffd94d00}45%{box-shadow:0 0 34px #ffd94dee}100%{box-shadow:0 0 16px #c9a22777}}
+/* 图鉴大图 */
+.codex-sheet{max-height:calc(100dvh - 20px)}
+.codex-art{position:relative;margin-top:12px;border-radius:12px;overflow:hidden;border:2px solid #5a482a;aspect-ratio:3/4;background:#120e0a}
+.codex-art svg{position:absolute;inset:0;width:100%;height:100%}
+.codex-art img.portrait{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top center}
+.codex-art.r-SSR{border-color:#e8c34a;box-shadow:0 0 22px #c9a22766}
+.codex-art.r-SR{border-color:#c7d2e0}
+.codex-art.r-R{border-color:#a67c52}
+.codex-art.locked img.portrait,.codex-art.locked svg{filter:grayscale(.9) brightness(.55)}
+.codex-lock{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2;background:#000c;border:1px solid var(--gold);color:#ffe9a8;border-radius:99px;padding:9px 18px;font-size:15px;font-weight:700;white-space:nowrap}
+/* 觉醒换图演出 */
+.awaken-modal{z-index:30;background:#000d;align-items:center}
+.awaken-show{position:relative;width:min(420px,92vw);animation:awakenin .7s both}
+.awaken-show .codex-art{margin-top:0;box-shadow:0 0 44px #ffd94d88}
+.awaken-rays{position:absolute;left:50%;top:44%;width:130vmax;height:130vmax;transform:translate(-50%,-50%);background:repeating-conic-gradient(from 0deg,#ffd94d2e 0 7deg,transparent 7deg 16deg);border-radius:50%;animation:raysspin 2.6s ease-out both;mask-image:radial-gradient(circle,#000 0 30%,transparent 62%);-webkit-mask-image:radial-gradient(circle,#000 0 30%,transparent 62%);pointer-events:none}
+.awaken-title{text-align:center;font-size:24px;font-weight:900;letter-spacing:3px;margin:14px 0 4px;background:linear-gradient(180deg,#fff3c4,#ffd94d 55%,#b8860b);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 6px #000)}
+@keyframes awakenin{0%{opacity:0;transform:scale(.82)}55%{opacity:1;transform:scale(1.03)}100%{opacity:1;transform:scale(1)}}
+/* 战斗头像真图小裁切 + 稀有度边 */
+.fighter .face img.portrait{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top center}
+.fighter .face.r-SSR{border:2px solid #e8c34a}
+.fighter .face.r-SR{border:2px solid #c7d2e0}
+.fighter .face.r-R{border:2px solid #a67c52}
