@@ -34,7 +34,7 @@ export interface StageDef {
   firstClear: { coins: number; ingots: number };
 }
 
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 export interface SaveData {
   version: number;
@@ -59,5 +59,6 @@ export interface SaveData {
   arena: import('./arena').ArenaState;
   codex: import('./codex').CodexState;
   expedition: import('./expedition').ExpeditionState;
+  boss: import('./boss').BossState;
   event?: import('./arena-event').EventState;
 }
