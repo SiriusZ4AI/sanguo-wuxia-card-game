@@ -31,8 +31,10 @@
     "dailyStageRuns": 12,
     "f2pDailyIngots": 0,
     "players": 200,
-    "days": 14,
-    "seedBase": 10000
+    "days": 28,
+    "seedBase": 10000,
+    "enhancementMinLevel": 15,
+    "enhancementTarget": 5
   },
   "starting": {
     "coins": 20000,

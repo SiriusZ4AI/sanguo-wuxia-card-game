@@ -68,7 +68,7 @@
         "multiplier": 1.6,
         "target": "all"
       },
-      "atkFactor": 1.0,
+      "atkFactor": 1,
       "hpFactor": 0.9,
       "speed": 64,
       "tags": [
@@ -91,7 +91,8 @@
       "hpFactor": 0.88,
       "speed": 68,
       "tags": [
-        "江东双璧"
+        "江东双璧",
+        "江东三都督"
       ]
     },
     {
@@ -107,7 +108,7 @@
         "target": "front"
       },
       "atkFactor": 1.13,
-      "hpFactor": 1.0,
+      "hpFactor": 1,
       "speed": 74,
       "tags": [
         "江东双璧"
@@ -164,7 +165,8 @@
       "speed": 86,
       "tags": [
         "江湖",
-        "原创"
+        "原创",
+        "听雨同门"
       ]
     },
     {
@@ -196,11 +198,11 @@
       "skill": {
         "name": "威震逍遥津",
         "kind": "damage",
-        "multiplier": 2.0,
+        "multiplier": 2,
         "target": "front"
       },
       "atkFactor": 1.08,
-      "hpFactor": 1.0,
+      "hpFactor": 1,
       "speed": 70,
       "tags": [
         "五子良将"
@@ -254,7 +256,7 @@
         "multiplier": 1.5,
         "target": "front"
       },
-      "atkFactor": 1.0,
+      "atkFactor": 1,
       "hpFactor": 1.3,
       "speed": 50,
       "tags": [
@@ -290,7 +292,7 @@
       "skill": {
         "name": "神亭酣战",
         "kind": "damage",
-        "multiplier": 2.0,
+        "multiplier": 2,
         "target": "back"
       },
       "atkFactor": 1.1,
@@ -330,7 +332,9 @@
       "atkFactor": 1.05,
       "hpFactor": 0.88,
       "speed": 63,
-      "tags": []
+      "tags": [
+        "江东三都督"
+      ]
     },
     {
       "id": "huatuo",
@@ -341,7 +345,7 @@
       "skill": {
         "name": "青囊济世",
         "kind": "heal",
-        "multiplier": 2.0,
+        "multiplier": 2,
         "target": "allies"
       },
       "atkFactor": 0.8,
@@ -503,12 +507,165 @@
         "multiplier": 1.6,
         "target": "all"
       },
-      "atkFactor": 1.0,
+      "atkFactor": 1,
       "hpFactor": 0.85,
       "speed": 77,
       "tags": [
         "江湖",
         "原创"
+      ]
+    },
+    {
+      "id": "xuhuang",
+      "name": "徐晃",
+      "faction": "魏",
+      "rarity": "SR",
+      "role": "坦克",
+      "skill": {
+        "name": "长驱破阵",
+        "kind": "damage",
+        "multiplier": 1.9,
+        "target": "front"
+      },
+      "atkFactor": 0.94,
+      "hpFactor": 1.24,
+      "speed": 57,
+      "tags": [
+        "五子良将"
+      ]
+    },
+    {
+      "id": "yujin",
+      "name": "于禁",
+      "faction": "魏",
+      "rarity": "SR",
+      "role": "猛将",
+      "skill": {
+        "name": "沉垒肃军",
+        "kind": "damage",
+        "multiplier": 1.8,
+        "target": "front"
+      },
+      "atkFactor": 1.04,
+      "hpFactor": 1.06,
+      "speed": 64,
+      "tags": [
+        "五子良将"
+      ]
+    },
+    {
+      "id": "liubei",
+      "name": "刘备",
+      "faction": "蜀",
+      "rarity": "SSR",
+      "role": "医师",
+      "skill": {
+        "name": "仁义同袍",
+        "kind": "heal",
+        "multiplier": 1.22,
+        "target": "allies"
+      },
+      "atkFactor": 0.86,
+      "hpFactor": 1.08,
+      "speed": 61,
+      "tags": [
+        "桃园结义",
+        "君主"
+      ]
+    },
+    {
+      "id": "lumeng",
+      "name": "吕蒙",
+      "faction": "吴",
+      "rarity": "SR",
+      "role": "谋士",
+      "skill": {
+        "name": "白衣渡江",
+        "kind": "damage",
+        "multiplier": 1.95,
+        "target": "back"
+      },
+      "atkFactor": 1.1,
+      "hpFactor": 0.91,
+      "speed": 72,
+      "tags": [
+        "江东三都督"
+      ]
+    },
+    {
+      "id": "zhangjue",
+      "name": "张角",
+      "faction": "群",
+      "rarity": "SR",
+      "role": "谋士",
+      "skill": {
+        "name": "太平惊雷",
+        "kind": "damage",
+        "multiplier": 1.48,
+        "target": "all"
+      },
+      "atkFactor": 1.08,
+      "hpFactor": 0.92,
+      "speed": 66,
+      "tags": []
+    },
+    {
+      "id": "huaxiong",
+      "name": "华雄",
+      "faction": "群",
+      "rarity": "R",
+      "role": "猛将",
+      "skill": {
+        "name": "铁骑断流",
+        "kind": "damage",
+        "multiplier": 1.9,
+        "target": "lowest"
+      },
+      "atkFactor": 1.18,
+      "hpFactor": 1.03,
+      "speed": 55,
+      "tags": []
+    },
+    {
+      "id": "xiaozhaoye",
+      "name": "萧照夜",
+      "faction": "群",
+      "rarity": "SSR",
+      "role": "剑客",
+      "skill": {
+        "name": "照夜断星",
+        "kind": "damage",
+        "multiplier": 1.95,
+        "target": "back"
+      },
+      "atkFactor": 1.16,
+      "hpFactor": 0.88,
+      "speed": 77,
+      "tags": [
+        "江湖",
+        "原创",
+        "听雨同门"
+      ]
+    },
+    {
+      "id": "ningchuan",
+      "name": "宁川",
+      "faction": "群",
+      "rarity": "SR",
+      "role": "医师",
+      "skill": {
+        "name": "雨歇春回",
+        "kind": "heal",
+        "multiplier": 1.08,
+        "target": "allies"
+      },
+      "atkFactor": 0.93,
+      "hpFactor": 0.96,
+      "speed": 71,
+      "tags": [
+        "江湖",
+        "原创",
+        "听雨同门"
       ]
     }
   ]

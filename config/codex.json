@@ -89,6 +89,15 @@
         "ingots": 720,
         "coins": 14000
       }
+    },
+    {
+      "id": "owned-36",
+      "metric": "owned",
+      "target": 36,
+      "reward": {
+        "ingots": 1500,
+        "coins": 25000
+      }
     }
   ]
 }

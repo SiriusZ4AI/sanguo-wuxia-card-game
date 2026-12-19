@@ -150,6 +150,28 @@
       "perLevelBonus": {
         "def": 0.017
       }
+    },
+    {
+      "id": "sig_liubei",
+      "name": "昭烈双锋",
+      "heroId": "liubei",
+      "baseBonus": {
+        "hp": 0.04
+      },
+      "perLevelBonus": {
+        "hp": 0.022
+      }
+    },
+    {
+      "id": "sig_xiaozhaoye",
+      "name": "照夜寒锋",
+      "heroId": "xiaozhaoye",
+      "baseBonus": {
+        "atk": 0.04
+      },
+      "perLevelBonus": {
+        "atk": 0.022
+      }
     }
   ]
 }
