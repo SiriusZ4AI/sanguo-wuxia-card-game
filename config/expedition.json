@@ -1,0 +1,524 @@
+{
+  "dailyEntries": 2,
+  "floors": 6,
+  "nodesPerFloor": 3,
+  "draftSize": 3,
+  "first": [
+    "battle",
+    "battle",
+    "event"
+  ],
+  "weights": {
+    "battle": 4,
+    "elite": 2,
+    "event": 3,
+    "shop": 2,
+    "rest": 2,
+    "chest": 2,
+    "boss": 0
+  },
+  "eliteFrom": 3,
+  "routeRadius": 1,
+  "startingVigor": 100,
+  "vigorFloor": 45,
+  "startingSilver": 10,
+  "regularSilver": 5,
+  "eliteSilver": 10,
+  "chestSilver": 12,
+  "restVigor": 18,
+  "battleFatigue": 7,
+  "eliteFatigue": 11,
+  "shopPrice": 14,
+  "maxPicks": 6,
+  "rarityWeights": {
+    "common": 7,
+    "rare": 3,
+    "legendary": 1
+  },
+  "minimumEnemyLevel": 2,
+  "chapterLevelBase": [
+    4,
+    6,
+    10,
+    15,
+    20,
+    25,
+    28
+  ],
+  "enemyRules": {
+    "battle": {
+      "level": 0,
+      "factor": 0.86
+    },
+    "elite": {
+      "level": 1,
+      "factor": 1.04
+    },
+    "boss": {
+      "level": 3,
+      "factor": 1.02
+    }
+  },
+  "floorLevelStep": 1,
+  "scale": {
+    "minimum": 0.78,
+    "maximum": 1.45,
+    "teamPowerRatio": 0.82
+  },
+  "squads": [
+    [
+      "xuhuang",
+      "zhaoyun",
+      "huangzhong"
+    ],
+    [
+      "ganning",
+      "taishici",
+      "luxun",
+      "xiaoqiao"
+    ],
+    [
+      "xiahoudun",
+      "zhangliao",
+      "caocao",
+      "yuanshao"
+    ],
+    [
+      "sunce",
+      "zhangfei",
+      "shentinglan",
+      "ningchuan"
+    ],
+    [
+      "zhaoyun",
+      "xuhuang",
+      "xiaozhaoye",
+      "yuanshao"
+    ]
+  ],
+  "eventPool": [
+    {
+      "id": "e1",
+      "name": "斗笠留灯",
+      "description": "旧渡口欠着一盏引路灯",
+      "options": [
+        {
+          "label": "帮船家添油",
+          "silver": -4,
+          "vigor": 10,
+          "draft": true
+        },
+        {
+          "label": "收下压船钱",
+          "silver": 6,
+          "vigor": -5,
+          "draft": false
+        }
+      ]
+    },
+    {
+      "id": "e2",
+      "name": "竹桥借绳",
+      "description": "山洪冲断了竹桥",
+      "options": [
+        {
+          "label": "搭绳送游人",
+          "silver": 5,
+          "vigor": -10,
+          "draft": true
+        },
+        {
+          "label": "绕路寻干粮",
+          "silver": -3,
+          "vigor": 12,
+          "draft": false
+        }
+      ]
+    },
+    {
+      "id": "e3",
+      "name": "封坛残茶",
+      "description": "茶客把两只封坛摆上石桌",
+      "options": [
+        {
+          "label": "尝烈茶试招",
+          "silver": -4,
+          "vigor": 10,
+          "draft": true
+        },
+        {
+          "label": "换一壶凉茶",
+          "silver": 6,
+          "vigor": -5,
+          "draft": false
+        }
+      ]
+    },
+    {
+      "id": "e4",
+      "name": "听雨石阶",
+      "description": "檐下有人用竹节打拍",
+      "options": [
+        {
+          "label": "留一枚路钱学拍",
+          "silver": 5,
+          "vigor": -10,
+          "draft": true
+        },
+        {
+          "label": "赶路护行囊",
+          "silver": -3,
+          "vigor": 12,
+          "draft": false
+        }
+      ]
+    },
+    {
+      "id": "e5",
+      "name": "蜡封匣",
+      "description": "木匣里透出淡淡松香",
+      "options": [
+        {
+          "label": "撬开破蜡",
+          "silver": -4,
+          "vigor": 10,
+          "draft": true
+        },
+        {
+          "label": "转卖原匣",
+          "silver": 6,
+          "vigor": -5,
+          "draft": false
+        }
+      ]
+    },
+    {
+      "id": "e6",
+      "name": "破棚药香",
+      "description": "猎户烧了一锅苦药",
+      "options": [
+        {
+          "label": "分出干粮换药",
+          "silver": 5,
+          "vigor": -10,
+          "draft": true
+        },
+        {
+          "label": "留下药罐抵路费",
+          "silver": -3,
+          "vigor": 12,
+          "draft": false
+        }
+      ]
+    },
+    {
+      "id": "e7",
+      "name": "渡鸦信",
+      "description": "一只渡鸦叼来未送出的信",
+      "options": [
+        {
+          "label": "替它送信",
+          "silver": -4,
+          "vigor": 10,
+          "draft": true
+        },
+        {
+          "label": "扣下信尾的铜扣",
+          "silver": 6,
+          "vigor": -5,
+          "draft": false
+        }
+      ]
+    },
+    {
+      "id": "e8",
+      "name": "无字碑",
+      "description": "碑背刻了新旧两条路",
+      "options": [
+        {
+          "label": "走险径争先",
+          "silver": 5,
+          "vigor": -10,
+          "draft": true
+        },
+        {
+          "label": "绕过苔坡",
+          "silver": -3,
+          "vigor": 12,
+          "draft": false
+        }
+      ]
+    },
+    {
+      "id": "e9",
+      "name": "纸鹞跌落",
+      "description": "纸鹞挂住了行商的旗",
+      "options": [
+        {
+          "label": "上树还纸鹞",
+          "silver": -4,
+          "vigor": 10,
+          "draft": true
+        },
+        {
+          "label": "结伴同走小道",
+          "silver": 6,
+          "vigor": -5,
+          "draft": false
+        }
+      ]
+    },
+    {
+      "id": "e10",
+      "name": "青瓮盐市",
+      "description": "商人靠在空了一半的盐瓮上",
+      "options": [
+        {
+          "label": "买包盐赶路",
+          "silver": 5,
+          "vigor": -10,
+          "draft": true
+        },
+        {
+          "label": "用半块饼换碎银",
+          "silver": -3,
+          "vigor": 12,
+          "draft": false
+        }
+      ]
+    },
+    {
+      "id": "e11",
+      "name": "露营守夜",
+      "description": "旧驿空院只剩一盆柴火",
+      "options": [
+        {
+          "label": "守夜练息",
+          "silver": -4,
+          "vigor": 10,
+          "draft": true
+        },
+        {
+          "label": "趁天亮赶脚",
+          "silver": 6,
+          "vigor": -5,
+          "draft": false
+        }
+      ]
+    },
+    {
+      "id": "e12",
+      "name": "乌篷哑铃",
+      "description": "船篷下缠着一枚无舌铜铃",
+      "options": [
+        {
+          "label": "收铃结伴",
+          "silver": 5,
+          "vigor": -10,
+          "draft": true
+        },
+        {
+          "label": "留铃给渡人",
+          "silver": -3,
+          "vigor": 12,
+          "draft": false
+        }
+      ]
+    }
+  ],
+  "boosts": [
+    {
+      "id": "b1",
+      "name": "松风",
+      "kind": "atk",
+      "rarity": "common",
+      "value": 0.06
+    },
+    {
+      "id": "b2",
+      "name": "破云",
+      "kind": "atk",
+      "rarity": "rare",
+      "value": 0.1
+    },
+    {
+      "id": "b3",
+      "name": "听潮",
+      "kind": "atk",
+      "rarity": "legendary",
+      "value": 0.15
+    },
+    {
+      "id": "b4",
+      "name": "藏春",
+      "kind": "hp",
+      "rarity": "common",
+      "value": 0.06
+    },
+    {
+      "id": "b5",
+      "name": "青松",
+      "kind": "hp",
+      "rarity": "rare",
+      "value": 0.1
+    },
+    {
+      "id": "b6",
+      "name": "归岚",
+      "kind": "hp",
+      "rarity": "legendary",
+      "value": 0.15
+    },
+    {
+      "id": "b7",
+      "name": "石枕",
+      "kind": "def",
+      "rarity": "common",
+      "value": 0.06
+    },
+    {
+      "id": "b8",
+      "name": "铁衣",
+      "kind": "def",
+      "rarity": "rare",
+      "value": 0.1
+    },
+    {
+      "id": "b9",
+      "name": "重垒",
+      "kind": "def",
+      "rarity": "legendary",
+      "value": 0.15
+    },
+    {
+      "id": "b10",
+      "name": "轻舟",
+      "kind": "speed",
+      "rarity": "common",
+      "value": 0.06
+    },
+    {
+      "id": "b11",
+      "name": "追叶",
+      "kind": "speed",
+      "rarity": "rare",
+      "value": 0.1
+    },
+    {
+      "id": "b12",
+      "name": "逐浪",
+      "kind": "speed",
+      "rarity": "legendary",
+      "value": 0.15
+    },
+    {
+      "id": "b13",
+      "name": "鸣弦",
+      "kind": "skill",
+      "rarity": "common",
+      "value": 0.06
+    },
+    {
+      "id": "b14",
+      "name": "跳烛",
+      "kind": "skill",
+      "rarity": "rare",
+      "value": 0.1
+    },
+    {
+      "id": "b15",
+      "name": "惊鸿",
+      "kind": "skill",
+      "rarity": "legendary",
+      "value": 0.15
+    },
+    {
+      "id": "b16",
+      "name": "比肩",
+      "kind": "bond",
+      "rarity": "common",
+      "value": 0.06
+    },
+    {
+      "id": "b17",
+      "name": "共襟",
+      "kind": "bond",
+      "rarity": "rare",
+      "value": 0.1
+    },
+    {
+      "id": "b18",
+      "name": "同行",
+      "kind": "bond",
+      "rarity": "legendary",
+      "value": 0.15
+    },
+    {
+      "id": "b19",
+      "name": "借火",
+      "kind": "revive",
+      "rarity": "common",
+      "value": 8
+    },
+    {
+      "id": "b20",
+      "name": "续灯",
+      "kind": "revive",
+      "rarity": "rare",
+      "value": 13
+    },
+    {
+      "id": "b21",
+      "name": "回潮",
+      "kind": "revive",
+      "rarity": "legendary",
+      "value": 18
+    },
+    {
+      "id": "b22",
+      "name": "市契",
+      "kind": "silver",
+      "rarity": "common",
+      "value": 6
+    },
+    {
+      "id": "b23",
+      "name": "路钱",
+      "kind": "silver",
+      "rarity": "rare",
+      "value": 10
+    },
+    {
+      "id": "b24",
+      "name": "聚宝",
+      "kind": "silver",
+      "rarity": "legendary",
+      "value": 15
+    }
+  ],
+  "settlement": {
+    "perFloor": {
+      "coins": 550,
+      "ingots": 10,
+      "shards": 0,
+      "materials": 0
+    },
+    "final": {
+      "coins": 1600,
+      "ingots": 60,
+      "shards": 2,
+      "materials": 1
+    },
+    "lossFloorShards": 3,
+    "materialCopperValue": 900
+  },
+  "bossChapterFactors": [
+    1,
+    1.05,
+    1.1,
+    1.16,
+    1.16,
+    1.15,
+    1.105
+  ]
+}

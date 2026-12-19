@@ -1,3 +1,4 @@
+import { newExpeditionState, restoreExpeditionState } from './expedition';
 import { BALANCE, DAILY } from './data';
 import { BASE_STAR, MAX_STAR } from './stars';
 import { newArtifactState, restoreArtifactState } from './artifact';
@@ -28,6 +29,7 @@ export function newSave(now = Date.now()): SaveData {
     artifacts: newArtifactState(),
     arena: newArenaState(),
     codex: newCodexState(),
+    expedition: newExpeditionState(),
     stamina: DAILY.stamina.max,
     staminaUpdatedAt: now,
     staminaBuys: { date: '', count: 0 },
@@ -61,13 +63,14 @@ export function migrateSave(raw: unknown): SaveData {
     artifacts: (data.version ?? 0) >= 3 && data.artifacts
       ? restoreArtifactState(data.artifacts, data.heroes ?? base.heroes)
       : newArtifactState(),
-    arena: data.version === 4 && data.arena
+    arena: (data.version ?? 0) >= 4 && data.arena
       ? restoreArenaState(data.arena)
       : data.arena
         ? { date: (data.arena as { date?: string }).date ?? '', challenges: (data.arena as { usedToday?: number }).usedToday ?? 0,
             points: data.arena.points, wins: 0, losses: 0 }
         : newArenaState(),
-    codex: data.version === 4 && data.codex ? restoreCodexState(data.codex) : newCodexState(),
+    codex: (data.version ?? 0) >= 4 && data.codex ? restoreCodexState(data.codex) : newCodexState(),
+    expedition: (data.version ?? 0) >= 5 && data.expedition !== undefined ? restoreExpeditionState(data.expedition) : newExpeditionState(),
     formation: Array.isArray(data.formation) && data.formation.length === 5 ? data.formation : base.formation,
     clearedStages: data.clearedStages ?? [],
     gacha: { ...base.gacha, ...(data.gacha ?? {}) },
