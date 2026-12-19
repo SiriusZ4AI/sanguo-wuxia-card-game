@@ -1,0 +1,17 @@
+{
+  "maxPoints": 100,
+  "sources": {
+    "signIn": { "points": 10, "cap": 1 },
+    "dailyTask": { "points": 5, "cap": 4 },
+    "stage": { "points": 8, "cap": 3 },
+    "recruit": { "points": 10, "cap": 1 },
+    "expedition": { "points": 18, "cap": 1 },
+    "arena": { "points": 6, "cap": 3 }
+  },
+  "chests": [
+    { "id": "trail", "points": 20, "reward": { "ingots": 3, "coins": 150 } },
+    { "id": "stride", "points": 40, "reward": { "ingots": 5, "coins": 250 } },
+    { "id": "ridge", "points": 60, "reward": { "ingots": 7, "coins": 350 } },
+    { "id": "summit", "points": 100, "reward": { "ingots": 20, "coins": 600 } }
+  ]
+}

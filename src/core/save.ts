@@ -1,3 +1,5 @@
+import { newAchievementState, restoreAchievementState } from './achievements';
+import { newActivityState, restoreActivityState } from './activity';
 import { newBossState, restoreBossState } from './boss';
 import { newExpeditionState, restoreExpeditionState } from './expedition';
 import { BALANCE, DAILY } from './data';
@@ -32,6 +34,8 @@ export function newSave(now = Date.now()): SaveData {
     codex: newCodexState(),
     expedition: newExpeditionState(),
     boss: newBossState(),
+    achievements: newAchievementState(),
+    activity: newActivityState(),
     stamina: DAILY.stamina.max,
     staminaUpdatedAt: now,
     staminaBuys: { date: '', count: 0 },
@@ -74,6 +78,8 @@ export function migrateSave(raw: unknown): SaveData {
     codex: (data.version ?? 0) >= 4 && data.codex ? restoreCodexState(data.codex) : newCodexState(),
     expedition: (data.version ?? 0) >= 5 && data.expedition !== undefined ? restoreExpeditionState(data.expedition) : newExpeditionState(),
     boss: data.version >= 6 ? restoreBossState(data.boss!) : newBossState(),
+    achievements: data.version >= 7 ? restoreAchievementState(data.achievements!) : newAchievementState(),
+    activity: data.version >= 7 ? restoreActivityState(data.activity!) : newActivityState(),
     formation: Array.isArray(data.formation) && data.formation.length === 5 ? data.formation : base.formation,
     clearedStages: data.clearedStages ?? [],
     gacha: { ...base.gacha, ...(data.gacha ?? {}) },
