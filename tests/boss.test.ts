@@ -89,7 +89,7 @@ it('v5 旧档的历练、竞技、活动与货币原样保留；v6 往返并拒�
   const { boss, ...prior } = old;
   const legacy = { ...prior, version: 5, event: { claimed: ['test'], example: 7 } };
   const upgraded = migrateSave(legacy);
-  expect(upgraded).toMatchObject({ ...legacy, version: 7, boss: newBossState() });
+  expect(upgraded).toMatchObject({ ...legacy, version: 8, boss: newBossState() });
   const next = challengeBoss(upgraded, monday)!.save;
   expect(importSaveCode(exportSaveCode(next))).toEqual(next);
   expect(() => migrateSave({ ...next, boss: { ...next.boss, day: { ...next.boss.day, damage: [-1] } } })).toThrow(/讨伐/);

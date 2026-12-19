@@ -1,0 +1,252 @@
+{
+  "dailyAttempts": 2,
+  "vipExtraAttemptsPerLevel": 0,
+  "staminaCost": 6,
+  "trainingCreditCopperValue": 1,
+  "dungeons": [
+    {
+      "id": "gold",
+      "name": "照夜金山",
+      "description": "守住运金栈道，把散落的铜钱运回。",
+      "tiers": [
+        {
+          "id": "scout",
+          "name": "踏路",
+          "unlockChapter": 0,
+          "enemyLevel": 3,
+          "enemies": [
+            "zhangfei",
+            "xiahoudun",
+            "taishici"
+          ],
+          "reward": {
+            "coins": 240,
+            "trainingCredits": 0,
+            "shards": 0,
+            "artifactMaterials": 0
+          }
+        },
+        {
+          "id": "veteran",
+          "name": "问阵",
+          "unlockChapter": 2,
+          "enemyLevel": 15,
+          "enemies": [
+            "zhangfei",
+            "xiahoudun",
+            "taishici",
+            "zhouyu"
+          ],
+          "reward": {
+            "coins": 460,
+            "trainingCredits": 0,
+            "shards": 0,
+            "artifactMaterials": 0
+          }
+        },
+        {
+          "id": "master",
+          "name": "登峰",
+          "unlockChapter": 4,
+          "enemyLevel": 21,
+          "enemies": [
+            "zhangfei",
+            "xiahoudun",
+            "taishici",
+            "zhouyu",
+            "huatuo"
+          ],
+          "reward": {
+            "coins": 700,
+            "trainingCredits": 0,
+            "shards": 0,
+            "artifactMaterials": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "training",
+      "name": "折柳演武场",
+      "description": "向旧军请教，将教习札用于指定武将。",
+      "tiers": [
+        {
+          "id": "scout",
+          "name": "踏路",
+          "unlockChapter": 0,
+          "enemyLevel": 2,
+          "enemies": [
+            "guanyu",
+            "zhaoyun",
+            "huangzhong"
+          ],
+          "reward": {
+            "coins": 70,
+            "trainingCredits": 120,
+            "shards": 0,
+            "artifactMaterials": 0
+          }
+        },
+        {
+          "id": "veteran",
+          "name": "问阵",
+          "unlockChapter": 2,
+          "enemyLevel": 15,
+          "enemies": [
+            "guanyu",
+            "zhaoyun",
+            "huangzhong",
+            "xiaoqiao"
+          ],
+          "reward": {
+            "coins": 120,
+            "trainingCredits": 240,
+            "shards": 0,
+            "artifactMaterials": 0
+          }
+        },
+        {
+          "id": "master",
+          "name": "登峰",
+          "unlockChapter": 4,
+          "enemyLevel": 23,
+          "enemies": [
+            "guanyu",
+            "zhaoyun",
+            "huangzhong",
+            "xiaoqiao",
+            "zhugeliang"
+          ],
+          "reward": {
+            "coins": 180,
+            "trainingCredits": 360,
+            "shards": 0,
+            "artifactMaterials": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "shards",
+      "name": "落星拓影谷",
+      "description": "找回残像，交给一名已拥有的武将。",
+      "tiers": [
+        {
+          "id": "scout",
+          "name": "踏路",
+          "unlockChapter": 0,
+          "enemyLevel": 3,
+          "enemies": [
+            "xiahoudun",
+            "zhouyu",
+            "xiaoqiao"
+          ],
+          "reward": {
+            "coins": 40,
+            "trainingCredits": 0,
+            "shards": 1,
+            "artifactMaterials": 0
+          }
+        },
+        {
+          "id": "veteran",
+          "name": "问阵",
+          "unlockChapter": 2,
+          "enemyLevel": 15,
+          "enemies": [
+            "xiahoudun",
+            "zhouyu",
+            "xiaoqiao",
+            "ganning"
+          ],
+          "reward": {
+            "coins": 75,
+            "trainingCredits": 0,
+            "shards": 1,
+            "artifactMaterials": 0
+          }
+        },
+        {
+          "id": "master",
+          "name": "登峰",
+          "unlockChapter": 4,
+          "enemyLevel": 23,
+          "enemies": [
+            "xiahoudun",
+            "zhouyu",
+            "xiaoqiao",
+            "ganning",
+            "sunce"
+          ],
+          "reward": {
+            "coins": 120,
+            "trainingCredits": 0,
+            "shards": 2,
+            "artifactMaterials": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "artifact",
+      "name": "藏炉铁雨坞",
+      "description": "护住炉火，取得可抵神兵升级费的材料。",
+      "tiers": [
+        {
+          "id": "scout",
+          "name": "踏路",
+          "unlockChapter": 0,
+          "enemyLevel": 1,
+          "enemies": [
+            "zhangfei",
+            "huangzhong",
+            "liubei"
+          ],
+          "reward": {
+            "coins": 40,
+            "trainingCredits": 0,
+            "shards": 0,
+            "artifactMaterials": 1
+          }
+        },
+        {
+          "id": "veteran",
+          "name": "问阵",
+          "unlockChapter": 2,
+          "enemyLevel": 12,
+          "enemies": [
+            "zhangfei",
+            "huangzhong",
+            "liubei",
+            "taishici"
+          ],
+          "reward": {
+            "coins": 75,
+            "trainingCredits": 0,
+            "shards": 0,
+            "artifactMaterials": 1
+          }
+        },
+        {
+          "id": "master",
+          "name": "登峰",
+          "unlockChapter": 4,
+          "enemyLevel": 23,
+          "enemies": [
+            "zhangfei",
+            "xiahoudun",
+            "huangzhong",
+            "taishici",
+            "zhugeliang"
+          ],
+          "reward": {
+            "coins": 120,
+            "trainingCredits": 0,
+            "shards": 0,
+            "artifactMaterials": 2
+          }
+        }
+      ]
+    }
+  ]
+}
