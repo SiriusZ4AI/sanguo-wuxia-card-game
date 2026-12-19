@@ -60,9 +60,9 @@ it('v5/v6 迁移只补新字段，保存并往返当日进度', () => {
   const live = newSave(now);
   live.arena.points = 845;
   live.event = {startedAt:now,cleared:['a'],claimedTasks:[],tokens:12,exchanged:{},dailyClaims:0,mainBattles:0};
-  const {achievements,activity,boss,...old} = live;
+  const {achievements,activity,boss,dungeons,...old} = live;
   const v5 = migrateSave({...old,version:5});
-  expect(v5).toMatchObject({...old,version:7,achievements:newAchievementState(),activity:newActivityState()});
+  expect(v5).toMatchObject({...old,version:8,achievements:newAchievementState(),activity:newActivityState()});
   const v6 = migrateSave({...old,boss:{...boss,materials:5},version:6});
   const next = recordActivity(v6,'arena',now);
   expect(next.boss.materials).toBe(5);

@@ -1,3 +1,6 @@
+import { BOSS } from '../src/core/boss';
+import { getHighestClearedChapter } from '../src/core/achievements';
+import { DUNGEONS } from '../src/core/dungeons';
 import { achievementProgress, claimAchievement, recordAchievementBattle } from '../src/core/achievements';
 import { ACTIVITY } from '../src/core/activity';
 import { shopState } from '../src/core/shop';
@@ -14,7 +17,9 @@ import type { SaveData} from '../src/core/types';
 import SHOP from '../config/shop.json';
 
 declare const process: { argv: string[] };
-const WITH_DAILIES = process.argv.includes('--with-dailies');
+const WITH_DAILIES = process.argv.includes('--with-dailies') || process.argv.includes('--with-dungeons');
+const WITH_DUNGEONS = process.argv.includes('--with-dungeons');
+const DUNGEON_CEILING = process.argv.includes('--dungeon-ceiling');
 const PAIRED_ECONOMY = WITH_DAILIES || process.argv.includes('--paired-economy');
 const { players: PLAYERS, days: DAYS, enhancementMinLevel: ENHANCE_AT, enhancementTarget: ENHANCE_TARGET, seedBase: SEED_BASE } = BALANCE.simAssumptions;
 
@@ -157,6 +162,17 @@ function simulate(buyMax: boolean) {
         }
         spend(save, rng);
       }
+      if (WITH_DUNGEONS && (DUNGEON_CEILING || runs > 0)) {
+        const chapter = getHighestClearedChapter(save.clearedStages);
+        // Treat bound materials at their copper ceiling; in the ordinary case replace one spare sweep, rotating the target.
+        const selected = DUNGEON_CEILING ? DUNGEONS.dungeons : [DUNGEONS.dungeons[(day - 1) % DUNGEONS.dungeons.length]];
+        if (!DUNGEON_CEILING) runs--;
+        for (const dungeon of selected) {
+          const tier = [...dungeon.tiers].reverse().find(t => chapter >= t.unlockChapter)!;
+          const r = tier.reward;
+          grant(save, { ingots: 0, coins: r.coins + r.trainingCredits * DUNGEONS.trainingCreditCopperValue + r.artifactMaterials * BOSS.materialCopperValue }, DUNGEON_CEILING ? DUNGEONS.dailyAttempts : 1);
+        }
+      }
       if (runs > 0 && nextStage > 0) {
         // 已通关扫荡必定发放重复奖励，不能用重新模拟战斗代替。
         grant(save, STAGES[nextStage - 1].rewards, runs);
@@ -190,6 +206,7 @@ function simulate(buyMax: boolean) {
   };
 }
 
+if (WITH_DUNGEONS) console.log(DUNGEON_CEILING ? '[材料副本压力测试] 不扣体力，最高档全胜打满。' : '[材料副本替代测试] 每天有剩余扫荡时换成一次最高档材料本，轮换四本。');
 if (WITH_DAILIES) console.log('[活跃奖金压力测试] 假定每日领满宝箱，并领取可推导成就。');
 for (const buyMax of [false, true]) {
   const r = simulate(buyMax);
