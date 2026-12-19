@@ -1,0 +1,90 @@
+{
+  "sideGap": 5,
+  "guardRounds": 1,
+  "controlRounds": 1,
+  "controlTargets": 2,
+  "troops": {
+    "bonus": 0.04,
+    "beats": {
+      "骑兵": "弓兵",
+      "弓兵": "步兵",
+      "步兵": "骑兵"
+    },
+    "byRole": {
+      "坦克": "步兵",
+      "猛将": "骑兵",
+      "剑客": "步兵",
+      "射手": "弓兵",
+      "谋士": "谋士",
+      "医师": "医师"
+    }
+  },
+  "combos": [
+    {
+      "id": "peach_oath",
+      "tag": "桃园结义",
+      "minMembers": 2,
+      "name": "同袍长歌",
+      "effect": "heal_guard",
+      "multiplier": 0.33,
+      "secondary": 0.12,
+      "firstRound": 5,
+      "cooldown": 7
+    },
+    {
+      "id": "five_tigers",
+      "tag": "五虎上将",
+      "minMembers": 3,
+      "name": "踏阵齐鸣",
+      "effect": "blast",
+      "multiplier": 0.31,
+      "secondary": 0,
+      "firstRound": 5,
+      "cooldown": 7
+    },
+    {
+      "id": "five_generals",
+      "tag": "五子良将",
+      "minMembers": 2,
+      "name": "铁城折锋",
+      "effect": "control",
+      "multiplier": 0.22,
+      "secondary": 0.18,
+      "firstRound": 5,
+      "cooldown": 7
+    },
+    {
+      "id": "river_twins",
+      "tag": "江东双璧",
+      "minMembers": 2,
+      "name": "江涛照影",
+      "effect": "blast",
+      "multiplier": 0.36,
+      "secondary": 0,
+      "firstRound": 5,
+      "cooldown": 7
+    },
+    {
+      "id": "river_commanders",
+      "tag": "江东三都督",
+      "minMembers": 2,
+      "name": "三帆两岸",
+      "effect": "control",
+      "multiplier": 0.25,
+      "secondary": 0.16,
+      "firstRound": 5,
+      "cooldown": 7
+    },
+    {
+      "id": "listening_rain",
+      "tag": "听雨同门",
+      "minMembers": 2,
+      "name": "风檐送雨",
+      "effect": "heal_guard",
+      "multiplier": 0.31,
+      "secondary": 0.12,
+      "firstRound": 5,
+      "cooldown": 7
+    }
+  ]
+}
