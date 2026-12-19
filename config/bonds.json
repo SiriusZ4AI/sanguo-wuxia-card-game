@@ -37,6 +37,26 @@
         "atk": 0.08,
         "hp": 0.08
       }
+    },
+    {
+      "id": "river_commanders",
+      "name": "江东三都督",
+      "tag": "江东三都督",
+      "minMembers": 2,
+      "bonus": {
+        "atk": 0.09,
+        "def": 0.06
+      }
+    },
+    {
+      "id": "listening_rain",
+      "name": "听雨同门",
+      "tag": "听雨同门",
+      "minMembers": 2,
+      "bonus": {
+        "hp": 0.1,
+        "def": 0.07
+      }
     }
   ]
 }

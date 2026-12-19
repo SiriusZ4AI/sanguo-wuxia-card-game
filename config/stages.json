@@ -491,6 +491,523 @@
         "coins": 13500,
         "ingots": 600
       }
+    },
+    {
+      "id": "4-1",
+      "chapter": 4,
+      "chapterName": "官渡烽火",
+      "name": "暮渡白马",
+      "enemyLevel": 21,
+      "enemies": [
+        "xuhuang",
+        "yujin",
+        "xiaoqiao",
+        "yuanshao"
+      ],
+      "rewards": {
+        "coins": 9200,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 2800,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "4-2",
+      "chapter": 4,
+      "chapterName": "官渡烽火",
+      "name": "延津截援",
+      "enemyLevel": 21,
+      "enemies": [
+        "huaxiong",
+        "xuhuang",
+        "yujin",
+        "tangxiaoman"
+      ],
+      "rewards": {
+        "coins": 9550,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 2800,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "4-3",
+      "chapter": 4,
+      "chapterName": "官渡烽火",
+      "name": "粮道潜哨",
+      "enemyLevel": 22,
+      "enemies": [
+        "xiahoudun",
+        "zhangliao",
+        "zhangjue",
+        "yuanshao"
+      ],
+      "rewards": {
+        "coins": 9900,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 2800,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "4-4",
+      "chapter": 4,
+      "chapterName": "官渡烽火",
+      "name": "中军踏阵",
+      "enemyLevel": 22,
+      "enemies": [
+        "xuhuang",
+        "caoren",
+        "caocao",
+        "simayi",
+        "xiaoqiao"
+      ],
+      "rewards": {
+        "coins": 10250,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 2800,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "4-5",
+      "chapter": 4,
+      "chapterName": "官渡烽火",
+      "name": "雨夜问营",
+      "enemyLevel": 23,
+      "enemies": [
+        "yujin",
+        "ganning",
+        "zhangliao",
+        "ningchuan"
+      ],
+      "rewards": {
+        "coins": 10600,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 2800,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "4-6",
+      "chapter": 4,
+      "chapterName": "官渡烽火",
+      "name": "乌巢孤炬",
+      "enemyLevel": 23,
+      "enemies": [
+        "xuhuang",
+        "zhangjue",
+        "caocao",
+        "suwanzhao"
+      ],
+      "rewards": {
+        "coins": 10950,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 2800,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "4-7",
+      "chapter": 4,
+      "chapterName": "官渡烽火",
+      "name": "回风断骑",
+      "enemyLevel": 24,
+      "enemies": [
+        "huaxiong",
+        "xiahoudun",
+        "simayi",
+        "yuanshao",
+        "huatuo"
+      ],
+      "rewards": {
+        "coins": 11300,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 2800,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "4-8",
+      "chapter": 4,
+      "chapterName": "官渡烽火",
+      "name": "官渡决阵",
+      "enemyLevel": 24,
+      "enemies": [
+        "xuhuang",
+        "yujin",
+        "caocao",
+        "zhangliao",
+        "huatuo"
+      ],
+      "rewards": {
+        "coins": 11650,
+        "ingots": 150
+      },
+      "firstClear": {
+        "coins": 14000,
+        "ingots": 600
+      }
+    },
+    {
+      "id": "5-1",
+      "chapter": 5,
+      "chapterName": "荆州风云",
+      "name": "江楼听雨",
+      "enemyLevel": 24,
+      "enemies": [
+        "ganning",
+        "taishici",
+        "lumeng",
+        "ningchuan"
+      ],
+      "rewards": {
+        "coins": 12000,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 4000,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "5-2",
+      "chapter": 5,
+      "chapterName": "荆州风云",
+      "name": "柴桑旧渡",
+      "enemyLevel": 24,
+      "enemies": [
+        "sunce",
+        "ganning",
+        "luxun",
+        "xiaoqiao"
+      ],
+      "rewards": {
+        "coins": 12350,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 4000,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "5-3",
+      "chapter": 5,
+      "chapterName": "荆州风云",
+      "name": "湘岸伏帆",
+      "enemyLevel": 25,
+      "enemies": [
+        "lumeng",
+        "zhouyu",
+        "sunshangxiang",
+        "taishici"
+      ],
+      "rewards": {
+        "coins": 12700,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 4000,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "5-4",
+      "chapter": 5,
+      "chapterName": "荆州风云",
+      "name": "白衣夜渡",
+      "enemyLevel": 25,
+      "enemies": [
+        "ganning",
+        "lumeng",
+        "zhouyu",
+        "luxun",
+        "xiaoqiao"
+      ],
+      "rewards": {
+        "coins": 13050,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 4000,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "5-5",
+      "chapter": 5,
+      "chapterName": "荆州风云",
+      "name": "山门会武",
+      "enemyLevel": 26,
+      "enemies": [
+        "zhangfei",
+        "zhaoyun",
+        "shentinglan",
+        "ningchuan"
+      ],
+      "rewards": {
+        "coins": 13400,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 4000,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "5-6",
+      "chapter": 5,
+      "chapterName": "荆州风云",
+      "name": "烽台破营",
+      "enemyLevel": 26,
+      "enemies": [
+        "sunce",
+        "ganning",
+        "zhouyu",
+        "lumeng",
+        "taishici"
+      ],
+      "rewards": {
+        "coins": 13750,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 4000,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "5-7",
+      "chapter": 5,
+      "chapterName": "荆州风云",
+      "name": "麦城残照",
+      "enemyLevel": 26,
+      "enemies": [
+        "guanyu",
+        "luqingshan",
+        "xiaozhaoye",
+        "suwanzhao"
+      ],
+      "rewards": {
+        "coins": 14100,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 4000,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "5-8",
+      "chapter": 5,
+      "chapterName": "荆州风云",
+      "name": "荆州终局",
+      "enemyLevel": 27,
+      "enemies": [
+        "sunce",
+        "ganning",
+        "zhouyu",
+        "lumeng",
+        "taishici"
+      ],
+      "rewards": {
+        "coins": 14450,
+        "ingots": 150
+      },
+      "firstClear": {
+        "coins": 15200,
+        "ingots": 600
+      }
+    },
+    {
+      "id": "6-1",
+      "chapter": 6,
+      "chapterName": "汉中鏖战",
+      "name": "青泥古道",
+      "enemyLevel": 27,
+      "enemies": [
+        "xuhuang",
+        "yujin",
+        "simayi",
+        "zhangliao",
+        "huatuo"
+      ],
+      "rewards": {
+        "coins": 14800,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 5200,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "6-2",
+      "chapter": 6,
+      "chapterName": "汉中鏖战",
+      "name": "葭萌惊鼓",
+      "enemyLevel": 27,
+      "enemies": [
+        "zhangfei",
+        "zhaoyun",
+        "huangzhong",
+        "zhugeliang"
+      ],
+      "rewards": {
+        "coins": 15150,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 5200,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "6-3",
+      "chapter": 6,
+      "chapterName": "汉中鏖战",
+      "name": "米仓风雪",
+      "enemyLevel": 28,
+      "enemies": [
+        "lvbu",
+        "huaxiong",
+        "yuanshao",
+        "diaochan",
+        "tangxiaoman"
+      ],
+      "rewards": {
+        "coins": 15500,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 5200,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "6-4",
+      "chapter": 6,
+      "chapterName": "汉中鏖战",
+      "name": "阳平巡关",
+      "enemyLevel": 28,
+      "enemies": [
+        "xiahoudun",
+        "xuhuang",
+        "caocao",
+        "simayi",
+        "zhangliao"
+      ],
+      "rewards": {
+        "coins": 15850,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 5200,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "6-5",
+      "chapter": 6,
+      "chapterName": "汉中鏖战",
+      "name": "定军暮色",
+      "enemyLevel": 28,
+      "enemies": [
+        "huangzhong",
+        "guanyu",
+        "zhaoyun",
+        "zhugeliang",
+        "xiaoqiao"
+      ],
+      "rewards": {
+        "coins": 16200,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 5200,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "6-6",
+      "chapter": 6,
+      "chapterName": "汉中鏖战",
+      "name": "截岭对锋",
+      "enemyLevel": 29,
+      "enemies": [
+        "zhangfei",
+        "luqingshan",
+        "shentinglan",
+        "xiaozhaoye",
+        "ningchuan"
+      ],
+      "rewards": {
+        "coins": 16550,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 5200,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "6-7",
+      "chapter": 6,
+      "chapterName": "汉中鏖战",
+      "name": "剑阁试阵",
+      "enemyLevel": 29,
+      "enemies": [
+        "zhaoyun",
+        "zhangfei",
+        "guanyu",
+        "zhugeliang",
+        "huangzhong"
+      ],
+      "rewards": {
+        "coins": 16900,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 5200,
+        "ingots": 100
+      }
+    },
+    {
+      "id": "6-8",
+      "chapter": 6,
+      "chapterName": "汉中鏖战",
+      "name": "汉中决胜",
+      "enemyLevel": 30,
+      "enemies": [
+        "zhangfei",
+        "zhaoyun",
+        "huangzhong",
+        "xiaozhaoye",
+        "weiyan"
+      ],
+      "rewards": {
+        "coins": 17250,
+        "ingots": 150
+      },
+      "firstClear": {
+        "coins": 16400,
+        "ingots": 600
+      }
     }
   ]
 }

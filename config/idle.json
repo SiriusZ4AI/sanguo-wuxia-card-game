@@ -40,6 +40,33 @@
         "ingots": 10,
         "shards": 0.3
       }
+    },
+    {
+      "minClearedChapter": 4,
+      "referenceStageId": "4-7",
+      "perHour": {
+        "coins": 3767,
+        "ingots": 10,
+        "shards": 0.4
+      }
+    },
+    {
+      "minClearedChapter": 5,
+      "referenceStageId": "5-7",
+      "perHour": {
+        "coins": 4700,
+        "ingots": 10,
+        "shards": 0.5
+      }
+    },
+    {
+      "minClearedChapter": 6,
+      "referenceStageId": "6-7",
+      "perHour": {
+        "coins": 5633,
+        "ingots": 10,
+        "shards": 0.6
+      }
     }
   ]
 }
