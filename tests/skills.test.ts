@@ -44,5 +44,5 @@ it('第六章数值校准使用同一战斗入口，展示等级仍是整数',()
   const plain=enemyFormation(stage.enemies,stage.enemyLevel);
   expect(enemies.every(h=>h.level===stage.enemyLevel)).toBe(true);
   expect(enemies[0].maxHp).not.toBe(plain[0].maxHp);
-  expect(enemies[0].maxHp).toBeGreaterThan(enemyFormation(stage.enemies,30)[0].maxHp);
+  expect(enemies[0].maxHp).toBeGreaterThan(enemyFormation(stage.enemies,Math.floor(stage.enemyGrowthLevel!))[0].maxHp);
 });

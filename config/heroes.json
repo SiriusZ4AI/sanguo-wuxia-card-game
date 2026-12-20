@@ -187,7 +187,7 @@
       "skill": {
         "name": "长风破阵",
         "kind": "damage",
-        "multiplier": 1.8,
+        "multiplier": 2.05,
         "target": "back"
       },
       "atkFactor": 1.1,
@@ -323,7 +323,7 @@
       "skill": {
         "name": "锦帆夜袭",
         "kind": "damage",
-        "multiplier": 2.2,
+        "multiplier": 2.05,
         "target": "back"
       },
       "atkFactor": 1.12,
@@ -361,7 +361,7 @@
       "skill": {
         "name": "青囊济世",
         "kind": "heal",
-        "multiplier": 2,
+        "multiplier": 1.65,
         "target": "allies"
       },
       "atkFactor": 0.8,
@@ -401,7 +401,7 @@
       "skill": {
         "name": "晚照回春",
         "kind": "heal",
-        "multiplier": 1.8,
+        "multiplier": 1.65,
         "target": "allies"
       },
       "atkFactor": 0.85,
@@ -460,7 +460,7 @@
       "skill": {
         "name": "子午奇谋",
         "kind": "damage",
-        "multiplier": 1.7,
+        "multiplier": 1.5,
         "target": "front"
       },
       "atkFactor": 1.05,
@@ -537,7 +537,7 @@
       "skill": {
         "name": "满天星雨",
         "kind": "damage",
-        "multiplier": 1.6,
+        "multiplier": 1.48,
         "target": "all"
       },
       "atkFactor": 1,
@@ -597,7 +597,7 @@
       "skill": {
         "name": "仁义同袍",
         "kind": "heal",
-        "multiplier": 1.22,
+        "multiplier": 1.67,
         "target": "allies"
       },
       "atkFactor": 0.86,
@@ -674,7 +674,7 @@
       "skill": {
         "name": "照夜断星",
         "kind": "damage",
-        "multiplier": 1.95,
+        "multiplier": 2.05,
         "target": "back"
       },
       "atkFactor": 1.16,
@@ -695,7 +695,7 @@
       "skill": {
         "name": "雨歇春回",
         "kind": "heal",
-        "multiplier": 1.08,
+        "multiplier": 1.5,
         "target": "allies"
       },
       "atkFactor": 0.93,
