@@ -22,7 +22,7 @@ function tone(freq: number, start: number, dur: number, type: OscillatorType = '
   osc.stop(ctx.currentTime + start + dur);
 }
 
-export function playSound(kind: 'pull' | 'ssr' | 'win' | 'lose' | 'buy' | 'click') {
+export function playSound(kind: 'pull' | 'ssr' | 'sr' | 'star' | 'levelup' | 'win' | 'lose' | 'buy' | 'click') {
   if (muted) return;
   try {
     if (kind === 'pull') { tone(523, 0, 0.15); tone(659, 0.1, 0.15); tone(784, 0.2, 0.25); }
@@ -31,5 +31,8 @@ export function playSound(kind: 'pull' | 'ssr' | 'win' | 'lose' | 'buy' | 'click
     if (kind === 'lose') { tone(330, 0, 0.3, 'sawtooth', 0.05); tone(262, 0.25, 0.45, 'sawtooth', 0.05); }
     if (kind === 'buy') { tone(988, 0, 0.12, 'square', 0.06); tone(1319, 0.09, 0.2, 'square', 0.06); }
     if (kind === 'click') tone(700, 0, 0.06, 'sine', 0.05);
+    if (kind === 'sr') { [587, 740, 880].forEach((f, i) => tone(f, i * 0.08, 0.28, 'triangle', 0.11)); }
+    if (kind === 'star') { [784, 988, 1175, 1568].forEach((f, i) => tone(f, i * 0.1, 0.32, 'sine', 0.13)); }
+    if (kind === 'levelup') { tone(659, 0, 0.14, 'triangle', 0.1); tone(880, 0.1, 0.22, 'triangle', 0.1); }
   } catch { /* 音频不可用时静默 */ }
 }

@@ -24,7 +24,17 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
+export const GAME_VERSION = '1.2.0';
+let vibrateOn = localStorage.getItem('sanguo-vibrate') !== '0';
+function buzz(pattern: number | number[]) {
+  if (vibrateOn && 'vibrate' in navigator) { try { navigator.vibrate(pattern); } catch { /* 不支持则忽略 */ } }
+}
+// 每日重置提示：跨天首次打开时在大厅出一条可关闭的提示卡
+const lastSeenDay = localStorage.getItem('sanguo-last-day');
+let dayRolledOver = !!lastSeenDay && lastSeenDay !== todayKey();
+localStorage.setItem('sanguo-last-day', todayKey());
 const app = document.getElementById('app')!;
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 
 let save: SaveData;
 let corruptRaw: string | null = null;
@@ -39,7 +49,13 @@ console.error(e);
 }
 
 function persist() { localStorage.setItem(SAVE_KEY, JSON.stringify(save));}
-const fmt = (n: number) => n.toLocaleString('zh-CN');
+const fmt = (n: number): string => {
+  const abs = Math.abs(n);
+  if (abs >= 1e8) return `${trimNum(n / 1e8)}亿`;
+  if (abs >= 1e4) return `${trimNum(n / 1e4)}万`;
+  return n.toLocaleString('zh-CN');
+};
+const trimNum = (v: number) => (Math.trunc(v * 100) / 100).toString();
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]!));
 
 type Tab = 'home' | 'stages' | 'gacha' | 'heroes' | 'formation' | 'shop' | 'arena' | 'daily' | 'more';
@@ -52,12 +68,16 @@ let autoSkipBattle = localStorage.getItem('sanguo-auto-skip') === '1';
 let lastPull: PullResult[] | null = null;
 let codexView: { id: string; awk: boolean } | null = null;
 let awakenShow: string | null = null;
-let ssrFxKey = 0;
+let summonShow: { queue: PullResult[]; idx: number } | null = null;
+let summonTimer: number | undefined;
+let starShow: { id: string; star: number } | null = null;
+let detailReturnScroll = 0;
 let customTopup = '';
 let rechargeFx: { text: string; key: number } | null = null;
 let enhanceFx: { slot: string; text: string } | null = null;
 let equipView: { heroId: string; slot: string; uid: string | null } | null = null;
 let lastRenderedTab: Tab | null = null;
+let lastDetailHero: string | null = null;
 let battleView: { title: string; subtitle: string; result: BattleResult; step: number; timer?: number; rewardText: string; nextStageId?: string } | null = null;
 
 function toast(msg: string) {
@@ -115,7 +135,9 @@ function hydratePortraits() {
 }
 const sparkles = '<span class="sparkles">' + [8, 26, 44, 62, 80, 92].map((l, i) => `<i style="left:${l}%;animation-delay:${(i * 0.45).toFixed(2)}s"></i>`).join('') + '</span>';
 
-function heroCard(id: string, extra = '', action = 'detail'): string {
+const CORNER_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 21V9a6 6 0 0 1 6-6h12"/><path d="M3 15a4 4 0 0 1 4-4h4" opacity=".65"/><circle cx="7.5" cy="7.5" r="1.6" fill="currentColor" stroke="none"/></svg>';
+const cornersHtml = `<span class="corners"><i class="tl">${CORNER_SVG}</i><i class="tr">${CORNER_SVG}</i><i class="bl">${CORNER_SVG}</i><i class="br">${CORNER_SVG}</i></span>`;
+function heroCard(id: string, extra = '', action = 'detail', cls = ''): string {
 const d = heroDef(id);
 const owned = save.heroes[id];
 const star = owned ? starOf(owned) : 0;
@@ -124,9 +146,9 @@ const stars = owned
   ? `<span class="star-on">${'★'.repeat(star)}</span><span class="star-off">${'★'.repeat(MAX_STAR - star)}</span>`
   : '★'.repeat(d.rarity === 'SSR' ? 5 : d.rarity === 'SR' ? 4 : 3);
 const tier = `${star >= MAX_STAR ? ' star5' : star >= 3 ? ' star3' : ''}${rank >= 1 ? ' awakened' : ''}${rank >= MAX_AWAKENING ? ' awk-max' : ''}`;
-return `<div class="hero-card f-${d.faction} r-${d.rarity}${tier}" data-action="${action}" data-id="${id}">
+return `<div class="hero-card f-${d.faction} r-${d.rarity}${tier}${cls}" data-action="${action}" data-id="${id}">
 <div class="portrait-wrap">${portraitSVG(d)}${portraitImg(displayPortraitId(id))}</div>
-<span class="frame"></span><span class="corners"><i class="tl"></i><i class="tr"></i><i class="bl"></i><i class="br"></i></span>
+<span class="frame"></span>${cornersHtml}<span class="rarity-tag">${d.rarity}</span>
 ${rank >= 1 ? '<span class="awk-badge">觉醒</span>' : ''}${star >= MAX_STAR ? sparkles : ''}
 <div class="veil">
 <div class="nm">${esc(d.name)}</div>
@@ -235,22 +257,38 @@ const prevSheet = document.querySelector<HTMLElement>('.sheet[data-scroll-key]')
 const prevSheetKey = prevSheet?.dataset.scrollKey ?? '';
 const prevSheetY = prevSheet?.scrollTop ?? 0;
 const tabChanged = lastRenderedTab !== null && lastRenderedTab !== tab;
+const detailOpened = detailHero !== null && lastDetailHero === null;
+const detailClosed = detailHero === null && lastDetailHero !== null;
 const tabs: [Tab, string][] = [['home', '大厅'], ['stages', '推图'], ['gacha', '招募'], ['heroes', '武将'], ['formation', '布阵'], ['shop', '商城'], ['arena', '竞技'], ['daily', '日常'], ['more', GM ? '更多·GM' : '更多']];
+const TAB_ICON: Record<Tab, string> = {
+  home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/>',
+  stages: '<path d="M5 19L17 7M14 4l6 6M19 5l-4 1 3 3 1-4zM5 15l4 4"/>',
+  gacha: '<path d="M12 3l2.2 5.6L20 10l-5.8 1.4L12 17l-2.2-5.6L4 10l5.8-1.4z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/>',
+  heroes: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
+  formation: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+  shop: '<path d="M12 3l7 5-7 13L5 8z"/><path d="M5 8h14M12 21L8.5 8 12 3l3.5 5L12 21"/>',
+  arena: '<path d="M6 4h12v5a6 6 0 0 1-12 0z"/><path d="M6 5H3a3 3 0 0 0 3 4M18 5h3a3 3 0 0 1-3 4M12 15v3M8 21h8M12 18v3"/>',
+  daily: '<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4M9 16l2 2 4-4"/>',
+  more: '<circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/>',
+};
+const tabIcon = (t: Tab) => `<svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${TAB_ICON[t]}</svg>`;
 app.innerHTML = `
 <header><h1>三国江湖</h1>
 <div class="res"><span>⚡ ${refreshStamina(save)}/${DAILY.stamina.max}</span><span>◆ ${fmt(save.ingots)}</span><span>◎ ${fmt(save.coins)}</span></div>
 </header>
-<main>${tab === 'home'? viewHome(): tab === 'stages'? viewStages(): tab === 'gacha'? viewGacha(): tab === 'heroes'? viewHeroes(): tab === 'formation' ? viewFormation() : tab === 'shop' ? viewShop() : tab === 'arena' ? viewArena() : tab === 'daily' ? viewDaily() : viewMore()}</main>
-<nav>${tabs.map(([t, label]) => `<button class="${tab === t ? 'on' : ''}" data-action="tab" data-id="${t}">${label}${redDot(t) ? '<i class="dot"></i>' : ''}</button>`).join('')}</nav>
-${detailHero? viewDetail(detailHero): ''}
+<main>${detailHero ? viewDetail(detailHero) : tab === 'home'? viewHome(): tab === 'stages'? viewStages(): tab === 'gacha'? viewGacha(): tab === 'heroes'? viewHeroes(): tab === 'formation' ? viewFormation() : tab === 'shop' ? viewShop() : tab === 'arena' ? viewArena() : tab === 'daily' ? viewDaily() : viewMore()}</main>
+<nav>${tabs.map(([t, label]) => `<button class="${tab === t && !detailHero ? 'on' : ''}" data-action="tab" data-id="${t}">${tabIcon(t)}<span>${label}</span>${redDot(t) ? '<i class="dot"></i>' : ''}</button>`).join('')}</nav>
 ${equipView? viewEquipPopup(): ''}
 ${codexView? viewCodex(codexView.id, codexView.awk): ''}
 ${awakenShow? viewAwakenShow(awakenShow): ''}
-${ssrFxKey? `<div class="ssr-fx" key="${ssrFxKey}"><div class="ssr-rays"></div>${sparkles}<div class="ssr-text">SSR</div></div>`: ''}
+${starShow? viewStarShow(starShow.id, starShow.star): ''}
+${summonShow? viewSummonShow(): ''}
 ${rechargeFx? viewRechargeFx(): ''}
 ${battleView? viewBattle(): ''}`;
+document.body.style.overflow = (equipView || codexView || awakenShow || starShow || summonShow || battleView) ? 'hidden' : '';
 lastRenderedTab = tab;
-window.scrollTo(0, tabChanged ? 0 : prevScrollY);
+lastDetailHero = detailHero;
+window.scrollTo(0, tabChanged || detailOpened ? 0 : detailClosed ? detailReturnScroll : prevScrollY);
 const sheet = document.querySelector<HTMLElement>('.sheet[data-scroll-key]');
 if (sheet && prevSheetKey && sheet.dataset.scrollKey === prevSheetKey) sheet.scrollTop = prevSheetY;
 const log = document.getElementById('battle-log');
@@ -301,7 +339,9 @@ function viewHome(): string {
   const nextStage = STAGES.find((s) => !save.clearedStages.includes(s.id) && stageUnlocked(s));
   const entry = (t: Tab, icon: string, name: string, status: string) =>
     `<button class="lobby-entry" data-action="tab" data-id="${t}"><span class="lobby-icon">${icon}</span><span class="lobby-name">${name}</span><span class="lobby-status">${status}</span>${redDot(t) ? '<i class="dot"></i>' : ''}</button>`;
-  return `
+  return `${dayRolledOver ? `<div class="card row daily-reset"><div class="grow"><b>新的一天，江湖刷新</b>
+    <div class="muted">签到、每日任务、竞技场与历练次数、VIP/月卡每日奖励都已重置，先一键领取再出发。</div></div>
+    <button class="btn ghost small" data-action="dismiss-daily">知道了</button></div>` : ''}
   <div class="lobby-hero" ${shopState(save).equippedFrame ? `style="border-color:${SHOP.frames.find((f) => f.id === shopState(save).equippedFrame)?.color};box-shadow:0 0 26px ${SHOP.frames.find((f) => f.id === shopState(save).equippedFrame)?.color}66,inset 0 0 0 2px ${SHOP.frames.find((f) => f.id === shopState(save).equippedFrame)?.color}88"` : ''}>
     ${featured ? `<div class="lobby-art" data-action="detail" data-id="${featured.id}">${portraitSVG(heroDef(featured.id))}${portraitImg(displayPortraitId(featured.id))}</div>
     <div class="lobby-hero-info"><div class="lobby-hero-name">${esc(heroDef(featured.id).name)}${awakeningRank(featured) >= 1 ? ' <span class="badge awk-badge-inline">觉醒</span>' : ''}</div>
@@ -400,7 +440,8 @@ const ownedAll = Object.values(save.heroes).sort((a, b) => powerOf(b, save.artif
 const owned = heroFilter === '全部' ? ownedAll : ownedAll.filter((h) => heroDef(h.id).faction === heroFilter);
 return `<h2>我的武将（${ownedAll.length}/${HEROES.length}）</h2>
 <div class="row wrap" style="margin-bottom:10px">${['全部', '魏', '蜀', '吴', '群'].map((f) => `<button class="btn ${heroFilter === f ? '' : 'ghost'} small" data-action="hero-filter" data-id="${f}">${f === '群' ? '群雄/江湖' : f}</button>`).join('')}</div>
-<div class="hero-grid">${owned.map((h) => heroCard(h.id, `<div class="sub">战力 ${fmt(powerOf(h, save.artifacts))}${h.shards? ` · 碎片 ${h.shards}`: ''}</div>`)).join('')}</div>
+${owned.length ? `<div class="hero-grid">${owned.map((h) => heroCard(h.id, `<div class="sub">战力 ${fmt(powerOf(h, save.artifacts))}${h.shards? ` · 碎片 ${h.shards}`: ''}</div>`)).join('')}</div>`
+  : `<div class="card muted">麾下还没有${heroFilter}阵营的武将——去招募页抽卡，或切回「全部」看看。</div>`}
 <p class="muted" style="margin-top:12px">点卡面看详情：升级、升星、突破、装备、神兵都在里面。</p>
 <h2>图鉴里程碑</h2>
 ${codexProgress(save).milestones.map((m) => `<div class="stage"><div class="grow"><div class="nm">${m.metric === 'owned' ? `收集 ${m.target} 名武将` : m.metric === 'stars' ? `全队总星数 ${m.target}` : `全队总突破 ${m.target} 阶`}</div>
@@ -409,7 +450,7 @@ ${codexProgress(save).milestones.map((m) => `<div class="stage"><div class="grow
 <h2>武将图鉴（${owned.length}/${HEROES.length}）</h2>
 <div class="hero-grid">${HEROES.map((d) => save.heroes[d.id]
   ? heroCard(d.id, `<div class="sub">已拥有 · 点开看立绘</div>`, 'codex-view')
-  : `<div class="hero-card f-${d.faction} r-${d.rarity} unowned" data-action="codex-view" data-id="${d.id}"><div class="portrait-wrap">${portraitSVG(d)}${portraitImg(d.id)}</div><span class="frame"></span><span class="corners"><i class="tl"></i><i class="tr"></i><i class="bl"></i><i class="br"></i></span><div class="veil"><div class="nm">${esc(d.name)}</div><div class="stars">${'★'.repeat(d.rarity === 'SSR' ? 5 : d.rarity === 'SR' ? 4 : 3)}</div><div class="sub">${d.faction} · ${d.rarity} · 未拥有</div></div></div>`).join('')}</div>
+  : heroCard(d.id, '<div class="sub">未拥有 · 点开看立绘</div>', 'codex-view', ' unowned')).join('')}</div>
 <p class="muted" style="margin-top:10px">点任意图鉴卡看大图，基础立绘与觉醒立绘可切换对比。</p>`;
 }
 
@@ -767,7 +808,13 @@ let html = `<h2>存档</h2><div class="card">
 <button class="btn ghost small" data-action="toggle-sound">${isMuted() ? '已静音，点开' : '已开启，点关'}</button></div>
 <div class="card row"><div class="grow">战斗直接结算（自动跳过动画）</div>
 <button class="btn ghost small" data-action="toggle-auto-skip">${autoSkipBattle ? '已开启，点关' : '已关闭，点开'}</button></div>
+<div class="card row"><div class="grow">震动反馈<span class="muted">（按钮/出 SSR/养成成功时轻震，iPhone Safari 不支持则无感）</span></div>
+<button class="btn ghost small" data-action="toggle-vibrate">${vibrateOn ? '已开启，点关' : '已关闭，点开'}</button></div>
+<h2>关于</h2><div class="card muted">
+<b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
+添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下，开发记录见仓库 docs/STATUS.md。</div>
 <h2>更新日志</h2><div class="card muted">
+<b>v${GAME_VERSION} 演出与 App 化</b>：SSR 招募全屏演出（暗场光柱→立绘亮相→鎏金名字，点任意处跳过）、SR 银色简化演出；三档卡框金属质感重做（SSR 鎏金/SR 银/R 铜，云纹角饰）；武将详情改为页内视图+吸顶返回条，底部页签永远可达，修好主屏幕 App 里进详情出不去的问题；安全区/防误触/页签图标；战力飘字、升星演出、资源不足指引、数字万/亿格式化、每日重置提示、震动开关。<br/>
 <b>商城/装备大改</b>：任意金额充值（每档首充双倍）+累充阶梯（自选碎片/招募券/神兵材料/称号/头像框）+VIP 0–10 特权真实生效；装备有名字图标品质套装，推图/精英/历练掉落，一键穿戴/一键强化/强化暴击；所有操作不再跳回页面顶部。<br/>
 <b>大厅与打磨</b>：主界面大厅（最强武将立绘展示+系统入口+今日待办）、一键领取、武将详情一站式（技能/缘分/下一级预览）、红点补全；对标审计路线图 docs/ROADMAP.md。<br/>
 <b>玩法扩充</b>：江湖历练（roguelite 节点模式，每日 2 次）、合击技、兵种克制、全武将国风立绘。<br/>
@@ -871,6 +918,7 @@ function viewEquipPopup(): string {
   const cost = enhanceCostFor(piece);
   const setCount = Object.values(hero.equip ?? {}).filter((x) => x.setId === piece.setId).length;
   return `<div class="modal equip-modal" data-action="close-equip"><div class="sheet equip-sheet" data-stop="1" data-scroll-key="equip">
+    <div class="sheet-head"><button class="btn ghost small" data-action="close-equip">← 返回</button><span class="muted">装备详情</span></div>
     <div class="row"><span class="gear-row-icon big" style="border-color:${q.color}">${gearIcon(view.slot, q.color)}</span>
     <div class="grow"><div style="font-size:19px;font-weight:900;color:${q.color}">${esc(pieceName(view.slot, piece))} +${piece.level}</div>
     <div class="muted">${slot.name} · ${q.name}装 · ${set.name} · 强化上限 +${q.maxLevel}</div></div>
@@ -888,6 +936,7 @@ function viewEquipPopup(): string {
       : `<button class="btn" data-action="enhance" data-id="${view.slot}" ${cost === null || save.coins < cost ? 'disabled' : ''}>${cost === null ? '已满级' : `强化 ◎${fmt(cost)}`}</button>
          <button class="btn ghost" data-action="unequip" data-id="${view.slot}">卸下</button>`}
     </div>
+    ${!bagItem && cost !== null && save.coins < cost ? '<div class="hint">铜钱不够强化——去推图扫荡、日常页领挂机收益，或历练结算刷铜钱。</div>' : ''}
     ${enhanceFx && !bagItem ? `<div class="muted" style="margin-top:8px;color:var(--gold)">${esc(enhanceFx.text)}</div>` : ''}
   </div></div>`;
 }
@@ -903,8 +952,11 @@ const maxed = owned.level >= BALANCE.maxLevel;
 const cost1 = maxed? 0: levelUpCost(owned.level);
 const to10 = Math.min(BALANCE.maxLevel, owned.level + 10);
 const cost10 = levelUpCostTo(owned.level, to10);
-return `<div class="modal" data-action="close-detail"><div class="sheet" data-stop="1" data-scroll-key="detail-${id}">
-<div class="row"><div style="width:110px">${heroCard(id)}</div>
+return `<div class="detail-page">
+<div class="detail-bar"><button class="btn ghost small" data-action="close-detail">← 返回</button>
+<span class="detail-bar-title">${esc(d.name)} · ${d.rarity}</span>
+<span class="muted">战力 ${fmt(powerOf(owned, save.artifacts))}</span></div>
+<div class="row"><div style="width:110px">${heroCard(id, '', 'codex-view')}</div>
 <div class="grow"><div style="font-size:20px;font-weight:800" class="${awakeningRank(owned) >= MAX_AWAKENING ? 'nm-gold' : ''}">${esc(d.name)} <span class="badge">${d.faction}</span><span class="badge">${d.rarity}</span><span class="badge">${d.role}</span>${awakeningRank(owned) >= 1 ? '<span class="badge awk-badge-inline">觉醒立绘已解锁</span>' : ''}</div>
 <div class="muted">Lv.${owned.level}/${BALANCE.maxLevel} · ${'★'.repeat(starOf(owned))}${'☆'.repeat(MAX_STAR - starOf(owned))} · 战力 ${fmt(powerOf(owned, save.artifacts))} · 碎片 ${owned.shards}<br/>
 攻击 ${s.atk} · 生命 ${s.hp} · 防御 ${s.def} · 速度 ${s.speed}<br/>
@@ -914,11 +966,12 @@ ${(() => { const myBonds = BONDS.filter((b) => d.tags.includes(b.tag)); return m
 <button class="btn" data-action="levelup" data-id="1" ${maxed || save.coins < cost1? 'disabled': ''}>${maxed? '已满级': `升 1 级 ◎${fmt(cost1)}`}</button>
 <button class="btn ghost" data-action="levelup" data-id="10" ${maxed || save.coins < cost10? 'disabled': ''}>升到 Lv.${to10} ◎${fmt(cost10)}</button>
 <button class="btn ghost" data-action="codex-view" data-id="${id}">立绘大图</button>
-<button class="btn ghost" data-action="close-detail">关闭</button>
 </div>
+${!maxed && save.coins < cost1 ? '<div class="hint">铜钱不够升级——去推图扫荡、日常页领挂机收益，或历练结算刷铜钱。</div>' : ''}
 <div class="row wrap" style="margin-top:10px">${nextStarCost(owned) === null
   ? '<span class="badge">已满星</span>'
   : `<button class="btn small" data-action="star-up" ${owned.shards < (nextStarCost(owned) ?? 0) ? 'disabled' : ''}>升星（碎片 ${owned.shards}/${nextStarCost(owned)}）</button>`}</div>
+${nextStarCost(owned) !== null && owned.shards < (nextStarCost(owned) ?? 0) ? `<div class="hint">碎片还差 ${(nextStarCost(owned) ?? 0) - owned.shards}——重复抽卡转化、精英关/历练结算掉落，或用自选碎片兑换（累充/礼包产出）。</div>` : ''}
 ${save.shardChoice > 0 ? `<div class="row wrap" style="margin-top:10px"><span class="badge">自选碎片 ${save.shardChoice} 枚</span>
 <button class="btn ghost small" data-action="use-shard-choice" data-id="1">兑换 ${esc(d.name)}碎片 +1</button>
 <button class="btn ghost small" data-action="use-shard-choice" data-id="10">兑换 +10</button></div>` : ''}
@@ -940,7 +993,8 @@ ${availableArtifacts(save.heroes).filter((a) => a.heroId === null || a.heroId ==
 }).join('')}
 <h2>装备（武器 / 防具 / 饰品 / 战靴）</h2>
 ${viewGearSection(id)}
-</div></div>`;
+<div class="row" style="margin-top:18px"><button class="btn ghost" data-action="close-detail" style="flex:1">← 返回武将列表</button></div>
+</div>`;
 }
 
 function viewCodex(id: string, awk: boolean): string {
@@ -949,8 +1003,8 @@ const owned = save.heroes[id];
 const rank = owned ? awakeningRank(owned) : 0;
 const locked = awk && rank < 1;
 return `<div class="modal" data-action="close-codex"><div class="sheet codex-sheet" data-stop="1" data-scroll-key="codex">
-<div class="row"><div class="grow" style="font-size:19px;font-weight:800">${esc(d.name)} <span class="badge">${d.faction}</span><span class="badge">${d.rarity}</span><span class="badge">${d.role}</span></div>
-<button class="btn ghost small" data-action="close-codex">关闭</button></div>
+<div class="sheet-head"><button class="btn ghost small" data-action="close-codex">← 返回</button><span class="muted">武将图鉴</span></div>
+<div class="row"><div class="grow" style="font-size:19px;font-weight:800">${esc(d.name)} <span class="badge">${d.faction}</span><span class="badge">${d.rarity}</span><span class="badge">${d.role}</span></div></div>
 <div class="codex-art r-${d.rarity}${locked ? ' locked' : ''}">${portraitSVG(d)}${portraitImg(awk ? `${id}-awk` : id)}
 ${locked ? '<div class="codex-lock">🔒 突破至 1 阶解锁觉醒立绘</div>' : ''}</div>
 <div class="row" style="justify-content:center;margin-top:12px">
@@ -961,6 +1015,54 @@ ${locked ? '<div class="codex-lock">🔒 突破至 1 阶解锁觉醒立绘</div>
 </div></div>`;
 }
 
+function viewSummonShow(): string {
+  const show = summonShow!;
+  const r = show.queue[show.idx];
+  const d = r.hero;
+  const isSSR = d.rarity === 'SSR';
+  const nameChars = [...d.name].map((c, i) => `<span style="animation-delay:${(0.85 + i * 0.13).toFixed(2)}s">${esc(c)}</span>`).join('');
+  return `<div class="summon ${isSSR ? 'ssr' : 'sr'}" data-action="summon-next">
+  <div class="summon-rays"></div><div class="summon-pillar left"></div><div class="summon-pillar right"></div>
+  ${sparkles}
+  <div class="summon-art r-${d.rarity}">${portraitSVG(d)}${portraitImg(displayPortraitId(d.id))}<span class="frame"></span>${cornersHtml}</div>
+  <div class="summon-badge">${d.rarity}${r.viaPity ? ' · 保底' : ''}</div>
+  <div class="summon-name">${nameChars}</div>
+  <div class="summon-sub">${d.faction} · ${d.role} · ${r.isNew ? '✦ 新武将加入麾下' : `重复转化碎片 +${r.shardsGained}`}</div>
+  <div class="summon-skip">${show.idx + 1 < show.queue.length ? `还有 ${show.queue.length - show.idx - 1} 位，点任意处继续` : '点任意处继续'}</div>
+  </div>`;
+}
+
+function advanceSummon() {
+  if (!summonShow) return;
+  window.clearTimeout(summonTimer);
+  if (summonShow.idx + 1 < summonShow.queue.length) {
+    summonShow.idx++;
+    render();
+    scheduleSummonAuto();
+  } else {
+    summonShow = null;
+    render();
+  }
+}
+function scheduleSummonAuto() {
+  window.clearTimeout(summonTimer);
+  if (!summonShow) return;
+  const isSSR = summonShow.queue[summonShow.idx].hero.rarity === 'SSR';
+  summonTimer = window.setTimeout(advanceSummon, isSSR ? 2400 : 1500);
+}
+
+function viewStarShow(id: string, star: number): string {
+  const d = heroDef(id);
+  const stars = Array.from({ length: MAX_STAR }, (_, i) =>
+    `<span class="${i < star ? 'star-on' : 'star-off'}" style="animation-delay:${(0.25 + i * 0.16).toFixed(2)}s">★</span>`).join('');
+  return `<div class="modal star-modal" data-action="close-star"><div class="star-show">
+  <div class="star-art r-${d.rarity}">${portraitSVG(d)}${portraitImg(displayPortraitId(id))}<span class="frame"></span>${cornersHtml}</div>
+  <div class="star-title">${esc(d.name)} 升至 ${star} 星</div>
+  <div class="star-row">${stars}</div>
+  <div class="row" style="justify-content:center;margin-top:14px"><button class="btn" data-action="close-star">继续养成</button></div>
+  </div></div>`;
+}
+
 function viewAwakenShow(id: string): string {
 const d = heroDef(id);
 const owned = save.heroes[id];
@@ -968,7 +1070,8 @@ return `<div class="modal awaken-modal" data-action="close-awaken"><div class="a
 <div class="awaken-rays"></div>
 <div class="codex-art r-${d.rarity}">${portraitSVG(d)}${portraitImg(`${id}-awk`)}</div>
 <div class="awaken-title">${esc(d.name)} · 突破 ${owned ? awakeningRank(owned) : 1} 阶</div>
-<div class="muted" style="text-align:center;color:#ffe9a8">觉醒立绘亮相！点任意处关闭</div>
+<div class="muted" style="text-align:center;color:#ffe9a8">觉醒立绘亮相！</div>
+<div class="row" style="justify-content:center;margin-top:12px"><button class="btn" data-action="close-awaken">收下这份力量</button></div>
 </div></div>`;
 }
 
@@ -1100,15 +1203,32 @@ function autoFormation() {
   toast('已按战力布阵，前排优先坦克/猛将');
 }
 
+const POWER_ACTIONS = new Set(['levelup', 'star-up', 'awaken', 'enhance', 'enhance-all', 'equip-best', 'equip-from-bag', 'unequip', 'upgrade-artifact', 'equip-artifact']);
+const OWN_SOUND_ACTIONS = new Set(['pull', 'buy-offer', 'topup-tier', 'topup-custom', 'claim-cumulative', 'buy-equip-box', 'claim-all', 'exp-settle', 'summon-next', 'close-star', 'close-awaken']);
+function showPowerFx(delta: number) {
+  document.getElementById('power-fx')?.remove();
+  const el = document.createElement('div');
+  el.id = 'power-fx';
+  el.className = delta >= 0 ? 'power-fx' : 'power-fx down';
+  el.textContent = `战力 ${delta >= 0 ? '+' : ''}${fmt(delta)}`;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 1500);
+}
+
 app.addEventListener('click', (e) => {
   const target = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
   if (!target) return;
   const action = target.dataset.action!;
   const id = target.dataset.id ?? '';
+  const powerBefore = detailHero && save.heroes[detailHero] ? powerOf(save.heroes[detailHero], save.artifacts) : null;
+  if (!OWN_SOUND_ACTIONS.has(action) && target.closest('button, .hero-card, .lobby-entry, .exp-node, .exp-boost')) {
+    playSound('click');
+    buzz(8);
+  }
   if ((action === 'close-detail' || action === 'close-equip') && (e.target as HTMLElement).closest('[data-stop]') && target.classList.contains('modal')) return;
 
   switch (action) {
-    case 'tab': tab = id as Tab; if (tab !== 'gacha') ssrFxKey = 0; render(); break;
+    case 'tab': tab = id as Tab; detailHero = null; equipView = null; codexView = null; render(); break;
     case 'slot': selectedSlot = Number(id); render(); break;
     case 'detail': {
       if (tab === 'formation') {
@@ -1121,6 +1241,7 @@ app.addEventListener('click', (e) => {
         toast(`${heroDef(id).name} 上阵到${selectedSlot < 2 ? '前排' : '后排'}`);
         break;
       }
+      detailReturnScroll = window.scrollY;
       detailHero = id; render(); break;
     }
     case 'close-detail': detailHero = null; equipView = null; render(); break;
@@ -1128,6 +1249,15 @@ app.addEventListener('click', (e) => {
     case 'codex-tab': if (codexView) { codexView.awk = id === 'awk'; render(); } break;
     case 'close-codex': codexView = null; render(); break;
     case 'close-awaken': awakenShow = null; render(); break;
+    case 'summon-next': advanceSummon(); break;
+    case 'close-star': starShow = null; render(); break;
+    case 'dismiss-daily': dayRolledOver = false; render(); break;
+    case 'toggle-vibrate':
+      vibrateOn = !vibrateOn;
+      localStorage.setItem('sanguo-vibrate', vibrateOn ? '1' : '0');
+      if (vibrateOn) buzz(20);
+      render();
+      break;
     case 'levelup': {
       if (!detailHero) break;
       const owned = save.heroes[detailHero];
@@ -1138,6 +1268,7 @@ app.addEventListener('click', (e) => {
       recordDaily(save, 'levelups', to - owned.level);
       owned.level = to;
       persist(); render();
+      playSound('levelup');
       toast(`${heroDef(detailHero).name} 升到 Lv.${to}，战力 ${fmt(powerOf(owned, save.artifacts))}`);
       break;
     }
@@ -1216,12 +1347,17 @@ app.addEventListener('click', (e) => {
       else if (save.ingots >= cost) save.ingots -= cost;
       else { toast('元宝和招募券都不够'); break; }
       lastPull = pull(save, count, mulberry32(Date.now() % 2147483647));
-      ssrFxKey = lastPull.some((r) => r.hero.rarity === 'SSR') ? Date.now() : 0;
       recordDaily(save, 'pulls', count);
-      persist(); render();
+      persist();
       const ssr = lastPull.filter((r) => r.hero.rarity === 'SSR');
-      playSound(ssr.length ? 'ssr' : 'pull');
-      if (ssr.length) toast(`出 SSR 了：${ssr.map((r) => r.hero.name).join('、')}！`);
+      const sr = lastPull.filter((r) => r.hero.rarity === 'SR');
+      // 演出队列：SSR 逐个全屏演出；没有 SSR 时只演第一位 SR（简化版），R 直接翻牌不拖十连
+      const queue = ssr.length ? ssr : sr.slice(0, 1);
+      summonShow = queue.length ? { queue, idx: 0 } : null;
+      render();
+      if (summonShow) scheduleSummonAuto();
+      playSound(ssr.length ? 'ssr' : sr.length ? 'sr' : 'pull');
+      if (ssr.length) buzz([30, 50, 70]);
       break;
     }
     case 'challenge': {
@@ -1293,9 +1429,11 @@ app.addEventListener('click', (e) => {
       const result = starUp(save.heroes[detailHero]);
       if (result.ok) {
         save.heroes[detailHero] = result.hero;
+        starShow = { id: detailHero, star: starOf(result.hero) };
         persist(); render();
-        toast(`${heroDef(detailHero).name} 升到 ${starOf(result.hero)} 星，战力 ${fmt(powerOf(result.hero, save.artifacts))}`);
-      } else toast(result.reason === 'max_star' ? '已满星' : `碎片不够，还差 ${(result.required ?? 0) - save.heroes[detailHero].shards}`);
+        playSound('star');
+        buzz([20, 40, 20]);
+      } else toast(result.reason === 'max_star' ? '已满星' : `碎片不够，还差 ${(result.required ?? 0) - save.heroes[detailHero].shards}——精英关/历练掉落，或用自选碎片兑换`);
       break;
     }
     case 'challenge-tower': challengeTower(Number(id)); break;
@@ -1314,6 +1452,8 @@ app.addEventListener('click', (e) => {
         save.coins = result.coins;
         awakenShow = detailHero;
         persist(); render();
+        playSound('ssr');
+        buzz([30, 50, 70]);
         toast(`${heroDef(detailHero).name} 突破到 ${awakeningRank(result.hero)} 阶，战力 ${fmt(powerOf(result.hero, save.artifacts))}`);
       } else toast(result.reason === 'max_rank' ? '已满阶' : result.reason === 'insufficient_shards' ? '碎片不够' : '铜钱不够');
       break;
@@ -1574,6 +1714,10 @@ app.addEventListener('click', (e) => {
     case 'gm-stages':
       save.clearedStages = STAGES.map((s) => s.id);
       persist(); render(); break;
+  }
+  if (powerBefore !== null && detailHero && save.heroes[detailHero] && POWER_ACTIONS.has(action)) {
+    const delta = powerOf(save.heroes[detailHero], save.artifacts) - powerBefore;
+    if (delta !== 0) { showPowerFx(delta); if (delta > 0) buzz(18); }
   }
 });
 
