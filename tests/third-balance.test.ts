@@ -28,7 +28,7 @@ it('试炼塔逐层推进，首通奖有效，每十层有 BOSS', () => {
 });
 
 it('三章各两精英关，高于同章末关并提供额外强化铜钱', () => {
-  expect(tower.eliteStages).toHaveLength(6);
+  expect(tower.eliteStages.filter(e=>e.chapter<=3)).toHaveLength(6);
   for (const chapter of [1, 2, 3]) {
     const last = STAGES.filter((stage) => stage.chapter === chapter).at(-1)!;
     const elites = tower.eliteStages.filter((stage) => stage.chapter === chapter);

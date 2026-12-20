@@ -1,3 +1,4 @@
+import { awardEliteVictory, eliteUnlocked } from './core/elite';
 import './style.css';
 import { portraitSVG } from './portrait';
 import { isMuted, playSound, toggleMuted } from './sound';
@@ -448,7 +449,7 @@ html += `<div class="stage ${unlocked? '': 'locked'}">
 const chapter = highestClearedChapter(save);
 html += '<h2>精英关</h2>';
 for (const elite of TOWER.eliteStages) {
-  const unlocked = chapter >= elite.chapter;
+  const unlocked = eliteUnlocked(save, elite.id);
   const cleared = (save.eliteCleared ?? []).includes(elite.id);
   html += `<div class="stage ${unlocked ? '' : 'locked'}"><div class="grow">
     <div class="nm">${elite.name}${elite.boss ? ' · BOSS' : ''} ${cleared ? '✓' : unlocked ? '' : '<svg class="lock-ic" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'}</div>
@@ -1560,21 +1561,14 @@ function challengeTower(floorNum: number) {
 
 function challengeElite(eliteId: string) {
   const elite = TOWER.eliteStages.find((e) => e.id === eliteId);
-  if (!elite) return;
+  if (!elite || !eliteUnlocked(save, eliteId)) return;
   if (!spendStamina(save, DAILY.stamina.stageCost)) { toast('体力不够，去日常页买体力或等恢复'); tab = 'daily'; render(); return; }
   recordDaily(save, 'stages');
   eventState(save).mainBattles++;
   const result = startBattle(elite.name, `第${elite.chapter}章精英`, elite.enemies, elite.enemyLevel, () => {
-    save.eliteCleared = save.eliteCleared ?? [];
-    const first = !save.eliteCleared.includes(elite.id);
-    const coins = elite.rewards.coins + (first ? elite.firstClear.coins : 0);
-    const ingots = elite.rewards.ingots + (first ? elite.firstClear.ingots : 0);
-    save.coins += coins;
-    save.ingots += ingots;
-    if (first) save.eliteCleared.push(elite.id);
-    const drop = rollDrop(save, mulberry32((Date.now() % 2147483647) ^ elite.id.length * 31337), 'elite', elite.chapter);
-    const aShards = ARTIFACT.drops.eliteAmount + (first ? ARTIFACT.drops.eliteFirstClear : 0);
-    save.artifactShards = (save.artifactShards ?? 0) + aShards;
+    const reward = awardEliteVictory(save, elite.id, mulberry32((Date.now() % 2147483647) ^ elite.id.length * 31337));
+    if (!reward) return '精英关尚未解锁';
+    const {first, coins, ingots, aShards, drop} = reward;
     return `${first ? '首通！' : ''}获得 铜钱 +${fmt(coins)} · 元宝 +${ingots} · 神兵碎片 +${aShards}${drop ? ` · 掉落装备「${pieceName(drop.slot, drop)}」(${qualityDef(drop.quality).name}装，进背包)` : ''}`;
   });
   recordBattle(result);

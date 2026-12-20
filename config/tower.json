@@ -582,6 +582,138 @@
         "coins": 22125,
         "ingots": 240
       }
+    },
+    {
+      "id": "elite-4-1",
+      "chapter": 4,
+      "name": "白马断桥",
+      "enemyLevel": 25,
+      "boss": false,
+      "enemies": [
+        "caoren",
+        "xuhuang",
+        "simayi",
+        "zhangliao",
+        "huatuo"
+      ],
+      "rewards": {
+        "coins": 17000,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 21000,
+        "ingots": 260
+      }
+    },
+    {
+      "id": "elite-4-2",
+      "chapter": 4,
+      "name": "黄天余响",
+      "enemyLevel": 26,
+      "boss": true,
+      "enemies": [
+        "huaxiong",
+        "lvbu",
+        "zhangjue",
+        "diaochan",
+        "huatuo"
+      ],
+      "rewards": {
+        "coins": 18300,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 24500,
+        "ingots": 280
+      }
+    },
+    {
+      "id": "elite-5-1",
+      "chapter": 5,
+      "name": "江雾锁舟",
+      "enemyLevel": 28,
+      "boss": false,
+      "enemies": [
+        "sunce",
+        "ganning",
+        "taishici",
+        "lumeng",
+        "xiaoqiao"
+      ],
+      "rewards": {
+        "coins": 19500,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 25700,
+        "ingots": 280
+      }
+    },
+    {
+      "id": "elite-5-2",
+      "chapter": 5,
+      "name": "双璧回潮",
+      "enemyLevel": 29,
+      "boss": true,
+      "enemies": [
+        "sunce",
+        "taishici",
+        "zhouyu",
+        "luxun",
+        "xiaoqiao"
+      ],
+      "rewards": {
+        "coins": 20700,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 28300,
+        "ingots": 300
+      }
+    },
+    {
+      "id": "elite-6-1",
+      "chapter": 6,
+      "name": "青崖鸣剑",
+      "enemyLevel": 30,
+      "boss": false,
+      "enemies": [
+        "zhangfei",
+        "guchangfeng",
+        "luqingshan",
+        "tangxiaoman",
+        "suwanzhao"
+      ],
+      "rewards": {
+        "coins": 22400,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 30100,
+        "ingots": 300
+      }
+    },
+    {
+      "id": "elite-6-2",
+      "chapter": 6,
+      "name": "照夜听雨",
+      "enemyLevel": 31,
+      "boss": true,
+      "enemies": [
+        "xiahoudun",
+        "xiaozhaoye",
+        "shentinglan",
+        "guchangfeng",
+        "ningchuan"
+      ],
+      "rewards": {
+        "coins": 23900,
+        "ingots": 30
+      },
+      "firstClear": {
+        "coins": 33000,
+        "ingots": 320
+      }
     }
   ]
 }
