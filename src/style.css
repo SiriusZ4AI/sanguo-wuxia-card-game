@@ -74,7 +74,6 @@ input[type=text]{width:100%;background:#120e0a;color:var(--ink);border:1px solid
 .hero-card:active{transform:scale(.96)}
 .r-SSR .portrait-wrap::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,#ffd94d55 50%,transparent 70%);background-size:250% 100%;animation:shine 2.6s ease-in-out infinite}
 @keyframes shine{0%{background-position:120% 0}60%,100%{background-position:-120% 0}}
-main{animation:fadein .25s both}
 @keyframes fadein{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .btn{transition:transform .1s,filter .15s}
 .btn:active{transform:scale(.96);filter:brightness(1.15)}
@@ -230,3 +229,44 @@ nav .dot{position:absolute;top:5px;right:8px;width:8px;height:8px;border-radius:
 nav button{font-size:14px;padding:13px 0 11px}
 .lobby-hero-info{pointer-events:none}
 nav button{white-space:nowrap;font-size:13.5px}
+
+/* ===== 商城充值 / 累充 / VIP ===== */
+.vip-card{background:linear-gradient(160deg,#3a2c14,#241c15);border-color:var(--gold)}
+.vip-bar{height:9px;background:#000;border-radius:99px;overflow:hidden;margin:9px 0;border:1px solid #4a3a22}
+.vip-bar i{display:block;height:100%;background:linear-gradient(90deg,#8a6d1f,#ffd94d);transition:width .4s}
+.title-badge{display:inline-block;background:linear-gradient(#8a6d1f,#5a4310);border:1px solid #ffd94d;color:#ffe9a8;border-radius:99px;padding:1px 10px;font-size:12px;font-weight:900;letter-spacing:1px;vertical-align:2px}
+.topup-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+.topup-tier{position:relative;background:var(--panel);border:1px solid #5a482a;border-radius:12px;color:var(--ink);padding:14px 6px 11px;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;min-height:92px}
+.topup-tier:active{transform:scale(.96);border-color:var(--gold)}
+.topup-tier:disabled{opacity:.45}
+.topup-yuan{font-size:19px;font-weight:900;color:#ffd94d}
+.topup-ingots{font-size:15px;font-weight:700}
+.topup-tier .muted{font-size:11px;text-align:center}
+.first-badge{position:absolute;top:-8px;right:-4px;background:linear-gradient(#b03a2e,#7e241b);border:1px solid #ff9d8a;color:#ffe9e1;font-size:11px;font-weight:900;padding:2px 8px;border-radius:99px;transform:rotate(6deg);box-shadow:0 2px 8px #0009}
+input[type=number]{background:#120e0a;color:var(--ink);border:1px solid #5a482a;border-radius:8px;padding:11px;font-size:16px;min-width:0}
+.stage.claimable{border-color:var(--gold);box-shadow:0 0 12px #c9a22744}
+.dot-inline{display:inline-block;width:9px;height:9px;border-radius:50%;background:#e5484d;box-shadow:0 0 6px #e5484d;vertical-align:2px}
+.recharge-fx{position:fixed;inset:0;z-index:45;pointer-events:none;overflow:hidden}
+.ingot-drop{position:absolute;top:-40px;color:#ffd94d;text-shadow:0 0 10px #c9a227;animation:ingotfall 1.5s ease-in both}
+@keyframes ingotfall{0%{transform:translateY(0) rotate(0);opacity:0}12%{opacity:1}100%{transform:translateY(105dvh) rotate(320deg);opacity:.15}}
+.recharge-banner{position:absolute;left:50%;top:34%;transform:translate(-50%,-50%);background:linear-gradient(90deg,transparent,#000e 16%,#000e 84%,transparent);border-top:2px solid var(--gold);border-bottom:2px solid var(--gold);color:#ffe9a8;font-size:21px;font-weight:900;letter-spacing:2px;padding:16px 40px;white-space:nowrap;animation:banner 2.1s both;text-align:center}
+
+/* ===== 装备 ===== */
+.gear-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.gear-slot{position:relative;background:var(--panel2);border:2px solid #5a482a;border-radius:12px;color:var(--ink);padding:12px 3px 9px;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;min-height:104px;overflow:visible}
+.gear-slot:active{transform:scale(.96)}
+.gear-slot.empty{border-style:dashed;opacity:.75}
+.gear-icon{width:34px;height:34px}
+.gear-name{font-size:13px;font-weight:800;line-height:1.25;text-align:center}
+.gear-sub{font-size:10.5px;color:var(--muted);text-align:center;line-height:1.3}
+.gear-lv{position:absolute;top:-7px;right:-5px;color:#171310;font-size:11px;font-weight:900;padding:1px 7px;border-radius:99px;box-shadow:0 2px 6px #0009}
+.enhance-fx{position:absolute;left:50%;top:-16px;transform:translateX(-50%);color:#ffd94d;font-weight:900;font-size:14px;white-space:nowrap;text-shadow:0 2px 6px #000;animation:floatup 1.4s both;z-index:3;pointer-events:none}
+.gear-row-icon{flex:0 0 auto;width:46px;height:46px;border:2px solid #5a482a;border-radius:10px;display:flex;align-items:center;justify-content:center;background:#120e0a}
+.gear-row-icon .gear-icon{width:30px;height:30px}
+.gear-row-icon.big{width:60px;height:60px}
+.gear-row-icon.big .gear-icon{width:42px;height:42px}
+.gear-row .nm{font-size:15px}
+.up{color:#8fd14f;font-weight:700}
+.down{color:#e06c5a;font-weight:700}
+.equip-modal{z-index:26}
+.equip-sheet{max-height:calc(100dvh - 20px)}

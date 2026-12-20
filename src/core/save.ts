@@ -6,12 +6,14 @@ import { BASE_AWAKENING, MAX_AWAKENING } from './awakening';
 import { newArenaState, restoreArenaState } from './arena';
 import { newCodexState, restoreCodexState } from './codex';
 import { SAVE_VERSION, type SaveData } from './types';
+import { migrateHeroEquip, newEquipmentState, restoreEquipmentState, starterEquip } from './equipment';
+import { restoreShopState } from './shop';
 
 export const SAVE_KEY = 'sanguo-wuxia-save';
 
 export function newSave(now = Date.now()): SaveData {
   const heroes: SaveData['heroes'] = {};
-  for (const id of BALANCE.starting.heroIds) heroes[id] = { id, level: 1, shards: 0, star: BASE_STAR, awakening: BASE_AWAKENING };
+  for (const id of BALANCE.starting.heroIds) heroes[id] = { id, level: 1, shards: 0, star: BASE_STAR, awakening: BASE_AWAKENING, equip: starterEquip(id) };
   const formation: (string | null)[] = [null, null, null, null, null];
   // 张飞前排，赵云前排，小乔后排
   formation[0] = 'zhangfei';
@@ -35,6 +37,9 @@ export function newSave(now = Date.now()): SaveData {
     staminaBuys: { date: '', count: 0 },
     signIn: { lastDate: '', totalDays: 0 },
     daily: { date: '', pulls: 0, stages: 0, levelups: 0, claimed: [] },
+    tickets: 0,
+    shardChoice: 0,
+    equipment: newEquipmentState(),
   };
 }
 
@@ -44,7 +49,7 @@ export function migrateSave(raw: unknown): SaveData {
   const data = raw as Partial<SaveData> & { version?: number };
   if (typeof data.version !== 'number') throw new Error('存档缺少版本号');
   if (data.version > SAVE_VERSION) throw new Error(`存档版本 ${data.version} 高于游戏版本 ${SAVE_VERSION}，请先更新游戏`);
-  // v1 -> v2：补体力/签到/每日任务字段（下方默认值合并即完成迁移）；将来版本在此逐级迁移
+  // v1->v2 体力/签到/每日；v5->v6 装备件化（旧强化等级映射品质，见 equipment.migrateHeroEquip）+ 商城扩充字段
   const base = newSave(data.createdAt ?? Date.now());
   return {
     ...base,
@@ -56,7 +61,7 @@ export function migrateSave(raw: unknown): SaveData {
         if (!Number.isInteger(star) || star < BASE_STAR || star > MAX_STAR) throw new Error(`武将 ${id} 星级无效`);
         const awakening = (data.version ?? 0) >= 3 ? (hero.awakening ?? BASE_AWAKENING) : BASE_AWAKENING;
         if (!Number.isInteger(awakening) || awakening < BASE_AWAKENING || awakening > MAX_AWAKENING) throw new Error(`武将 ${id} 突破阶数无效`);
-        return [id, { ...hero, star, awakening }];
+        return [id, { ...hero, star, awakening, equip: migrateHeroEquip({ ...hero, id }) }];
       }));
       return heroes;
     })(),
@@ -79,6 +84,11 @@ export function migrateSave(raw: unknown): SaveData {
     staminaBuys: data.staminaBuys ?? base.staminaBuys,
     signIn: data.signIn ?? base.signIn,
     daily: data.daily ?? base.daily,
+    // v5 -> v6：招募券/自选碎片/装备背包补默认值；商城状态补齐（累计充值保留）
+    tickets: typeof data.tickets === 'number' && data.tickets >= 0 ? Math.floor(data.tickets) : 0,
+    shardChoice: typeof data.shardChoice === 'number' && data.shardChoice >= 0 ? Math.floor(data.shardChoice) : 0,
+    equipment: restoreEquipmentState(data.equipment),
+    shop: restoreShopState(data.shop),
   } as SaveData;
 }
 

@@ -41,7 +41,7 @@ describe('阵容缘分', () => {
     const [zhang, guan, qiao] = playerFormation(save);
     expect(zhang.maxHp).toBeGreaterThan(statsAt('zhangfei', 1).hp);
     expect(guan.atk).toBe(statsAt('guanyu', 1, BASE_STAR + 1).atk);
-    expect(qiao.maxHp).toBe(statsAt('xiaoqiao', 1).hp);
+    expect(qiao.maxHp).toBe(statsAt('xiaoqiao', 1, undefined, save.heroes.xiaoqiao.equip).hp); // 非羁绊成员只吃自身装备
     expect(save).toEqual(before);
   });
 });
@@ -55,7 +55,7 @@ describe('存档迁移', () => {
     old.clearedStages = ['1-1'];
     old.heroes.zhangfei = { id: 'zhangfei', level: 9, shards: 35 };
     const updated = migrateSave(old);
-    expect(updated.version).toBe(5);
+    expect(updated.version).toBe(6);
     expect(updated).toMatchObject({ coins: 42, clearedStages: ['1-1'], formation: old.formation, gacha: { sinceSSR: 19 }, heroes: { zhangfei: { level: 9, shards: 35, star: BASE_STAR } } });
     expect(old.heroes.zhangfei.star).toBeUndefined();
     updated.heroes.zhangfei.star = BASE_STAR + 1;

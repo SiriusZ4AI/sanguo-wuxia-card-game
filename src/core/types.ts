@@ -18,7 +18,8 @@ export interface OwnedHero {
   id: string;
   level: number;
   shards: number;
-  equip?: Record<string, number>;
+  /** 穿戴中的装备：槽位 -> 装备件（品质/套装/强化等级），见 core/equipment.ts */
+  equip?: Record<string, import('./equipment').EquipPiece>;
   star?: number;
   awakening?: number;
 }
@@ -34,7 +35,7 @@ export interface StageDef {
   firstClear: { coins: number; ingots: number };
 }
 
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 export interface SaveData {
   version: number;
@@ -60,4 +61,9 @@ export interface SaveData {
   codex: import('./codex').CodexState;
   expedition: import('./expedition').ExpeditionState;
   event?: import('./arena-event').EventState;
+  /** 招募券：单抽优先消耗，攒够 10 张可十连 */
+  tickets: number;
+  /** 自选武将碎片：在武将详情里兑换成该武将碎片（升星/突破通用） */
+  shardChoice: number;
+  equipment: import('./equipment').EquipmentState;
 }

@@ -1,14 +1,138 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "mode": "simulation-only",
   "periods": {
     "weekDays": 7,
     "monthlyCardDays": 30
   },
+  "topup": {
+    "ingotsPerYuan": 10,
+    "tiers": [
+      6,
+      30,
+      68,
+      128,
+      328,
+      648
+    ],
+    "firstDoublePerTier": true,
+    "customMin": 1,
+    "customMax": 100000
+  },
+  "cumulative": [
+    {
+      "amount": 68,
+      "rewards": {
+        "shardChoice": 5,
+        "coins": 3000
+      }
+    },
+    {
+      "amount": 128,
+      "rewards": {
+        "shardChoice": 8
+      }
+    },
+    {
+      "amount": 328,
+      "rewards": {
+        "artifactMaterials": 8,
+        "equip": {
+          "quality": "purple",
+          "count": 1
+        },
+        "title": "初露锋芒"
+      }
+    },
+    {
+      "amount": 648,
+      "rewards": {
+        "tickets": 3,
+        "shardChoice": 20,
+        "frame": "bronze"
+      }
+    },
+    {
+      "amount": 1288,
+      "rewards": {
+        "equip": {
+          "quality": "orange",
+          "count": 1
+        },
+        "shardChoice": 30,
+        "title": "江湖豪侠"
+      }
+    },
+    {
+      "amount": 3288,
+      "rewards": {
+        "tickets": 10,
+        "artifactMaterials": 20,
+        "frame": "silver"
+      }
+    },
+    {
+      "amount": 6488,
+      "rewards": {
+        "equip": {
+          "quality": "red",
+          "count": 1
+        },
+        "shardChoice": 50,
+        "title": "一方霸主"
+      }
+    },
+    {
+      "amount": 12888,
+      "rewards": {
+        "tickets": 15,
+        "equip": {
+          "quality": "orange",
+          "count": 2
+        },
+        "frame": "gold",
+        "title": "天下归心"
+      }
+    }
+  ],
+  "frames": [
+    {
+      "id": "bronze",
+      "name": "青铜头像框",
+      "color": "#b08d57"
+    },
+    {
+      "id": "silver",
+      "name": "白银头像框",
+      "color": "#c7d2e0"
+    },
+    {
+      "id": "gold",
+      "name": "鎏金头像框",
+      "color": "#ffd94d"
+    }
+  ],
+  "equipBoxes": [
+    {
+      "quality": "purple",
+      "name": "紫装匣",
+      "priceIngots": 600
+    },
+    {
+      "quality": "orange",
+      "name": "橙装匣",
+      "priceIngots": 1800
+    },
+    {
+      "quality": "red",
+      "name": "红装匣",
+      "priceIngots": 4500
+    }
+  ],
   "offers": [
     {
       "id": "first_topup",
-      "name": "首充礼包",
+      "name": "首充大礼包",
       "price": 6,
       "limit": {
         "period": "save",
@@ -28,8 +152,7 @@
         "count": 1
       },
       "rewards": {
-        "ingots": 300,
-        "coins": 0
+        "ingots": 300
       },
       "dailyRewards": {
         "ingots": 300,
@@ -44,30 +167,46 @@
         "period": "save",
         "count": 1
       },
-      "rewards": {
-        "ingots": 0,
-        "coins": 0
-      },
+      "rewards": {},
       "milestones": [
         {
           "chapter": 1,
           "rewards": {
-            "ingots": 600,
-            "coins": 0
+            "ingots": 600
           }
         },
         {
           "chapter": 2,
           "rewards": {
-            "ingots": 900,
-            "coins": 0
+            "ingots": 900
           }
         },
         {
           "chapter": 3,
           "rewards": {
-            "ingots": 1200,
-            "coins": 0
+            "ingots": 1200
+          }
+        },
+        {
+          "chapter": 4,
+          "rewards": {
+            "tickets": 3
+          }
+        },
+        {
+          "chapter": 5,
+          "rewards": {
+            "shardChoice": 20
+          }
+        },
+        {
+          "chapter": 6,
+          "rewards": {
+            "equip": {
+              "quality": "orange",
+              "count": 1
+            },
+            "title": "汉中凯旋"
           }
         }
       ]
@@ -81,8 +220,7 @@
         "count": 1
       },
       "rewards": {
-        "ingots": 3600,
-        "coins": 0
+        "ingots": 3600
       }
     },
     {
@@ -99,6 +237,57 @@
       }
     },
     {
+      "id": "daily_stamina",
+      "name": "每日体力包",
+      "price": 6,
+      "limit": {
+        "period": "day",
+        "count": 1
+      },
+      "rewards": {
+        "stamina": 120
+      }
+    },
+    {
+      "id": "daily_shards",
+      "name": "每日碎片包",
+      "price": 18,
+      "limit": {
+        "period": "day",
+        "count": 1
+      },
+      "rewards": {
+        "shardChoice": 8
+      }
+    },
+    {
+      "id": "daily_artifact",
+      "name": "每日神兵包",
+      "price": 18,
+      "limit": {
+        "period": "day",
+        "count": 1
+      },
+      "rewards": {
+        "artifactMaterials": 6
+      }
+    },
+    {
+      "id": "daily_equip",
+      "name": "每周装备匣",
+      "price": 68,
+      "limit": {
+        "period": "week",
+        "count": 1
+      },
+      "rewards": {
+        "equip": {
+          "quality": "purple",
+          "count": 1
+        }
+      }
+    },
+    {
       "id": "weekly_supplies",
       "name": "每周补给包",
       "price": 30,
@@ -110,6 +299,47 @@
         "ingots": 2700,
         "coins": 4000
       }
+    },
+    {
+      "id": "weekly_tickets",
+      "name": "每周招募券包",
+      "price": 30,
+      "limit": {
+        "period": "week",
+        "count": 1
+      },
+      "rewards": {
+        "tickets": 3
+      }
+    },
+    {
+      "id": "weekly_awaken",
+      "name": "每周觉醒包",
+      "price": 68,
+      "limit": {
+        "period": "week",
+        "count": 1
+      },
+      "rewards": {
+        "shardChoice": 25,
+        "artifactMaterials": 10
+      }
+    },
+    {
+      "id": "weekly_equip",
+      "name": "每月橙装匣",
+      "price": 128,
+      "limit": {
+        "period": "month",
+        "count": 1
+      },
+      "rewards": {
+        "equip": {
+          "quality": "orange",
+          "count": 1
+        },
+        "coins": 2000
+      }
     }
   ],
   "vip": [
@@ -118,39 +348,120 @@
       "threshold": 0,
       "perks": {
         "dailyExtraStamina": 0,
-        "dailyExtraSweeps": 0
+        "expeditionExtraEntries": 0,
+        "sweepBonusPct": 0,
+        "shopDiscountPct": 0,
+        "staminaBuyExtra": 0
       }
     },
     {
       "level": 1,
       "threshold": 6,
       "perks": {
-        "dailyExtraStamina": 10,
-        "dailyExtraSweeps": 1
+        "dailyExtraStamina": 20,
+        "expeditionExtraEntries": 0,
+        "sweepBonusPct": 0,
+        "shopDiscountPct": 0,
+        "staminaBuyExtra": 0
       }
     },
     {
       "level": 2,
-      "threshold": 60,
+      "threshold": 30,
       "perks": {
-        "dailyExtraStamina": 20,
-        "dailyExtraSweeps": 2
+        "dailyExtraStamina": 30,
+        "expeditionExtraEntries": 0,
+        "sweepBonusPct": 0.05,
+        "shopDiscountPct": 0,
+        "staminaBuyExtra": 0
       }
     },
     {
       "level": 3,
-      "threshold": 180,
+      "threshold": 68,
       "perks": {
-        "dailyExtraStamina": 30,
-        "dailyExtraSweeps": 3
+        "dailyExtraStamina": 40,
+        "expeditionExtraEntries": 1,
+        "sweepBonusPct": 0.05,
+        "shopDiscountPct": 0.02,
+        "staminaBuyExtra": 0
       }
     },
     {
       "level": 4,
-      "threshold": 360,
+      "threshold": 128,
       "perks": {
-        "dailyExtraStamina": 40,
-        "dailyExtraSweeps": 4
+        "dailyExtraStamina": 50,
+        "expeditionExtraEntries": 1,
+        "sweepBonusPct": 0.1,
+        "shopDiscountPct": 0.03,
+        "staminaBuyExtra": 1
+      }
+    },
+    {
+      "level": 5,
+      "threshold": 328,
+      "perks": {
+        "dailyExtraStamina": 60,
+        "expeditionExtraEntries": 1,
+        "sweepBonusPct": 0.1,
+        "shopDiscountPct": 0.05,
+        "staminaBuyExtra": 1
+      }
+    },
+    {
+      "level": 6,
+      "threshold": 648,
+      "perks": {
+        "dailyExtraStamina": 80,
+        "expeditionExtraEntries": 2,
+        "sweepBonusPct": 0.15,
+        "shopDiscountPct": 0.05,
+        "staminaBuyExtra": 2
+      }
+    },
+    {
+      "level": 7,
+      "threshold": 1288,
+      "perks": {
+        "dailyExtraStamina": 100,
+        "expeditionExtraEntries": 2,
+        "sweepBonusPct": 0.15,
+        "shopDiscountPct": 0.08,
+        "staminaBuyExtra": 2
+      }
+    },
+    {
+      "level": 8,
+      "threshold": 3288,
+      "perks": {
+        "dailyExtraStamina": 120,
+        "expeditionExtraEntries": 3,
+        "sweepBonusPct": 0.2,
+        "shopDiscountPct": 0.1,
+        "staminaBuyExtra": 3
+      }
+    },
+    {
+      "level": 9,
+      "threshold": 6488,
+      "perks": {
+        "dailyExtraStamina": 150,
+        "expeditionExtraEntries": 3,
+        "sweepBonusPct": 0.25,
+        "shopDiscountPct": 0.12,
+        "staminaBuyExtra": 3
+      }
+    },
+    {
+      "level": 10,
+      "threshold": 12888,
+      "perks": {
+        "dailyExtraStamina": 200,
+        "expeditionExtraEntries": 4,
+        "sweepBonusPct": 0.3,
+        "shopDiscountPct": 0.15,
+        "staminaBuyExtra": 5
       }
     }
   ]

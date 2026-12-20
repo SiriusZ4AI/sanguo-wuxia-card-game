@@ -1,1 +1,285 @@
-{"enhanceCostBase":300,"enhanceCostExponent":1.4,"maxLevel":20,"slots":[{"id":"weapon","name":"武器","perLevel":0.03,"stat":"atk"},{"id":"armor","name":"防具","perLevel":0.03,"stat":"hp"},{"id":"accessory","name":"饰品","perLevel":0.04,"stat":"def"}]}
+{
+  "enhanceCostBase": 300,
+  "enhanceCostExponent": 1.4,
+  "crit": {
+    "chance": 0.15,
+    "extraLevels": 1,
+    "bigChance": 0.03,
+    "bigExtraLevels": 2
+  },
+  "slots": [
+    {
+      "id": "weapon",
+      "name": "武器",
+      "stat": "atk",
+      "rate": 1
+    },
+    {
+      "id": "armor",
+      "name": "防具",
+      "stat": "hp",
+      "rate": 1
+    },
+    {
+      "id": "accessory",
+      "name": "饰品",
+      "stat": "def",
+      "rate": 1.33
+    },
+    {
+      "id": "boots",
+      "name": "战靴",
+      "stat": "speed",
+      "rate": 0.45
+    }
+  ],
+  "qualities": [
+    {
+      "id": "green",
+      "name": "绿",
+      "color": "#57a773",
+      "prefix": "",
+      "base": 0.01,
+      "perLevel": 0.02,
+      "maxLevel": 10,
+      "costFactor": 0.8,
+      "dismantleCoins": 200
+    },
+    {
+      "id": "blue",
+      "name": "蓝",
+      "color": "#4da3ff",
+      "prefix": "精",
+      "base": 0.025,
+      "perLevel": 0.025,
+      "maxLevel": 15,
+      "costFactor": 1,
+      "dismantleCoins": 600
+    },
+    {
+      "id": "purple",
+      "name": "紫",
+      "color": "#b06ee8",
+      "prefix": "灵",
+      "base": 0.04,
+      "perLevel": 0.03,
+      "maxLevel": 20,
+      "costFactor": 1.4,
+      "dismantleCoins": 1800
+    },
+    {
+      "id": "orange",
+      "name": "橙",
+      "color": "#ff9d4d",
+      "prefix": "天",
+      "base": 0.065,
+      "perLevel": 0.032,
+      "maxLevel": 25,
+      "costFactor": 2,
+      "dismantleCoins": 5000
+    },
+    {
+      "id": "red",
+      "name": "红",
+      "color": "#ff5a5a",
+      "prefix": "神",
+      "base": 0.1,
+      "perLevel": 0.035,
+      "maxLevel": 30,
+      "costFactor": 3,
+      "dismantleCoins": 15000
+    }
+  ],
+  "sets": [
+    {
+      "id": "qingfeng",
+      "name": "青锋套",
+      "bonus2": {
+        "atk": 0.024
+      },
+      "bonus4": {
+        "atk": 0.032,
+        "speed": 0.024
+      },
+      "pieces": {
+        "weapon": [
+          "青锋剑",
+          "断水刀"
+        ],
+        "armor": [
+          "青锋甲",
+          "轻羽衣"
+        ],
+        "accessory": [
+          "青锋佩",
+          "听雨坠"
+        ],
+        "boots": [
+          "青锋靴",
+          "踏雪履"
+        ]
+      }
+    },
+    {
+      "id": "xuanwu",
+      "name": "玄武套",
+      "bonus2": {
+        "hp": 0.032
+      },
+      "bonus4": {
+        "def": 0.04,
+        "hp": 0.024
+      },
+      "pieces": {
+        "weapon": [
+          "玄铁重剑",
+          "镇岳刀"
+        ],
+        "armor": [
+          "玄武重甲",
+          "磐石铠"
+        ],
+        "accessory": [
+          "玄武印",
+          "厚土佩"
+        ],
+        "boots": [
+          "玄武战靴",
+          "镇山靴"
+        ]
+      }
+    },
+    {
+      "id": "jifeng",
+      "name": "疾风套",
+      "bonus2": {
+        "speed": 0.032
+      },
+      "bonus4": {
+        "atk": 0.032,
+        "speed": 0.024
+      },
+      "pieces": {
+        "weapon": [
+          "疾风双刃",
+          "追风枪"
+        ],
+        "armor": [
+          "疾风劲装",
+          "流云甲"
+        ],
+        "accessory": [
+          "疾风铃",
+          "御风佩"
+        ],
+        "boots": [
+          "疾风靴",
+          "凌波履"
+        ]
+      }
+    }
+  ],
+  "starter": {
+    "quality": "green",
+    "level": 0,
+    "setsByHero": {
+      "zhaoyun": "jifeng",
+      "zhangfei": "xuanwu",
+      "xiaoqiao": "qingfeng"
+    }
+  },
+  "migrationQualityByLevel": [
+    {
+      "minLevel": 13,
+      "quality": "red"
+    },
+    {
+      "minLevel": 8,
+      "quality": "orange"
+    },
+    {
+      "minLevel": 4,
+      "quality": "purple"
+    },
+    {
+      "minLevel": 1,
+      "quality": "blue"
+    },
+    {
+      "minLevel": 0,
+      "quality": "green"
+    }
+  ],
+  "drops": {
+    "stage": {
+      "chance": 0.35
+    },
+    "sweep": {
+      "chance": 0.2
+    },
+    "elite": {
+      "chance": 1,
+      "weights": {
+        "green": 10,
+        "blue": 35,
+        "purple": 42,
+        "orange": 11,
+        "red": 2
+      }
+    },
+    "tower": {
+      "chance": 0.5,
+      "weights": {
+        "green": 15,
+        "blue": 40,
+        "purple": 36,
+        "orange": 8,
+        "red": 1
+      }
+    },
+    "expedition": {
+      "winCount": 2,
+      "lossCount": 1,
+      "lossMinCleared": 3,
+      "weights": {
+        "green": 25,
+        "blue": 40,
+        "purple": 28,
+        "orange": 6,
+        "red": 1
+      }
+    },
+    "chapterWeights": [
+      {
+        "maxChapter": 2,
+        "weights": {
+          "green": 55,
+          "blue": 32,
+          "purple": 11,
+          "orange": 1.8,
+          "red": 0.2
+        }
+      },
+      {
+        "maxChapter": 4,
+        "weights": {
+          "green": 35,
+          "blue": 40,
+          "purple": 21,
+          "orange": 3.6,
+          "red": 0.4
+        }
+      },
+      {
+        "maxChapter": 99,
+        "weights": {
+          "green": 24,
+          "blue": 40,
+          "purple": 29,
+          "orange": 6,
+          "red": 1
+        }
+      }
+    ]
+  }
+}

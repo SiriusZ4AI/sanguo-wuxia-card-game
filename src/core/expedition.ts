@@ -4,6 +4,7 @@ import { todayKey } from './daily';
 import { heroDef, STAGES } from './data';
 import { mulberry32, pick, type Rng } from './rng';
 import type { SaveData } from './types';
+import { EQUIPMENT, rollDrop, type BagItem } from './equipment';
 
 export const EXPEDITION = config;
 type Kind = keyof typeof config.weights;
@@ -66,12 +67,12 @@ function chapterUnlocked(save: SaveData): number {
   }, 0);
 }
 
-export function startExpedition(save: SaveData, seed: number, now: number): SaveData | null {
+export function startExpedition(save: SaveData, seed: number, now: number, extraEntries = 0): SaveData | null {
   if (!Number.isSafeInteger(seed) || !Number.isFinite(now) || save.expedition.run) return null;
   const date = todayKey(now);
   const current = save.expedition;
   const started = date > current.date ? 0 : current.started;
-  if (started >= config.dailyEntries) return null;
+  if (started >= config.dailyEntries + extraEntries) return null;
   const squad = playerFormation(save);
   if (!squad.length) return null;
   const run: ExpeditionRun = {
@@ -208,11 +209,21 @@ export function settleExpedition(save: SaveData, shardHeroId?: string) {
     shards: won ? table.final.shards : Number(run.cleared >= table.lossFloorShards),
     materials: won ? table.final.materials : 0 };
   const id = shardHeroId ?? run.squad[0]?.id;
+  const equipCount = won ? EQUIPMENT.drops.expedition.winCount
+    : run.cleared >= EQUIPMENT.drops.expedition.lossMinCleared ? EQUIPMENT.drops.expedition.lossCount : 0;
   if (reward.shards && (!id || !Object.hasOwn(save.heroes, id) || !run.squad.some((unit) => unit.id === id))) return null;
   const heroes = reward.shards && id ? { ...save.heroes, [id]: { ...save.heroes[id], shards: save.heroes[id].shards + reward.shards } } : save.heroes;
   const { run: _done, ...keep } = save.expedition;
-  return { reward, save: { ...save, heroes, coins: save.coins + reward.coins, ingots: save.ingots + reward.ingots,
-    expedition: { ...keep, materials: keep.materials + reward.materials } } };
+  const settled: SaveData = { ...save, heroes, coins: save.coins + reward.coins, ingots: save.ingots + reward.ingots,
+    equipment: save.equipment ? { bag: [...save.equipment.bag], nextUid: save.equipment.nextUid } : save.equipment,
+    expedition: { ...keep, materials: keep.materials + reward.materials } };
+  const equipment: BagItem[] = [];
+  const dropRng = mulberry32(run.seed ^ 0x5eed);
+  for (let i = 0; i < equipCount; i++) {
+    const item = rollDrop(settled, dropRng, 'expedition', run.chapter);
+    if (item) equipment.push(item);
+  }
+  return { reward: { ...reward, equipment }, save: settled };
 }
 
 export function redeemExpeditionMaterials(save: SaveData, count: number): SaveData | null {
@@ -223,7 +234,7 @@ export function redeemExpeditionMaterials(save: SaveData, count: number): SaveDa
 
 export function restoreExpeditionState(state: ExpeditionState): ExpeditionState {
   if (!state || typeof state.date !== 'string' || !Number.isSafeInteger(state.started) || state.started < 0 ||
-      state.started > config.dailyEntries || !Number.isSafeInteger(state.materials) || state.materials < 0) throw new Error('历练存档格式损坏');
+      state.started > config.dailyEntries + 10 || !Number.isSafeInteger(state.materials) || state.materials < 0) throw new Error('历练存档格式损坏');
   const r = state.run;
   if (r && (!Array.isArray(r.map) || r.map.length !== config.floors || !Array.isArray(r.squad) || !r.squad.length ||
       !Array.isArray(r.boosts) || !Array.isArray(r.draft) || !Number.isSafeInteger(r.seed) ||

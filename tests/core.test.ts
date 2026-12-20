@@ -98,7 +98,7 @@ describe('第二批日常', () => {
       formation: ['guanyu', null, null, null, null], clearedStages: ['1-1'],
       gacha: { sinceSSR: 5, sinceSR: 2, totalPulls: 20 }, createdAt: 0 };
     const migrated = migrateSave(v1);
-    expect(migrated.version).toBe(5);
+    expect(migrated.version).toBe(6);
     expect(migrated.ingots).toBe(777);
     expect(migrated.heroes.guanyu.level).toBe(9);
     expect(migrated.stamina).toBe(DAILY.stamina.max);
@@ -111,10 +111,11 @@ import { statsAt } from '../src/core/progression';
 describe('装备强化', () => {
   it('装备等级提升对应属性与战力', () => {
     const bare = statsAt('guanyu', 10);
-    const geared = statsAt('guanyu', 10, { weapon: 10, armor: 10, accessory: 10 });
+    const piece = { level: 10, quality: 'purple' as const, setId: 'qingfeng', nameIdx: 0 };
+    const geared = statsAt('guanyu', 10, { weapon: piece, armor: piece, accessory: piece });
     expect(geared.atk).toBeGreaterThan(bare.atk);
     expect(geared.hp).toBeGreaterThan(bare.hp);
-    expect(powerOf({ id: 'guanyu', level: 10, shards: 0, equip: { weapon: 10 } }))
+    expect(powerOf({ id: 'guanyu', level: 10, shards: 0, equip: { weapon: { level: 10, quality: 'purple', setId: 'qingfeng', nameIdx: 0 } } }))
       .toBeGreaterThan(powerOf({ id: 'guanyu', level: 10, shards: 0 }));
     expect(enhanceCost(5)).toBeGreaterThan(enhanceCost(0));
   });
@@ -126,10 +127,10 @@ describe('模拟商城', () => {
   it('首充限购一次并计 VIP', () => {
     const save = newSave(0);
     const before = save.ingots;
-    expect(buyOffer(save, 'first_topup', 0)).toBeNull();
+    expect(buyOffer(save, 'first_topup', 0)).not.toHaveProperty('error');
     expect(save.ingots).toBeGreaterThan(before);
     expect(offerRemaining(save, 'first_topup', 0)).toBe(0);
-    expect(buyOffer(save, 'first_topup', 0)).toBeTruthy();
+    expect(buyOffer(save, 'first_topup', 0)).toHaveProperty('error');
     expect(vipLevel(save).level).toBe(1);
   });
   it('月卡每日只领一次，成长基金需通关章节', () => {

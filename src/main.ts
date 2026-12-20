@@ -4,9 +4,9 @@ import { isMuted, playSound, toggleMuted } from './sound';
 import { EVENT, claimEventTask, eventMetric, eventState, exchangeEvent } from './core/arena-event';
 import { ARENA, arenaDailyState, arenaRank } from './core/arena';
 import { claimCodex, codexProgress } from './core/codex';
-import { BALANCE, DAILY, EQUIPMENT, GACHA, HEROES, STAGES, heroDef } from './core/data';
+import { BALANCE, DAILY, GACHA, HEROES, STAGES, heroDef } from './core/data';
 import { buyStamina, claimTask, recordDaily, refreshStamina, signIn, spendStamina, taskProgress, todayKey } from './core/daily';
-import { SHOP, buyOffer, claimGrowthMilestone, claimMonthlyDaily, offerRemaining, shopState, vipLevel } from './core/shop';
+import { SHOP, buyEquipBox, buyOffer, claimCumulative, claimGrowthMilestone, claimMonthlyDaily, claimVipDaily, cumulativeStatus, offerRemaining, shopState, topUp, vipLevel } from './core/shop';
 import { MAX_STAR, nextStarCost, starOf, starUp } from './core/stars';
 import { BONDS, bondProgress } from './core/bonds';
 import { IDLE, TOWER, claimIdle, highestClearedChapter, idleAccrual } from './core/idle';
@@ -15,7 +15,8 @@ import * as artifactModule from './core/artifact';
 import { artifactBonuses, artifactUpgradeCost, availableArtifacts, equipArtifact, upgradeArtifact } from './core/artifact';
 import { pull, type PullResult} from './core/gacha';
 import { enemyFormation, makeCombatant, playerFormation, runBattle, type BattleResult } from './core/battle';
-import { enhanceCost, levelUpCost, levelUpCostTo, powerOf, statsAt } from './core/progression';
+import { levelUpCost, levelUpCostTo, powerOf, statsAt } from './core/progression';
+import { EQUIPMENT as GEAR, dismantle, dismantleLow, enhanceAll, enhanceCostFor, enhancePiece, equipBest, equipFromBag, grantEquipment, pieceBonus, pieceName, pieceScore, qualityDef, rollDrop, setStatus, starterEquip, unequip, type BagItem, type EquipPiece } from './core/equipment';
 import { mulberry32} from './core/rng';
 import { SAVE_KEY, exportSaveCode, importSaveCode, migrateSave, newSave} from './core/save';
 import type { SaveData, StageDef} from './core/types';
@@ -52,6 +53,11 @@ let lastPull: PullResult[] | null = null;
 let codexView: { id: string; awk: boolean } | null = null;
 let awakenShow: string | null = null;
 let ssrFxKey = 0;
+let customTopup = '';
+let rechargeFx: { text: string; key: number } | null = null;
+let enhanceFx: { slot: string; text: string } | null = null;
+let equipView: { heroId: string; slot: string; uid: string | null } | null = null;
+let lastRenderedTab: Tab | null = null;
 let battleView: { title: string; subtitle: string; result: BattleResult; step: number; timer?: number; rewardText: string; nextStageId?: string } | null = null;
 
 function toast(msg: string) {
@@ -118,7 +124,7 @@ const stars = owned
   ? `<span class="star-on">${'★'.repeat(star)}</span><span class="star-off">${'★'.repeat(MAX_STAR - star)}</span>`
   : '★'.repeat(d.rarity === 'SSR' ? 5 : d.rarity === 'SR' ? 4 : 3);
 const tier = `${star >= MAX_STAR ? ' star5' : star >= 3 ? ' star3' : ''}${rank >= 1 ? ' awakened' : ''}${rank >= MAX_AWAKENING ? ' awk-max' : ''}`;
-return `<div class="hero-card f-${d.faction} r-${d.rarity}${tier} pop" data-action="${action}" data-id="${id}">
+return `<div class="hero-card f-${d.faction} r-${d.rarity}${tier}" data-action="${action}" data-id="${id}">
 <div class="portrait-wrap">${portraitSVG(d)}${portraitImg(displayPortraitId(id))}</div>
 <span class="frame"></span><span class="corners"><i class="tl"></i><i class="tr"></i><i class="bl"></i><i class="br"></i></span>
 ${rank >= 1 ? '<span class="awk-badge">觉醒</span>' : ''}${star >= MAX_STAR ? sparkles : ''}
@@ -140,7 +146,9 @@ function redDot(t: Tab): boolean {
   }
   if (t === 'shop') {
     const state = shopState(save);
-    return state.monthlyCardUntil > Date.now() && state.monthlyCardLastClaim !== todayKey();
+    if (state.monthlyCardUntil > Date.now() && state.monthlyCardLastClaim !== todayKey()) return true;
+    if (vipLevel(save).perks.dailyExtraStamina > 0 && state.vipDailyLastClaim !== todayKey()) return true;
+    return cumulativeStatus(save).some((tier) => tier.reached && !tier.claimed);
   }
   if (t === 'arena') return arenaDailyState(save.arena, Date.now()).challenges < ARENA.dailyLimit || !!save.expedition?.run || expeditionLeft() > 0;
   if (t === 'heroes') {
@@ -164,6 +172,8 @@ function claimableCount(): number {
   if (idle.coins + idle.ingots > 0) n++;
   const state = shopState(save);
   if (state.monthlyCardUntil > Date.now() && state.monthlyCardLastClaim !== todayKey()) n++;
+  if (vipLevel(save).perks.dailyExtraStamina > 0 && state.vipDailyLastClaim !== todayKey()) n++;
+  n += cumulativeStatus(save).filter((tier) => tier.reached && !tier.claimed).length;
   const fund = SHOP.offers.find((o) => o.id === 'growth_fund');
   if (fund && 'milestones' in fund && offerRemaining(save, 'growth_fund') === 0) {
     n += (fund.milestones ?? []).filter((m) => !state.growthFundClaimed.includes(m.chapter)
@@ -177,10 +187,12 @@ function claimableCount(): number {
 
 function claimAll(): string {
   const got: string[] = [];
-  let ingots = 0, coins = 0;
-  const add = (r: { ingots?: number; coins?: number } | null, label: string) => {
+  let ingots = 0, coins = 0, tickets = 0, shardChoice = 0, stamina = 0, materials = 0;
+  const add = (r: { ingots?: number; coins?: number; tickets?: number; shardChoice?: number; stamina?: number; artifactMaterials?: number } | null, label: string) => {
     if (!r) return;
-    ingots += r.ingots ?? 0; coins += r.coins ?? 0; got.push(label);
+    ingots += r.ingots ?? 0; coins += r.coins ?? 0; tickets += r.tickets ?? 0;
+    shardChoice += r.shardChoice ?? 0; stamina += r.stamina ?? 0; materials += r.artifactMaterials ?? 0;
+    got.push(label);
   };
   add(signIn(save), '签到');
   for (const task of DAILY.dailyTasks) {
@@ -191,8 +203,17 @@ function claimAll(): string {
   const idle = claimIdle(save);
   if (idle.coins + idle.ingots > 0) { coins += idle.coins; ingots += idle.ingots; got.push('挂机'); }
   add(claimMonthlyDaily(save), '月卡');
+  const vipStamina = claimVipDaily(save);
+  if (vipStamina) { stamina += vipStamina; got.push('VIP体力'); }
+  for (const tier of cumulativeStatus(save).filter((t) => t.reached && !t.claimed)) {
+    const claimed = claimCumulative(save, tier.amount);
+    if (claimed) add(claimed.reward, '累充奖励');
+  }
   const fund = SHOP.offers.find((o) => o.id === 'growth_fund');
-  if (fund && 'milestones' in fund) for (const m of fund.milestones ?? []) add(claimGrowthMilestone(save, m.chapter), '成长基金');
+  if (fund && 'milestones' in fund) for (const m of fund.milestones ?? []) {
+    const claimed = claimGrowthMilestone(save, m.chapter);
+    if (claimed) add(claimed.reward, '成长基金');
+  }
   for (const m of codexProgress(save).milestones.filter((x) => x.ready)) {
     const result = claimCodex(save, m.id);
     if (result.ok) { save = result.save; add(result.reward, '图鉴里程碑'); }
@@ -201,11 +222,19 @@ function claimAll(): string {
   for (const task of EVENT.tasks) if (claimEventTask(save, task.id)) got.push('活动任务');
   if (!got.length) return '现在没有可领取的奖励';
   const parts = [...new Set(got)].join('、');
-  return `一键领取（${parts}）：元宝 +${ingots} · 铜钱 +${fmt(coins)}${ev.tokens ? ` · ${EVENT.currency.label} ${ev.tokens}` : ''}`;
+  const extras = [tickets ? `招募券 +${tickets}` : '', shardChoice ? `自选碎片 +${shardChoice}` : '',
+    stamina ? `体力 +${stamina}` : '', materials ? `神兵材料 +${materials}` : ''].filter(Boolean).join(' · ');
+  return `一键领取（${parts}）：元宝 +${ingots} · 铜钱 +${fmt(coins)}${extras ? ` · ${extras}` : ''}${ev.tokens ? ` · ${EVENT.currency.label} ${ev.tokens}` : ''}`;
 }
 
 function render() {
 if (corruptRaw!== null) return renderCorrupt();
+// 滚动保持：页内操作（强化/购买/领奖等）重渲染后回到原位置；切页签才回顶部。
+const prevScrollY = window.scrollY;
+const prevSheet = document.querySelector<HTMLElement>('.sheet[data-scroll-key]');
+const prevSheetKey = prevSheet?.dataset.scrollKey ?? '';
+const prevSheetY = prevSheet?.scrollTop ?? 0;
+const tabChanged = lastRenderedTab !== null && lastRenderedTab !== tab;
 const tabs: [Tab, string][] = [['home', '大厅'], ['stages', '推图'], ['gacha', '招募'], ['heroes', '武将'], ['formation', '布阵'], ['shop', '商城'], ['arena', '竞技'], ['daily', '日常'], ['more', GM ? '更多·GM' : '更多']];
 app.innerHTML = `
 <header><h1>三国江湖</h1>
@@ -214,10 +243,16 @@ app.innerHTML = `
 <main>${tab === 'home'? viewHome(): tab === 'stages'? viewStages(): tab === 'gacha'? viewGacha(): tab === 'heroes'? viewHeroes(): tab === 'formation' ? viewFormation() : tab === 'shop' ? viewShop() : tab === 'arena' ? viewArena() : tab === 'daily' ? viewDaily() : viewMore()}</main>
 <nav>${tabs.map(([t, label]) => `<button class="${tab === t ? 'on' : ''}" data-action="tab" data-id="${t}">${label}${redDot(t) ? '<i class="dot"></i>' : ''}</button>`).join('')}</nav>
 ${detailHero? viewDetail(detailHero): ''}
+${equipView? viewEquipPopup(): ''}
 ${codexView? viewCodex(codexView.id, codexView.awk): ''}
 ${awakenShow? viewAwakenShow(awakenShow): ''}
 ${ssrFxKey? `<div class="ssr-fx" key="${ssrFxKey}"><div class="ssr-rays"></div>${sparkles}<div class="ssr-text">SSR</div></div>`: ''}
+${rechargeFx? viewRechargeFx(): ''}
 ${battleView? viewBattle(): ''}`;
+lastRenderedTab = tab;
+window.scrollTo(0, tabChanged ? 0 : prevScrollY);
+const sheet = document.querySelector<HTMLElement>('.sheet[data-scroll-key]');
+if (sheet && prevSheetKey && sheet.dataset.scrollKey === prevSheetKey) sheet.scrollTop = prevSheetY;
 const log = document.getElementById('battle-log');
 if (log) log.scrollTop = log.scrollHeight;
 hydratePortraits();
@@ -229,6 +264,17 @@ if (tab === 'arena' && expRun && !battleView && ['battle', 'event', 'shop', 'dra
     document.getElementById('exp-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 }
+}
+
+function viewRechargeFx(): string {
+  const drops = Array.from({ length: 26 }, (_, i) =>
+    `<span class="ingot-drop" style="left:${(i * 37) % 100}%;animation-delay:${(i % 9) * 0.09}s;font-size:${16 + (i % 4) * 6}px">◆</span>`).join('');
+  return `<div class="recharge-fx">${drops}<div class="recharge-banner">${esc(rechargeFx!.text)}</div></div>`;
+}
+
+function showRechargeFx(text: string) {
+  rechargeFx = { text, key: Date.now() };
+  setTimeout(() => { rechargeFx = null; render(); }, 2100);
 }
 
 function renderCorrupt() {
@@ -256,13 +302,13 @@ function viewHome(): string {
   const entry = (t: Tab, icon: string, name: string, status: string) =>
     `<button class="lobby-entry" data-action="tab" data-id="${t}"><span class="lobby-icon">${icon}</span><span class="lobby-name">${name}</span><span class="lobby-status">${status}</span>${redDot(t) ? '<i class="dot"></i>' : ''}</button>`;
   return `
-  <div class="lobby-hero">
+  <div class="lobby-hero" ${shopState(save).equippedFrame ? `style="border-color:${SHOP.frames.find((f) => f.id === shopState(save).equippedFrame)?.color};box-shadow:0 0 26px ${SHOP.frames.find((f) => f.id === shopState(save).equippedFrame)?.color}66,inset 0 0 0 2px ${SHOP.frames.find((f) => f.id === shopState(save).equippedFrame)?.color}88"` : ''}>
     ${featured ? `<div class="lobby-art" data-action="detail" data-id="${featured.id}">${portraitSVG(heroDef(featured.id))}${portraitImg(displayPortraitId(featured.id))}</div>
     <div class="lobby-hero-info"><div class="lobby-hero-name">${esc(heroDef(featured.id).name)}${awakeningRank(featured) >= 1 ? ' <span class="badge awk-badge-inline">觉醒</span>' : ''}</div>
     <div class="muted">${heroDef(featured.id).faction} · ${heroDef(featured.id).rarity} · Lv.${featured.level} · ${starOf(featured)} 星 · 战力 ${fmt(powerOf(featured, save.artifacts))}</div>
     <div class="muted">麾下最强武将，点立绘看详情</div></div>` : '<div class="muted" style="padding:20px">还没有武将，去招募吧</div>'}
   </div>
-  <div class="card row"><div class="grow"><b>主公 · VIP ${vip.level}</b>
+  <div class="card row"><div class="grow"><b>主公 · VIP ${vip.level}</b>${shopState(save).equippedTitle ? ` <span class="title-badge">${esc(shopState(save).equippedTitle)}</span>` : ''}${shopState(save).equippedFrame ? ` <span class="badge">${esc(SHOP.frames.find((f) => f.id === shopState(save).equippedFrame)?.name ?? '')}</span>` : ''}
     <div class="muted">阵容战力 ${fmt(teamPower())} · 收集 ${owned.length}/${HEROES.length} 将 · 已通关 ${save.clearedStages.length}/${STAGES.length} 关 · 试炼塔 ${save.towerCleared ?? 0} 层</div></div>
     ${nextStage ? `<button class="btn small" data-action="tab" data-id="stages">继续推图<br/><small>${esc(nextStage.name)}</small></button>` : '<span class="badge">主线已通关</span>'}
   </div>
@@ -277,7 +323,7 @@ function viewHome(): string {
     ${entry('formation', '阵', '布阵', `战力 ${fmt(teamPower())}`)}
     ${entry('arena', '竞', '竞技·历练', `历练剩 ${expeditionLeft()} 次 · 竞技剩 ${arenaLeft} 次`)}
     ${entry('daily', '日', '日常', save.signIn.lastDate === todayKey() ? '今日已签到' : '今日未签到')}
-    ${entry('shop', '◆', '商城', `VIP ${vip.level} · 假钱随便充`)}
+    ${entry('shop', '◆', '商城', `VIP ${vip.level} · 累充 ¥${shopState(save).totalSpent}${cumulativeStatus(save).some((t) => t.reached && !t.claimed) ? ' · 累充可领' : ''}`)}
     ${entry('more', '…', '更多', '存档/设置/日志')}
   </div>
   <p class="muted" style="margin-top:12px">每日节奏：大厅一键领取 → 历练 2 局 → 竞技场打满 → 推图/扫荡耗体力 → 养成主力。路线图见仓库 docs/ROADMAP.md。</p>`;
@@ -333,10 +379,11 @@ let html = `<div class="gacha-banner"><div class="t">招贤纳士</div>
 <p class="muted">SSR ${GACHA.rates.SSR * 100}% · SR ${GACHA.rates.SR * 100}% · R ${GACHA.rates.R * 100}%<br/>
 ${GACHA.srPity} 抽内必出 SR 以上 · ${GACHA.ssrPity} 抽内必出 SSR（还差 ${toSSR} 抽）· 重复武将转碎片</p>
 <div class="row" style="justify-content:center">
-<button class="btn ghost" data-action="pull" data-id="1" ${save.ingots < GACHA.singleCost? 'disabled': ''}>单抽 ◆${GACHA.singleCost}</button>
-<button class="btn" data-action="pull" data-id="10" ${save.ingots < GACHA.tenCost? 'disabled': ''}>十连 ◆${GACHA.tenCost}</button>
+<button class="btn ghost" data-action="pull" data-id="1" ${save.ingots < GACHA.singleCost && save.tickets < 1? 'disabled': ''}>单抽 ${save.tickets >= 1 ? '招募券×1' : `◆${GACHA.singleCost}`}</button>
+<button class="btn" data-action="pull" data-id="10" ${save.ingots < GACHA.tenCost && save.tickets < 10? 'disabled': ''}>十连 ${save.tickets >= 10 ? '招募券×10' : `◆${GACHA.tenCost}`}</button>
 </div>
-${save.ingots < GACHA.singleCost? '<p class="muted">元宝不够了——推图首通有元宝，第二批商城（假钱）上线后随便充。</p>': ''}
+<p class="muted">招募券 ${save.tickets} 张（单抽优先用券，攒够 10 张可十连）· 自选碎片 ${save.shardChoice} 枚（武将详情兑换）</p>
+${save.ingots < GACHA.singleCost && save.tickets < 1? '<p class="muted">元宝不够了——去商城任意金额充值（假钱），或推图首通拿元宝。</p>': ''}
 </div>`;
 if (lastPull) {
 html += `<h2>招募结果</h2><div class="hero-grid reveal">${lastPull.map((r, i) =>
@@ -382,6 +429,13 @@ return `<h2>布阵 · 战力 ${fmt(teamPower())}</h2>
 </div>
 <h2>选将上阵（点武将填入选中槽位）</h2>
 <div class="hero-grid">${bench.map((h) => heroCard(h.id, `<div class="sub">${save.formation.includes(h.id)? '已上阵': `战力 ${fmt(powerOf(h, save.artifacts))}`}</div>`)).join('')}</div>
+<h2>装备套装</h2>
+<div class="card">${save.formation.filter((id): id is string => !!id && !!save.heroes[id]).map((id) => {
+  const sets = setStatus(save.heroes[id].equip);
+  const text = sets.length ? sets.map((x) => `${x.set.name} ${x.count}/4${x.active4 ? '（4件套已激活）' : x.active2 ? '（2件套已激活）' : ''}`).join(' · ') : '未穿装备';
+  return `<div class="muted"><b style="color:var(--ink)">${esc(heroDef(id).name)}</b>：${text}</div>`;
+}).join('') || '<div class="muted">尚未上阵</div>'}
+<div class="muted">套装加成战斗中真实生效；在武将详情里一键穿戴最强/强化装备。</div></div>
 <h2>兵种与合击</h2>
 <div class="card"><div class="muted">兵种克制：骑兵克弓兵、弓兵克步兵、步兵克骑兵，克制方伤害 +4%（与阵营克制叠加）。谋士/医师不参与克制。</div>
 <div style="margin-top:6px">${previewTroops(save.formation).map((x) => `<span class="badge">${esc(heroDef(x.id).name)} · ${x.troop ?? '—'}</span>`).join('') || '<span class="muted">尚未上阵</span>'}</div></div>
@@ -393,8 +447,26 @@ ${bondProgress(save.formation).map((b) => `<div class="stage"><div class="grow">
 <p class="muted">前排先挨近战的打：坦克、猛将放前面；谋士、射手、医师放后排。缘分只加成参与其中的上阵武将。</p>`;
 }
 
-function rewardText(r: { ingots?: number; coins?: number }): string {
-  return [r.ingots ? `元宝 +${r.ingots}` : '', r.coins ? `铜钱 +${fmt(r.coins)}` : ''].filter(Boolean).join(' · ');
+function rewardText(r: { ingots?: number; coins?: number; stamina?: number; tickets?: number; shardChoice?: number; artifactMaterials?: number; equip?: { quality: string; count: number }; title?: string; frame?: string }): string {
+  const qualityName = (q: string) => GEAR.qualities.find((x) => x.id === q)?.name ?? q;
+  return [
+    r.ingots ? `元宝 +${fmt(r.ingots)}` : '', r.coins ? `铜钱 +${fmt(r.coins)}` : '',
+    r.stamina ? `体力 +${r.stamina}` : '', r.tickets ? `招募券 +${r.tickets}` : '',
+    r.shardChoice ? `自选碎片 +${r.shardChoice}` : '', r.artifactMaterials ? `神兵材料 +${r.artifactMaterials}` : '',
+    r.equip ? `${qualityName(r.equip.quality)}装 ×${r.equip.count}` : '',
+    r.title ? `称号「${r.title}」` : '',
+    r.frame ? SHOP.frames.find((f) => f.id === r.frame)?.name ?? '头像框' : '',
+  ].filter(Boolean).join(' · ');
+}
+
+function perkText(perks: ReturnType<typeof vipLevel>['perks']): string {
+  return [
+    perks.dailyExtraStamina ? `每日体力 +${perks.dailyExtraStamina}` : '',
+    perks.expeditionExtraEntries ? `历练次数 +${perks.expeditionExtraEntries}` : '',
+    perks.sweepBonusPct ? `扫荡铜钱/元宝 +${Math.round(perks.sweepBonusPct * 100)}%` : '',
+    perks.shopDiscountPct ? `礼包 ${Math.round(perks.shopDiscountPct * 100)}% 折扣` : '',
+    perks.staminaBuyExtra ? `买体力次数 +${perks.staminaBuyExtra}` : '',
+  ].filter(Boolean).join(' · ') || '暂无特权，充值任意金额升 VIP1';
 }
 
 function viewShop(): string {
@@ -402,12 +474,64 @@ function viewShop(): string {
   const state = shopState(save);
   const monthlyActive = state.monthlyCardUntil > Date.now();
   const monthlyClaimed = state.monthlyCardLastClaim === todayKey();
+  const discount = vip.perks.shopDiscountPct;
+  const nextVip = SHOP.vip.find((v) => v.level === vip.level + 1);
+  const vipProgress = vip.nextThreshold
+    ? Math.min(100, Math.round(state.totalSpent / vip.nextThreshold * 100)) : 100;
   let html = `<h2>商城（假钱，随便充）</h2>
-  <div class="card"><div style="font-size:18px;font-weight:800">VIP ${vip.level} <span class="muted" style="font-size:13px">累计充值 ¥${state.totalSpent}${vip.nextThreshold ? ` · 距 VIP${vip.level + 1} 还差 ¥${vip.nextThreshold - state.totalSpent}` : ' · 已满级'}</span></div>
-  <div class="muted">特权：月卡每日额外体力 +${vip.perks.dailyExtraStamina} · 每日额外扫荡 ${vip.perks.dailyExtraSweeps} 次（扫荡次数后续批次接入）</div></div>`;
+  <div class="card vip-card"><div style="font-size:20px;font-weight:900">VIP ${vip.level}${state.equippedTitle ? ` <span class="title-badge">${esc(state.equippedTitle)}</span>` : ''}
+    <span class="muted" style="font-size:13px;font-weight:400">累计充值 ¥${fmt(state.totalSpent)}${vip.nextThreshold ? ` · 距 VIP${vip.level + 1} 还差 ¥${fmt(vip.nextThreshold - state.totalSpent)}` : ' · 已满级'}</span></div>
+  <div class="vip-bar"><i style="width:${vipProgress}%"></i></div>
+  <div class="muted">当前特权：${perkText(vip.perks)}${nextVip ? `<br/>VIP${nextVip.level} 特权：${perkText(nextVip.perks as typeof vip.perks)}` : ''}</div>
+  ${vip.perks.dailyExtraStamina > 0 ? `<div class="row" style="margin-top:8px"><button class="btn small" data-action="claim-vip-daily" ${state.vipDailyLastClaim === todayKey() ? 'disabled' : ''}>${state.vipDailyLastClaim === todayKey() ? '今日 VIP 体力已领' : `领取 VIP 每日体力 +${vip.perks.dailyExtraStamina}`}</button></div>` : ''}
+  </div>`;
+
+  // 任意金额充值
+  const custom = Number(customTopup);
+  const customValid = Number.isInteger(custom) && custom >= SHOP.topup.customMin && custom <= SHOP.topup.customMax;
+  const customDoubled = customValid && SHOP.topup.tiers.includes(custom) && !state.topupFirstUsed.includes(custom);
+  html += `<h2>充值元宝（1 元 = ${SHOP.topup.ingotsPerYuan} 元宝 · 每档首充双倍）</h2>
+  <div class="topup-grid">${SHOP.topup.tiers.map((tier) => {
+    const first = !state.topupFirstUsed.includes(tier);
+    return `<button class="topup-tier" data-action="topup-tier" data-id="${tier}">
+      ${first ? '<span class="first-badge">首充双倍</span>' : ''}
+      <span class="topup-yuan">¥${tier}</span>
+      <span class="topup-ingots">◆ ${fmt(tier * SHOP.topup.ingotsPerYuan * (first ? 2 : 1))}</span>
+      <span class="muted">${first ? `原 ${fmt(tier * SHOP.topup.ingotsPerYuan)}，双倍到账` : '点充到账'}</span></button>`;
+  }).join('')}</div>
+  <div class="card"><div class="row"><input type="number" id="custom-topup" inputmode="numeric" min="${SHOP.topup.customMin}" max="${SHOP.topup.customMax}"
+    placeholder="自定义金额（¥${SHOP.topup.customMin}–${fmt(SHOP.topup.customMax)}）" value="${esc(customTopup)}" style="flex:1" />
+    <button class="btn" data-action="topup-custom" ${customValid ? '' : 'disabled'}>充值</button></div>
+  <div class="muted" id="custom-topup-preview" style="margin-top:6px">${customValid
+    ? `¥${custom} → ◆ ${fmt(custom * SHOP.topup.ingotsPerYuan * (customDoubled ? 2 : 1))}${customDoubled ? '（撞上预设档位，首充双倍）' : ''}，同时计入累充与 VIP`
+    : '想充多少充多少，自定义金额同样计入累充与 VIP；金额恰为预设档位时享受该档首充双倍。'}</div></div>`;
+
+  // 累充阶梯
+  html += '<h2>累充奖励</h2>' + cumulativeStatus(save).map((tier) => {
+    const ready = tier.reached && !tier.claimed;
+    return `<div class="stage ${ready ? 'claimable' : ''}"><div class="grow">
+      <div class="nm">累计充值 ¥${fmt(tier.amount)} ${ready ? '<i class="dot-inline"></i>' : ''}</div>
+      <div class="muted">${rewardText(tier.rewards)}${tier.reached ? '' : ` · 还差 ¥${fmt(tier.amount - state.totalSpent)}`}</div></div>
+      <button class="btn small" data-action="claim-cumulative" data-id="${tier.amount}" ${ready ? '' : 'disabled'}>${tier.claimed ? '已领取' : ready ? '领取' : '未达成'}</button></div>`;
+  }).join('');
+
+  // 称号 / 头像框
+  if (state.titles.length || state.frames.length) {
+    html += `<h2>称号与头像框</h2><div class="card">
+    ${state.titles.length ? `<div class="muted">称号（大厅主公信息条展示）：</div><div class="row wrap" style="margin:6px 0 10px">${state.titles.map((t) =>
+      `<button class="btn small ${state.equippedTitle === t ? '' : 'ghost'}" data-action="equip-title" data-id="${esc(t)}">${esc(t)}${state.equippedTitle === t ? ' ✓' : ''}</button>`).join('')}</div>` : ''}
+    ${state.frames.length ? `<div class="muted">头像框（大厅立绘边框）：</div><div class="row wrap" style="margin-top:6px">${state.frames.map((f) => {
+      const def = SHOP.frames.find((x) => x.id === f);
+      return `<button class="btn small ${state.equippedFrame === f ? '' : 'ghost'}" data-action="equip-frame" data-id="${f}" style="border-color:${def?.color}">${def?.name ?? f}${state.equippedFrame === f ? ' ✓' : ''}</button>`;
+    }).join('')}</div>` : ''}</div>`;
+  }
+
+  // 礼包
+  html += '<h2>礼包</h2>';
   for (const offer of SHOP.offers) {
     const remaining = offerRemaining(save, offer.id);
     const periodLabel = offer.limit.period === 'day' ? '每日限购' : offer.limit.period === 'week' ? '每周限购' : offer.limit.period === 'month' ? '每月限购' : '限购一次';
+    const paid = Math.max(1, Math.round(offer.price * (1 - discount)));
     let extra = '';
     if (offer.id === 'monthly_card') {
       extra = monthlyActive
@@ -426,9 +550,18 @@ function viewShop(): string {
     }
     html += `<div class="stage"><div class="grow"><div class="nm">${offer.name}</div>
       <div class="muted">${rewardText(offer.rewards) || '见下方里程碑'} · ${periodLabel}（剩 ${remaining}）</div>${extra}</div>
-      <button class="btn small" data-action="buy-offer" data-id="${offer.id}" ${remaining <= 0 ? 'disabled' : ''}>¥${offer.price} 购买</button></div>`;
+      <button class="btn small" data-action="buy-offer" data-id="${offer.id}" ${remaining <= 0 ? 'disabled' : ''}>${discount > 0 ? `<s>¥${offer.price}</s> ` : ''}¥${paid} 购买</button></div>`;
   }
-  html += '<p class="muted">所有价格都是游戏内假钱，点购买直接到账，不产生真实支付。</p>';
+
+  // 元宝装备匣
+  html += `<h2>装备匣（元宝兑换）</h2><div class="topup-grid">${SHOP.equipBoxes.map((box) => {
+    const q = GEAR.qualities.find((x) => x.id === box.quality)!;
+    return `<button class="topup-tier" data-action="buy-equip-box" data-id="${box.quality}" ${save.ingots < box.priceIngots ? 'disabled' : ''} style="border-color:${q.color}">
+      <span class="topup-yuan" style="color:${q.color}">${box.name}</span>
+      <span class="topup-ingots">◆ ${fmt(box.priceIngots)}</span>
+      <span class="muted">随机${q.name}装 1 件进背包</span></button>`;
+  }).join('')}</div>
+  <p class="muted">所有价格都是游戏内假钱，点购买/充值直接到账，不产生真实支付。装备也可以从推图、精英关、历练结算掉落。</p>`;
   return html;
 }
 
@@ -454,9 +587,12 @@ function boostDesc(b: { kind: string; value: number }): string {
   if (b.kind === 'silver') return `${BOOST_KIND[b.kind]} +${b.value}`;
   return `全队${BOOST_KIND[b.kind]} +${Math.round(b.value * 100)}%`;
 }
+function expeditionDailyLimit(): number {
+  return EXPEDITION.dailyEntries + vipLevel(save).perks.expeditionExtraEntries;
+}
 function expeditionLeft(): number {
   const st = save.expedition;
-  return st.date === todayKey() ? Math.max(0, EXPEDITION.dailyEntries - st.started) : EXPEDITION.dailyEntries;
+  return st.date === todayKey() ? Math.max(0, expeditionDailyLimit() - st.started) : expeditionDailyLimit();
 }
 let settleShardPick: string | null = null;
 let lastExpScrollKey = '';
@@ -469,8 +605,8 @@ function viewExpedition(): string {
     const left = expeditionLeft();
     html += `<div class="card">
       <div style="font-size:18px;font-weight:800">六层江湖路，每局构筑不同</div>
-      <div class="muted">选路线推进：战斗/精英/事件/商店/休息/宝箱，胜后增益三选一，第六层打 BOSS。精力决定全队血量，银两在局内花。通关有碎片与神兵材料，走多远结算多少。</div>
-      <div class="muted" style="margin:8px 0">今日剩余 ${left}/${EXPEDITION.dailyEntries} 次 · 神兵材料 ${st.materials}（可兑铜钱 ${EXPEDITION.settlement.materialCopperValue}/个）</div>
+      <div class="muted">选路线推进：战斗/精英/事件/商店/休息/宝箱，胜后增益三选一，第六层打 BOSS。精力决定全队血量，银两在局内花。通关有碎片、神兵材料与装备掉落（通关 2 件），走多远结算多少。</div>
+      <div class="muted" style="margin:8px 0">今日剩余 ${left}/${expeditionDailyLimit()} 次${vipLevel(save).perks.expeditionExtraEntries ? `（含 VIP +${vipLevel(save).perks.expeditionExtraEntries}）` : ''} · 神兵材料 ${st.materials}（可兑铜钱 ${EXPEDITION.settlement.materialCopperValue}/个）</div>
       <div class="row wrap"><button class="btn" data-action="exp-start" ${left <= 0 ? 'disabled' : ''}>${left > 0 ? '开始历练' : '今日次数用完'}</button>
       ${st.materials > 0 ? `<button class="btn ghost small" data-action="exp-redeem">材料全兑铜钱 +${fmt(st.materials * EXPEDITION.settlement.materialCopperValue)}</button>` : ''}</div></div>`;
     return html;
@@ -602,7 +738,8 @@ function viewDaily(): string {
     <button class="btn small" data-action="claim-idle" ${idle.coins + idle.ingots > 0 ? '' : 'disabled'}>领取</button></div>
   <h2>体力</h2><div class="card row"><div class="grow"><div style="font-size:17px;font-weight:700">⚡ ${save.stamina}/${DAILY.stamina.max}</div>
     <div class="muted">每 ${DAILY.stamina.regenMinutesPerPoint} 分钟恢复 1 点 · 推图/扫荡每次 ${DAILY.stamina.stageCost} 点</div></div>
-    <button class="btn small" data-action="buy-stamina">◆${DAILY.stamina.buyWithIngots.cost} 买 ${DAILY.stamina.buyWithIngots.amount} 体力</button></div>
+    <button class="btn small" data-action="buy-stamina">◆${DAILY.stamina.buyWithIngots.cost} 买 ${DAILY.stamina.buyWithIngots.amount} 体力</button>
+${vipLevel(save).perks.dailyExtraStamina > 0 ? `<button class="btn ghost small" data-action="claim-vip-daily" ${shopState(save).vipDailyLastClaim === todayKey() ? 'disabled' : ''}>${shopState(save).vipDailyLastClaim === todayKey() ? 'VIP 体力已领' : `领 VIP 体力 +${vipLevel(save).perks.dailyExtraStamina}`}</button>` : ''}</div>
   <h2>签到（已签 ${save.signIn.totalDays} 天）</h2><div class="card">
     <div class="row wrap">${DAILY.signInRewards.map((r, i) => `<span class="badge" style="${i === save.signIn.totalDays % 7 && !signed ? 'border-color:var(--gold);color:var(--gold)' : ''}">第${i + 1}天 ${rewardText(r)}</span>`).join('')}</div>
     <div class="row" style="margin-top:12px"><button class="btn" data-action="signin" ${signed ? 'disabled' : ''}>${signed ? '今日已签到' : `签到领 ${rewardText(nextReward)}`}</button></div></div>
@@ -631,6 +768,7 @@ let html = `<h2>存档</h2><div class="card">
 <div class="card row"><div class="grow">战斗直接结算（自动跳过动画）</div>
 <button class="btn ghost small" data-action="toggle-auto-skip">${autoSkipBattle ? '已开启，点关' : '已关闭，点开'}</button></div>
 <h2>更新日志</h2><div class="card muted">
+<b>商城/装备大改</b>：任意金额充值（每档首充双倍）+累充阶梯（自选碎片/招募券/神兵材料/称号/头像框）+VIP 0–10 特权真实生效；装备有名字图标品质套装，推图/精英/历练掉落，一键穿戴/一键强化/强化暴击；所有操作不再跳回页面顶部。<br/>
 <b>大厅与打磨</b>：主界面大厅（最强武将立绘展示+系统入口+今日待办）、一键领取、武将详情一站式（技能/缘分/下一级预览）、红点补全；对标审计路线图 docs/ROADMAP.md。<br/>
 <b>玩法扩充</b>：江湖历练（roguelite 节点模式，每日 2 次）、合击技、兵种克制、全武将国风立绘。<br/>
 <b>第三批</b>：挂机收益、试炼塔 30 层、精英关、突破/觉醒、专属神兵。<br/>
@@ -646,10 +784,114 @@ html += `<h2>GM 面板</h2><div class="card"><div class="row wrap">
 <button class="btn small" data-action="gm-stages">全关卡解锁</button>
 <button class="btn small" data-action="gm-expedition">历练次数重置</button>
 <button class="btn small" data-action="gm-max">全员满星满突破</button>
+<button class="btn small" data-action="gm-equip">背包塞橙/红装各4件</button>
 </div><p class="muted">GM 只在网址带?gm=1 时出现。</p></div>`;
 }
 return html;
 }
+
+const STAT_LABEL: Record<string, string> = { atk: '攻击', hp: '生命', def: '防御', speed: '速度' };
+const pctText = (v: number) => `${(v * 100).toFixed(Math.abs(v * 100) < 10 ? 1 : 0)}%`;
+const GEAR_ICON: Record<string, string> = {
+  weapon: '<path d="M14 3h7v7L9.5 21.5a2.1 2.1 0 0 1-3-3L14 3z"/><path d="M5 14l5 5M3 21l3-3"/>',
+  armor: '<path d="M12 3l7 2v7c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V5l7-2z"/><path d="M12 7v10"/>',
+  accessory: '<path d="M7 4h10l4 6-9 11L3 10l4-6z"/><path d="M3 10h18M12 21L8.5 10 12 4l3.5 6L12 21"/>',
+  boots: '<path d="M8 3h6v9l6 4v5H8V3z"/><path d="M8 17h12"/>',
+};
+function gearIcon(slot: string, color: string): string {
+  return `<svg class="gear-icon" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">${GEAR_ICON[slot] ?? ''}</svg>`;
+}
+function gearSlotHtml(heroId: string, slotId: string): string {
+  const slot = GEAR.slots.find((x) => x.id === slotId)!;
+  const piece = save.heroes[heroId].equip?.[slotId];
+  if (!piece) {
+    return `<button class="gear-slot empty" data-action="equip-slot" data-id="${slotId}">
+      ${gearIcon(slotId, '#a89878')}<span class="gear-name">${slot.name}（空）</span>
+      <span class="gear-sub">推图掉落或从背包穿戴</span></button>`;
+  }
+  const q = qualityDef(piece.quality);
+  const fx = enhanceFx && enhanceFx.slot === slotId && detailHero === heroId
+    ? `<span class="enhance-fx">${esc(enhanceFx.text)}</span>` : '';
+  return `<button class="gear-slot" data-action="equip-slot" data-id="${slotId}" style="border-color:${q.color};box-shadow:inset 0 0 12px ${q.color}33">
+    ${fx}<span class="gear-lv" style="background:${q.color}">+${piece.level}</span>
+    ${gearIcon(slotId, q.color)}
+    <span class="gear-name" style="color:${q.color}">${esc(pieceName(slotId, piece))}</span>
+    <span class="gear-sub">${q.name}装 · ${STAT_LABEL[slot.stat]} +${pctText(pieceBonus(slotId, piece))}</span></button>`;
+}
+
+function viewGearSection(heroId: string): string {
+  const hero = save.heroes[heroId];
+  const sets = setStatus(hero.equip);
+  const bag = [...save.equipment.bag].sort((a, b) => pieceScore(b.slot, b) - pieceScore(a.slot, a));
+  const bagRows = bag.slice(0, 30).map((item) => {
+    const q = qualityDef(item.quality);
+    const worn = hero.equip?.[item.slot];
+    const diff = Math.round((pieceBonus(item.slot, item) - (worn ? pieceBonus(item.slot, worn) : 0)) * 1000) / 10;
+    const arrow = diff > 0 ? `<span class="up">▲ +${diff}%</span>` : diff < 0 ? `<span class="down">▼ ${diff}%</span>` : '<span class="muted">—</span>';
+    return `<div class="stage gear-row"><span class="gear-row-icon" style="border-color:${q.color}">${gearIcon(item.slot, q.color)}</span>
+      <div class="grow"><div class="nm" style="color:${q.color}">${esc(pieceName(item.slot, item))} +${item.level}</div>
+      <div class="muted">${GEAR.slots.find((x) => x.id === item.slot)?.name} · ${q.name}装 · ${GEAR.sets.find((x) => x.id === item.setId)?.name} · 与当前穿戴 ${arrow}</div></div>
+      <div class="row" style="flex-direction:column;gap:6px">
+      <button class="btn small" data-action="equip-from-bag" data-id="${item.uid}">穿戴</button>
+      <button class="btn ghost small" data-action="bag-item" data-id="${item.uid}">详情</button></div></div>`;
+  }).join('');
+  return `<div class="gear-grid">${GEAR.slots.map((slot) => gearSlotHtml(heroId, slot.id)).join('')}</div>
+  <div class="muted" style="margin:8px 0">${sets.length
+    ? sets.map((x) => `${x.set.name} ${x.count}/4：2件套${x.active2 ? '已激活' : '未激活'}（${Object.entries(x.set.bonus2).map(([k, v]) => `${STAT_LABEL[k]} +${Math.round((v as number) * 100)}%`).join(' ')}）· 4件套${x.active4 ? '已激活' : '未激活'}（${Object.entries(x.set.bonus4).map(([k, v]) => `${STAT_LABEL[k]} +${Math.round((v as number) * 100)}%`).join(' ')}）`).join('<br/>')
+    : '尚未穿戴装备'}<br/>强化暴击概率 ${Math.round((GEAR.crit.chance + GEAR.crit.bigChance) * 100)}% 跳级，品质越高强化上限越高（绿${GEAR.qualities[0].maxLevel}/蓝${GEAR.qualities[1].maxLevel}/紫${GEAR.qualities[2].maxLevel}/橙${GEAR.qualities[3].maxLevel}/红${GEAR.qualities[4].maxLevel}）。点装备看详情、强化、卸下。</div>
+  <div class="row wrap">
+    <button class="btn small" data-action="equip-best">一键穿戴最强</button>
+    <button class="btn small" data-action="enhance-all">一键强化全部</button>
+    ${bag.some((i) => i.quality === 'green' || i.quality === 'blue') ? '<button class="btn ghost small" data-action="dismantle-low">一键分解绿/蓝装</button>' : ''}
+  </div>
+  <h2>装备背包（${bag.length} 件）</h2>
+  ${bag.length ? bagRows + (bag.length > 30 ? `<p class="muted">只显示最强的 30 件，其余 ${bag.length - 30} 件分解或穿戴后可见。</p>` : '')
+    : '<div class="card muted">背包空空。推图、精英关、历练结算会掉装备，商城礼包和装备匣也能开出。</div>'}`;
+}
+
+function viewEquipPopup(): string {
+  const view = equipView!;
+  const hero = save.heroes[view.heroId];
+  const bagItem = view.uid ? save.equipment.bag.find((i) => i.uid === view.uid) : undefined;
+  const piece: EquipPiece | undefined = bagItem ?? hero?.equip?.[view.slot];
+  const slot = GEAR.slots.find((x) => x.id === view.slot)!;
+  if (!hero || !piece) return '';
+  const q = qualityDef(piece.quality);
+  const set = GEAR.sets.find((x) => x.id === piece.setId)!;
+  const worn = hero.equip?.[view.slot];
+  const bonusPct = Math.round(pieceBonus(view.slot, piece) * 100);
+  const compare = bagItem
+    ? (() => {
+        const wornPct = worn ? Math.round(pieceBonus(view.slot, worn) * 100) : 0;
+        const diff = bonusPct - wornPct;
+        return `<div class="muted">当前穿戴：${worn ? `${esc(pieceName(view.slot, worn))} +${worn.level}（${STAT_LABEL[slot.stat]} +${wornPct}%）` : '无'}<br/>
+        对比：${diff > 0 ? `<span class="up">▲ ${STAT_LABEL[slot.stat]} +${diff}%</span>` : diff < 0 ? `<span class="down">▼ ${STAT_LABEL[slot.stat]} ${diff}%</span>` : '与当前穿戴持平'}</div>`;
+      })()
+    : '';
+  const cost = enhanceCostFor(piece);
+  const setCount = Object.values(hero.equip ?? {}).filter((x) => x.setId === piece.setId).length;
+  return `<div class="modal equip-modal" data-action="close-equip"><div class="sheet equip-sheet" data-stop="1" data-scroll-key="equip">
+    <div class="row"><span class="gear-row-icon big" style="border-color:${q.color}">${gearIcon(view.slot, q.color)}</span>
+    <div class="grow"><div style="font-size:19px;font-weight:900;color:${q.color}">${esc(pieceName(view.slot, piece))} +${piece.level}</div>
+    <div class="muted">${slot.name} · ${q.name}装 · ${set.name} · 强化上限 +${q.maxLevel}</div></div>
+    <button class="btn ghost small" data-action="close-equip">关闭</button></div>
+    <div class="card" style="margin-top:12px"><b>${STAT_LABEL[slot.stat]} +${bonusPct}%</b>
+    <div class="muted">品质基础 +${Math.round(q.base * slot.rate * 100)}%，每强化一级 +${(q.perLevel * slot.rate * 100).toFixed(1)}%${cost !== null ? `，下一级 +${Math.round(pieceBonus(view.slot, { ...piece, level: piece.level + 1 }) * 100)}%` : '（已满级）'}</div>
+    ${compare}</div>
+    <div class="card"><b>${set.name}</b> <span class="muted">（${esc(heroDef(view.heroId).name)}身上 ${setCount}/4 件）</span>
+    <div class="muted">2件套：${Object.entries(set.bonus2).map(([k, v]) => `${STAT_LABEL[k]} +${Math.round((v as number) * 100)}%`).join(' ')}${setCount >= 2 ? ' <span class="up">已激活</span>' : ''}<br/>
+    4件套：${Object.entries(set.bonus4).map(([k, v]) => `${STAT_LABEL[k]} +${Math.round((v as number) * 100)}%`).join(' ')}${setCount >= 4 ? ' <span class="up">已激活</span>' : ''}</div></div>
+    <div class="row wrap">
+    ${bagItem
+      ? `<button class="btn" data-action="equip-from-bag" data-id="${bagItem.uid}">穿戴到${esc(heroDef(view.heroId).name)}</button>
+         <button class="btn ghost" data-action="dismantle" data-id="${bagItem.uid}">分解 ◎${fmt(q.dismantleCoins + piece.level * 100)}</button>`
+      : `<button class="btn" data-action="enhance" data-id="${view.slot}" ${cost === null || save.coins < cost ? 'disabled' : ''}>${cost === null ? '已满级' : `强化 ◎${fmt(cost)}`}</button>
+         <button class="btn ghost" data-action="unequip" data-id="${view.slot}">卸下</button>`}
+    </div>
+    ${enhanceFx && !bagItem ? `<div class="muted" style="margin-top:8px;color:var(--gold)">${esc(enhanceFx.text)}</div>` : ''}
+  </div></div>`;
+}
+
 
 function viewDetail(id: string): string {
 const d = heroDef(id);
@@ -661,7 +903,7 @@ const maxed = owned.level >= BALANCE.maxLevel;
 const cost1 = maxed? 0: levelUpCost(owned.level);
 const to10 = Math.min(BALANCE.maxLevel, owned.level + 10);
 const cost10 = levelUpCostTo(owned.level, to10);
-return `<div class="modal" data-action="close-detail"><div class="sheet" data-stop="1">
+return `<div class="modal" data-action="close-detail"><div class="sheet" data-stop="1" data-scroll-key="detail-${id}">
 <div class="row"><div style="width:110px">${heroCard(id)}</div>
 <div class="grow"><div style="font-size:20px;font-weight:800" class="${awakeningRank(owned) >= MAX_AWAKENING ? 'nm-gold' : ''}">${esc(d.name)} <span class="badge">${d.faction}</span><span class="badge">${d.rarity}</span><span class="badge">${d.role}</span>${awakeningRank(owned) >= 1 ? '<span class="badge awk-badge-inline">觉醒立绘已解锁</span>' : ''}</div>
 <div class="muted">Lv.${owned.level}/${BALANCE.maxLevel} · ${'★'.repeat(starOf(owned))}${'☆'.repeat(MAX_STAR - starOf(owned))} · 战力 ${fmt(powerOf(owned, save.artifacts))} · 碎片 ${owned.shards}<br/>
@@ -677,11 +919,15 @@ ${(() => { const myBonds = BONDS.filter((b) => d.tags.includes(b.tag)); return m
 <div class="row wrap" style="margin-top:10px">${nextStarCost(owned) === null
   ? '<span class="badge">已满星</span>'
   : `<button class="btn small" data-action="star-up" ${owned.shards < (nextStarCost(owned) ?? 0) ? 'disabled' : ''}>升星（碎片 ${owned.shards}/${nextStarCost(owned)}）</button>`}</div>
+${save.shardChoice > 0 ? `<div class="row wrap" style="margin-top:10px"><span class="badge">自选碎片 ${save.shardChoice} 枚</span>
+<button class="btn ghost small" data-action="use-shard-choice" data-id="1">兑换 ${esc(d.name)}碎片 +1</button>
+<button class="btn ghost small" data-action="use-shard-choice" data-id="10">兑换 +10</button></div>` : ''}
 <h2>突破</h2>
 <div class="stage"><div class="grow"><div class="nm">突破 ${awakeningRank(owned)}/${MAX_AWAKENING} 阶</div>
 <div class="muted">${nextAwakeningCost(owned) ? `下一阶：碎片 ${owned.shards}/${nextAwakeningCost(owned)!.shards} · 铜钱 ◎${fmt(nextAwakeningCost(owned)!.coins)}，全属性与技能倍率提升` : '已满阶'}</div></div>
 <button class="btn small" data-action="awaken" ${nextAwakeningCost(owned) && owned.shards >= nextAwakeningCost(owned)!.shards && save.coins >= nextAwakeningCost(owned)!.coins ? '' : 'disabled'}>突破</button></div>
-<h2>专属神兵</h2>
+<h2>专属神兵（额外槽）</h2>
+<p class="muted">神兵是武将的专属额外槽，与下面四件普通装备同时生效、不占装备槽；专属神兵只有本人能装备，通用神兵人人可用。</p>
 ${availableArtifacts(save.heroes).filter((a) => a.heroId === null || a.heroId === id).map((a) => {
   const equipped = save.artifacts.equippedByHero[id] === a.id;
   const lv = save.artifacts.levels[a.id] ?? 0;
@@ -692,15 +938,8 @@ ${availableArtifacts(save.heroes).filter((a) => a.heroId === null || a.heroId ==
   <button class="btn small" data-action="equip-artifact" data-id="${equipped ? '' : a.id}">${equipped ? '卸下' : '装备'}</button>
   <button class="btn ghost small" data-action="upgrade-artifact" data-id="${a.id}" ${cost !== null && save.coins >= cost ? '' : 'disabled'}>${cost === null ? '满级' : `升级 ◎${fmt(cost)}`}</button></div></div>`;
 }).join('')}
-<h2>装备强化</h2>
-${EQUIPMENT.slots.map((slot) => {
-  const lv = owned.equip?.[slot.id] ?? 0;
-  const cost = enhanceCost(lv);
-  const maxedEquip = lv >= EQUIPMENT.maxLevel;
-  return `<div class="stage"><div class="grow"><div class="nm">${slot.name} +${lv}</div>
-    <div class="muted">${slot.stat === 'atk' ? '攻击' : slot.stat === 'hp' ? '生命' : '防御'} +${Math.round(slot.perLevel * lv * 100)}%${maxedEquip ? '（满级）' : ` → +${Math.round(slot.perLevel * (lv + 1) * 100)}%`}</div></div>
-    <button class="btn small" data-action="enhance" data-id="${slot.id}" ${maxedEquip || save.coins < cost ? 'disabled' : ''}>${maxedEquip ? '满级' : `强化 ◎${fmt(cost)}`}</button></div>`;
-}).join('')}
+<h2>装备（武器 / 防具 / 饰品 / 战靴）</h2>
+${viewGearSection(id)}
 </div></div>`;
 }
 
@@ -709,7 +948,7 @@ const d = heroDef(id);
 const owned = save.heroes[id];
 const rank = owned ? awakeningRank(owned) : 0;
 const locked = awk && rank < 1;
-return `<div class="modal" data-action="close-codex"><div class="sheet codex-sheet" data-stop="1">
+return `<div class="modal" data-action="close-codex"><div class="sheet codex-sheet" data-stop="1" data-scroll-key="codex">
 <div class="row"><div class="grow" style="font-size:19px;font-weight:800">${esc(d.name)} <span class="badge">${d.faction}</span><span class="badge">${d.rarity}</span><span class="badge">${d.role}</span></div>
 <button class="btn ghost small" data-action="close-codex">关闭</button></div>
 <div class="codex-art r-${d.rarity}${locked ? ' locked' : ''}">${portraitSVG(d)}${portraitImg(awk ? `${id}-awk` : id)}
@@ -812,7 +1051,8 @@ function challenge(stage: StageDef) {
     save.coins += coins;
     save.ingots += ingots;
     if (first) save.clearedStages.push(stage.id);
-    return `${first ? '首通！' : ''}获得 铜钱 +${fmt(coins)} · 元宝 +${ingots}`;
+    const drop = rollDrop(save, mulberry32((Date.now() % 2147483647) ^ stage.id.length * 7919), 'stage', stage.chapter);
+    return `${first ? '首通！' : ''}获得 铜钱 +${fmt(coins)} · 元宝 +${ingots}${drop ? ` · 掉落装备「${pieceName(drop.slot, drop)}」(${qualityDef(drop.quality).name}装，进背包)` : ''}`;
   }, undefined, undefined, STAGES[STAGES.findIndex((s) => s.id === stage.id) + 1]?.id);
 }
 
@@ -825,7 +1065,8 @@ function challengeTower(floorNum: number) {
       save.towerCleared = floor.floor;
       save.coins += floor.firstClear.coins;
       save.ingots += floor.firstClear.ingots;
-      return `首通！获得 铜钱 +${fmt(floor.firstClear.coins)} · 元宝 +${floor.firstClear.ingots}`;
+      const drop = rollDrop(save, mulberry32((Date.now() % 2147483647) ^ floor.floor * 104729), 'tower', 4);
+      return `首通！获得 铜钱 +${fmt(floor.firstClear.coins)} · 元宝 +${floor.firstClear.ingots}${drop ? ` · 掉落装备「${pieceName(drop.slot, drop)}」` : ''}`;
     }
     return '已通关过这一层，无首通奖励';
   });
@@ -844,7 +1085,8 @@ function challengeElite(eliteId: string) {
     save.coins += coins;
     save.ingots += ingots;
     if (first) save.eliteCleared.push(elite.id);
-    return `${first ? '首通！' : ''}获得 铜钱 +${fmt(coins)} · 元宝 +${ingots}`;
+    const drop = rollDrop(save, mulberry32((Date.now() % 2147483647) ^ elite.id.length * 31337), 'elite', elite.chapter);
+    return `${first ? '首通！' : ''}获得 铜钱 +${fmt(coins)} · 元宝 +${ingots}${drop ? ` · 掉落装备「${pieceName(drop.slot, drop)}」(${qualityDef(drop.quality).name}装，进背包)` : ''}`;
   });
 }
 function autoFormation() {
@@ -863,7 +1105,7 @@ app.addEventListener('click', (e) => {
   if (!target) return;
   const action = target.dataset.action!;
   const id = target.dataset.id ?? '';
-  if (action === 'close-detail' && (e.target as HTMLElement).closest('[data-stop]') && target.classList.contains('modal')) return;
+  if ((action === 'close-detail' || action === 'close-equip') && (e.target as HTMLElement).closest('[data-stop]') && target.classList.contains('modal')) return;
 
   switch (action) {
     case 'tab': tab = id as Tab; if (tab !== 'gacha') ssrFxKey = 0; render(); break;
@@ -881,7 +1123,7 @@ app.addEventListener('click', (e) => {
       }
       detailHero = id; render(); break;
     }
-    case 'close-detail': detailHero = null; render(); break;
+    case 'close-detail': detailHero = null; equipView = null; render(); break;
     case 'codex-view': codexView = { id, awk: !!save.heroes[id] && awakeningRank(save.heroes[id]) >= 1 }; render(); break;
     case 'codex-tab': if (codexView) { codexView.awk = id === 'awk'; render(); } break;
     case 'close-codex': codexView = null; render(); break;
@@ -901,22 +1143,78 @@ app.addEventListener('click', (e) => {
     }
     case 'enhance': {
       if (!detailHero) break;
-      const owned = save.heroes[detailHero];
-      owned.equip = owned.equip ?? {};
-      const lv = owned.equip[id] ?? 0;
-      const cost = enhanceCost(lv);
-      if (lv >= EQUIPMENT.maxLevel || save.coins < cost) break;
-      save.coins -= cost;
-      owned.equip[id] = lv + 1;
+      const r = enhancePiece(save, detailHero, id, mulberry32(Date.now() % 2147483647));
+      if (!r.ok) { toast(r.reason === 'max_level' ? '已达品质强化上限' : r.reason === 'insufficient_coins' ? '铜钱不够' : '这个槽位没有装备'); break; }
+      enhanceFx = { slot: id, text: r.critLevels > 0 ? `强化暴击！+${r.fromLevel} → +${r.toLevel}` : `强化成功 +${r.toLevel}` };
       persist(); render();
-      toast(`${heroDef(detailHero).name} 装备强化到 +${lv + 1}，战力 ${fmt(powerOf(owned, save.artifacts))}`);
+      playSound('buy');
+      toast(`${heroDef(detailHero).name} ${GEAR.slots.find((x) => x.id === id)?.name} +${r.fromLevel} → +${r.toLevel}${r.critLevels ? '（暴击跳级！）' : ''}，战力 ${fmt(powerOf(save.heroes[detailHero], save.artifacts))}`);
+      setTimeout(() => { enhanceFx = null; }, 1600);
+      break;
+    }
+    case 'enhance-all': {
+      if (!detailHero) break;
+      const r = enhanceAll(save, detailHero, mulberry32(Date.now() % 2147483647));
+      persist(); render();
+      toast(r.times ? `一键强化 ${r.times} 次共升 ${r.levels} 级${r.crits ? `（暴击跳级 ${r.crits} 级）` : ''}，花铜钱 ${fmt(r.cost)}，战力 ${fmt(powerOf(save.heroes[detailHero], save.artifacts))}` : '铜钱不够或装备已全满级');
+      break;
+    }
+    case 'equip-best': {
+      if (!detailHero) break;
+      const changed = equipBest(save, detailHero);
+      persist(); render();
+      toast(changed ? `已换上 ${changed} 件更强的装备，战力 ${fmt(powerOf(save.heroes[detailHero], save.artifacts))}` : '身上已经是最强的了');
+      break;
+    }
+    case 'equip-slot':
+      if (detailHero) { equipView = { heroId: detailHero, slot: id, uid: null }; render(); }
+      break;
+    case 'bag-item': {
+      const item = save.equipment.bag.find((i) => i.uid === id);
+      if (detailHero && item) { equipView = { heroId: detailHero, slot: item.slot, uid: item.uid }; render(); }
+      break;
+    }
+    case 'close-equip': equipView = null; render(); break;
+    case 'equip-from-bag': {
+      if (!detailHero) break;
+      const item = save.equipment.bag.find((i) => i.uid === id);
+      if (item && equipFromBag(save, detailHero, id)) {
+        equipView = null; persist(); render();
+        toast(`已穿戴「${pieceName(item.slot, item)}」，战力 ${fmt(powerOf(save.heroes[detailHero], save.artifacts))}`);
+      }
+      break;
+    }
+    case 'unequip':
+      if (detailHero && unequip(save, detailHero, id)) { equipView = null; persist(); render(); toast('已卸下，进背包'); }
+      break;
+    case 'dismantle': {
+      const coins = dismantle(save, id);
+      equipView = null; persist(); render();
+      toast(coins ? `分解得铜钱 +${fmt(coins)}` : '分解失败');
+      break;
+    }
+    case 'dismantle-low': {
+      const r = dismantleLow(save);
+      persist(); render();
+      toast(r.count ? `分解 ${r.count} 件绿/蓝装，铜钱 +${fmt(r.coins)}` : '背包里没有绿/蓝装');
+      break;
+    }
+    case 'use-shard-choice': {
+      if (!detailHero) break;
+      const use = Math.min(Number(id) || 1, save.shardChoice);
+      if (use <= 0) break;
+      save.shardChoice -= use;
+      save.heroes[detailHero].shards += use;
+      persist(); render();
+      toast(`${heroDef(detailHero).name} 碎片 +${use}（现有 ${save.heroes[detailHero].shards}）`);
       break;
     }
     case 'pull': {
       const count = Number(id);
       const cost = count === 10 ? GACHA.tenCost : GACHA.singleCost;
-      if (save.ingots < cost) { toast('元宝不够'); break; }
-      save.ingots -= cost;
+      if (save.tickets >= count) save.tickets -= count;
+      else if (save.ingots >= cost) save.ingots -= cost;
+      else { toast('元宝和招募券都不够'); break; }
       lastPull = pull(save, count, mulberry32(Date.now() % 2147483647));
       ssrFxKey = lastPull.some((r) => r.hero.rarity === 'SSR') ? Date.now() : 0;
       recordDaily(save, 'pulls', count);
@@ -932,20 +1230,62 @@ app.addEventListener('click', (e) => {
       break;
     }
     case 'buy-offer': {
-      const err = buyOffer(save, id);
-      if (!err) playSound('buy');
+      const result = buyOffer(save, id);
       persist(); render();
-      toast(err ?? '购买成功，奖励已到账');
+      if ('error' in result) toast(result.error);
+      else {
+        playSound('buy');
+        toast(`购买成功（¥${result.paid} 假钱），奖励已到账${result.items.length ? `：${result.items.map((i) => `「${pieceName(i.slot, i)}」`).join('、')}进背包` : ''}`);
+      }
       break;
     }
+    case 'topup-tier':
+    case 'topup-custom': {
+      const yuan = action === 'topup-tier' ? Number(id) : Number(customTopup);
+      const result = topUp(save, yuan);
+      if (typeof result === 'string') { toast(result); break; }
+      if (action === 'topup-custom') customTopup = '';
+      persist(); render();
+      playSound('buy');
+      showRechargeFx(`充值到账 ◆ +${fmt(result.ingots)}${result.doubled ? '（首充双倍！）' : ''}${result.vipAfter > result.vipBefore ? ` · VIP 升到 ${result.vipAfter}` : ''}`);
+      render();
+      break;
+    }
+    case 'claim-cumulative': {
+      const claimed = claimCumulative(save, Number(id));
+      if (!claimed) { toast('累充奖励还不能领'); break; }
+      persist(); render();
+      playSound('buy');
+      toast(`累充奖励：${rewardText(claimed.reward)}${claimed.items.length ? `（${claimed.items.map((i) => `「${pieceName(i.slot, i)}」`).join('、')}进背包）` : ''}`);
+      break;
+    }
+    case 'claim-vip-daily': {
+      const amount = claimVipDaily(save);
+      persist(); render();
+      toast(amount ? `VIP 每日体力 +${amount}` : '今日已领或 VIP 等级不够');
+      break;
+    }
+    case 'buy-equip-box': {
+      const result = buyEquipBox(save, id);
+      persist(); render();
+      if ('error' in result) toast(result.error);
+      else { playSound('buy'); toast(`开出「${pieceName(result.item.slot, result.item)}」(${qualityDef(result.item.quality).name}装)，已进背包`); }
+      break;
+    }
+    case 'equip-title':
+      shopState(save).equippedTitle = id; persist(); render(); toast(`称号已佩戴：${id}`);
+      break;
+    case 'equip-frame':
+      shopState(save).equippedFrame = id; persist(); render(); toast('头像框已佩戴，去大厅看看');
+      break;
     case 'claim-monthly': {
       const reward = claimMonthlyDaily(save);
       if (reward) { persist(); render(); toast(`月卡今日奖励：${rewardText(reward)}`); }
       break;
     }
     case 'claim-growth': {
-      const reward = claimGrowthMilestone(save, Number(id));
-      if (reward) { persist(); render(); toast(`成长基金：${rewardText(reward)}`); }
+      const claimed = claimGrowthMilestone(save, Number(id));
+      if (claimed) { persist(); render(); toast(`成长基金：${rewardText(claimed.reward)}`); }
       break;
     }
     case 'star-up': {
@@ -1045,16 +1385,21 @@ app.addEventListener('click', (e) => {
     case 'sweep10': {
       const stage = STAGES.find((s) => s.id === id);
       if (!stage || !save.clearedStages.includes(stage.id)) break;
-      let times = 0;
+      const bonus = 1 + vipLevel(save).perks.sweepBonusPct;
+      let times = 0, coins = 0, ingots = 0;
+      const drops: BagItem[] = [];
       while (times < 10 && spendStamina(save, DAILY.stamina.sweepCost)) {
         times++;
         recordDaily(save, 'stages');
         eventState(save).mainBattles++;
-        save.coins += stage.rewards.coins;
-        save.ingots += stage.rewards.ingots;
+        coins += Math.round(stage.rewards.coins * bonus);
+        ingots += Math.round(stage.rewards.ingots * bonus);
+        const drop = rollDrop(save, mulberry32((Date.now() % 2147483647) ^ (times * 2654435761)), 'sweep', stage.chapter);
+        if (drop) drops.push(drop);
       }
+      save.coins += coins; save.ingots += ingots;
       persist(); render();
-      toast(times ? `扫荡 ${stage.name} ×${times}：铜钱 +${fmt(stage.rewards.coins * times)} · 元宝 +${stage.rewards.ingots * times}` : '体力不够');
+      toast(times ? `扫荡 ${stage.name} ×${times}：铜钱 +${fmt(coins)} · 元宝 +${ingots}${drops.length ? ` · 掉落装备 ${drops.map((d) => `「${pieceName(d.slot, d)}」`).join('、')}` : ''}` : '体力不够');
       break;
     }
     case 'hero-filter': heroFilter = id; render(); break;
@@ -1063,10 +1408,14 @@ app.addEventListener('click', (e) => {
       if (!stage || !save.clearedStages.includes(stage.id)) break;
       if (!spendStamina(save, DAILY.stamina.sweepCost)) { toast('体力不够，去日常页买体力或等恢复'); tab = 'daily'; render(); break; }
       recordDaily(save, 'stages');
-      save.coins += stage.rewards.coins;
-      save.ingots += stage.rewards.ingots;
+      const bonus = 1 + vipLevel(save).perks.sweepBonusPct;
+      const coins = Math.round(stage.rewards.coins * bonus);
+      const ingots = Math.round(stage.rewards.ingots * bonus);
+      save.coins += coins;
+      save.ingots += ingots;
+      const drop = rollDrop(save, mulberry32(Date.now() % 2147483647), 'sweep', stage.chapter);
       persist(); render();
-      toast(`扫荡 ${stage.name}：铜钱 +${fmt(stage.rewards.coins)} · 元宝 +${stage.rewards.ingots}`);
+      toast(`扫荡 ${stage.name}：铜钱 +${fmt(coins)} · 元宝 +${ingots}${drop ? ` · 掉落装备「${pieceName(drop.slot, drop)}」` : ''}`);
       break;
     }
     case 'claim-all': { const msg = claimAll(); persist(); render(); toast(msg); playSound('buy'); break; }
@@ -1081,7 +1430,7 @@ app.addEventListener('click', (e) => {
       break;
     }
     case 'buy-stamina': {
-      const err = buyStamina(save);
+      const err = buyStamina(save, Date.now(), vipLevel(save).perks.staminaBuyExtra);
       persist(); render();
       toast(err ?? `体力 +${DAILY.stamina.buyWithIngots.amount}`);
       break;
@@ -1132,7 +1481,7 @@ app.addEventListener('click', (e) => {
       break;
 
     case 'exp-start': {
-      const next = startExpedition(save, (Date.now() % 2147483647) | 0, Date.now());
+      const next = startExpedition(save, (Date.now() % 2147483647) | 0, Date.now(), vipLevel(save).perks.expeditionExtraEntries);
       if (!next) { toast(expeditionLeft() <= 0 ? '今日历练次数用完' : '先布阵上阵武将'); break; }
       save = next; settleShardPick = null; persist(); render();
       toast('历练开始，选第一层路线');
@@ -1192,7 +1541,7 @@ app.addEventListener('click', (e) => {
       save = settled.save; settleShardPick = null; persist(); render();
       const r = settled.reward;
       playSound('buy');
-      toast(`历练结算：铜钱 +${fmt(r.coins)} · 元宝 +${r.ingots}${r.shards ? ` · ${pick ? heroDef(pick).name : ''}碎片 +${r.shards}` : ''}${r.materials ? ` · 神兵材料 +${r.materials}` : ''}`);
+      toast(`历练结算：铜钱 +${fmt(r.coins)} · 元宝 +${r.ingots}${r.shards ? ` · ${pick ? heroDef(pick).name : ''}碎片 +${r.shards}` : ''}${r.materials ? ` · 神兵材料 +${r.materials}` : ''}${r.equipment?.length ? ` · 装备 ${r.equipment.map((i) => `「${pieceName(i.slot, i)}」`).join('、')}进背包` : ''}`);
       break;
     }
     case 'exp-redeem': {
@@ -1207,10 +1556,17 @@ app.addEventListener('click', (e) => {
     case 'gm-max':
       for (const h of Object.values(save.heroes)) { h.star = MAX_STAR; h.awakening = MAX_AWAKENING; }
       persist(); render(); toast('全员满星满突破'); break;
+    case 'gm-equip': {
+      const rng = mulberry32(Date.now() % 2147483647);
+      grantEquipment(save, rng, 'orange', 4);
+      grantEquipment(save, rng, 'red', 4);
+      persist(); render(); toast('装备已进背包，去武将详情一键穿戴');
+      break;
+    }
     case 'gm-ingots': save.ingots += 10000; persist(); render(); break;
     case 'gm-coins': save.coins += 100000; persist(); render(); break;
     case 'gm-heroes':
-      for (const h of HEROES) if (!save.heroes[h.id]) save.heroes[h.id] = { id: h.id, level: 1, shards: 0 };
+      for (const h of HEROES) if (!save.heroes[h.id]) save.heroes[h.id] = { id: h.id, level: 1, shards: 0, equip: starterEquip(h.id) };
       persist(); render(); toast('全武将已解锁'); break;
     case 'gm-level':
       for (const h of Object.values(save.heroes)) h.level = BALANCE.maxLevel;
@@ -1219,6 +1575,21 @@ app.addEventListener('click', (e) => {
       save.clearedStages = STAGES.map((s) => s.id);
       persist(); render(); break;
   }
+});
+
+app.addEventListener('input', (e) => {
+  const target = e.target as HTMLInputElement;
+  if (target.id !== 'custom-topup') return;
+  customTopup = target.value;
+  const preview = document.getElementById('custom-topup-preview');
+  const button = document.querySelector<HTMLButtonElement>('[data-action="topup-custom"]');
+  const yuan = Number(customTopup);
+  const valid = Number.isInteger(yuan) && yuan >= SHOP.topup.customMin && yuan <= SHOP.topup.customMax;
+  const doubled = valid && SHOP.topup.tiers.includes(yuan) && !shopState(save).topupFirstUsed.includes(yuan);
+  if (button) button.disabled = !valid;
+  if (preview) preview.textContent = valid
+    ? `¥${yuan} → ◆ ${fmt(yuan * SHOP.topup.ingotsPerYuan * (doubled ? 2 : 1))}${doubled ? '（撞上预设档位，首充双倍）' : ''}，同时计入累充与 VIP`
+    : '想充多少充多少，自定义金额同样计入累充与 VIP；金额恰为预设档位时享受该档首充双倍。';
 });
 
 render();

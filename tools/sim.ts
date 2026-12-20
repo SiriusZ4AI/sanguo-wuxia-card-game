@@ -3,19 +3,21 @@ import IDLE from '../config/idle.json';
 import { BALANCE, DAILY, EQUIPMENT, GACHA, STAGES, heroDef} from '../src/core/data';
 import { pull} from '../src/core/gacha';
 import { enemyFormation, playerFormation, runBattle} from '../src/core/battle';
-import { enhanceCost, levelUpCost, powerOf} from '../src/core/progression';
+import { levelUpCost, powerOf} from '../src/core/progression';
 import { mulberry32, type Rng} from '../src/core/rng';
 import { newSave} from '../src/core/save';
 import type { SaveData} from '../src/core/types';
 
 import SHOP from '../config/shop.json';
+import { equipBest, enhanceCostFor, enhancePiece, rollDrop } from '../src/core/equipment';
+import { claimCumulative, cumulativeStatus, grantReward, shopState, vipLevel } from '../src/core/shop';
 
 const { players: PLAYERS, days: DAYS, enhancementMinLevel: ENHANCE_AT, enhancementTarget: ENHANCE_TARGET, seedBase: SEED_BASE } = BALANCE.simAssumptions;
 
 // 估值仅取决于等级和模型配置的装备强化。
 const powerCache = new Map<string, number>();
 function simPower(hero: SaveData['heroes'][string]): number {
-  const key = `${hero.id}:${hero.level}:${EQUIPMENT.slots.map((slot) => hero.equip?.[slot.id] ?? 0).join(',')}`;
+  const key = `${hero.id}:${hero.level}:${EQUIPMENT.slots.map((slot) => { const piece = hero.equip?.[slot.id]; return piece ? `${piece.quality}${piece.level}${piece.setId}` : '-'; }).join(',')}`;
   const cached = powerCache.get(key);
   if (cached !== undefined) return cached;
   const value = powerOf(hero);
@@ -47,7 +49,7 @@ function teamPower(save: SaveData): number {
 return bestFormation(save).reduce((s, id) => s + (id? simPower(save.heroes[id]): 0), 0);
 }
 
-function tryStage(save: SaveData, stageIdx: number, rng: Rng): boolean {
+function tryStage(save: SaveData, stageIdx: number, rng: Rng, dropRng: Rng): boolean {
 const stage = STAGES[stageIdx];
 const formation = bestFormation(save);
 const player = playerFormation({ formation, heroes: save.heroes, artifacts: save.artifacts });
@@ -57,26 +59,30 @@ const first =!save.clearedStages.includes(stage.id);
 save.coins += stage.rewards.coins + (first? stage.firstClear.coins: 0);
 save.ingots += stage.rewards.ingots + (first? stage.firstClear.ingots: 0);
 if (first) save.clearedStages.push(stage.id);
+// 装备掉落入模：掉进背包后主力一键穿戴最强（与真人操作一致）
+rollDrop(save, dropRng, 'stage', stage.chapter);
+for (const id of formation) if (id) equipBest(save, id);
 }
 return result.win;
 }
 
-function spend(save: SaveData, rng: Rng) {
-// 元宝全抽十连（不够十连就单抽），铜钱平均升主力 5 人
+function spend(save: SaveData, rng: Rng, dropRng: Rng) {
+// 招募券先抽，元宝全抽十连（不够十连就单抽），铜钱平均升主力 5 人
+while (save.tickets >= 10) { save.tickets -= 10; pull(save, 10, rng);}
+while (save.tickets >= 1) { save.tickets -= 1; pull(save, 1, rng);}
 while (save.ingots >= GACHA.tenCost) { save.ingots -= GACHA.tenCost; pull(save, 10, rng);}
 while (save.ingots >= GACHA.singleCost) { save.ingots -= GACHA.singleCost; pull(save, 1, rng);}
 for (;;) {
 const team = bestFormation(save).filter((id): id is string =>!!id).map((id) => save.heroes[id]);
 const weakest = team.filter((h) => h.level < BALANCE.maxLevel).sort((a, b) => a.level - b.level)[0];
 const canEnhance = team.filter((h) => h.level >= ENHANCE_AT).flatMap((hero) =>
-  EQUIPMENT.slots.map((slot) => ({ hero, slot: slot.id, level: hero.equip?.[slot.id] ?? 0 }))
-    .filter((item) => item.level < ENHANCE_TARGET))
-  .sort((a, b) => a.level - b.level)[0];
-if (canEnhance && save.coins >= enhanceCost(canEnhance.level) &&
-    (!weakest || enhanceCost(canEnhance.level) < levelUpCost(weakest.level))) {
-  const { hero, slot, level } = canEnhance;
-  hero.equip = { ...hero.equip, [slot]: level + 1 };
-  save.coins -= enhanceCost(level);
+  EQUIPMENT.slots.map((slot) => ({ hero, slot: slot.id, piece: hero.equip?.[slot.id] }))
+    .filter((item) => item.piece && item.piece.level < ENHANCE_TARGET)
+    .map((item) => ({ ...item, cost: enhanceCostFor(item.piece!) ?? Infinity })))
+  .sort((a, b) => (a.piece!.level - b.piece!.level) || (a.cost - b.cost))[0];
+if (canEnhance && save.coins >= canEnhance.cost &&
+    (!weakest || canEnhance.cost < levelUpCost(weakest.level))) {
+  enhancePiece(save, canEnhance.hero.id, canEnhance.slot, dropRng);
   continue;
 }
 if (!weakest || save.coins < levelUpCost(weakest.level)) break;
@@ -87,32 +93,44 @@ weakest.level++;
 
 type Save = ReturnType<typeof newSave>;
 type Reward = { ingots: number; coins: number };
-type Offer = { id: string; rewards: Reward; dailyRewards?: Reward; milestones?: { chapter: number; rewards: Reward }[]; limit: { period: string; count: number } };
+type Offer = { id: string; price: number; rewards: Reward; dailyRewards?: Reward; milestones?: { chapter: number; rewards: Reward }[]; limit: { period: string; count: number } };
 
 function grant(save: Save, rewards: Reward, count = 1) {
-  save.ingots += rewards.ingots * count;
-  save.coins += rewards.coins * count;
+  save.ingots += (rewards.ingots ?? 0) * count;
+  save.coins += (rewards.coins ?? 0) * count;
 }
 
-function buyDailyMax(save: Save, day: number) {
-  for (const offer of SHOP.offers as Offer[]) {
+// 买满组口径：每天买满限购礼包（含累充阶梯随礼包消费自动领取、VIP 扫荡加成），
+// 不含任意金额充值——假钱无上限，充多少全看玩家，纳入模拟会让节奏目标无意义。
+function buyDailyMax(save: Save, day: number, rng: Rng) {
+  for (const offer of SHOP.offers as unknown as Offer[]) {
     const { period, count } = offer.limit;
     const available =
       period === 'day' ||
       (period === 'save' && day === 1) ||
       (period === 'week' && (day - 1) % SHOP.periods.weekDays === 0) ||
       (period === 'month' && (day - 1) % SHOP.periods.monthlyCardDays === 0);
-    if (available) grant(save, offer.rewards, count);
+    if (available) {
+      for (let i = 0; i < count; i++) grantReward(save, offer.rewards, rng);
+      shopState(save).totalSpent += offer.price * count;
+    }
     if (offer.dailyRewards) grant(save, offer.dailyRewards, count);
   }
+  for (const tier of cumulativeStatus(save).filter((t) => t.reached && !t.claimed)) {
+    claimCumulative(save, tier.amount, rng);
+  }
+  for (const id of bestFormation(save)) if (id) equipBest(save, id);
 }
 
-function fundChapter(save: Save, chapter: number) {
-  for (const offer of SHOP.offers as Offer[]) {
+function fundChapter(save: Save, chapter: number, rng: Rng) {
+  for (const offer of SHOP.offers as unknown as Offer[]) {
     for (const milestone of offer.milestones ?? []) {
-      if (milestone.chapter === chapter) grant(save, milestone.rewards, offer.limit.count);
+      if (milestone.chapter === chapter) {
+        for (let i = 0; i < offer.limit.count; i++) grantReward(save, milestone.rewards, rng);
+      }
     }
   }
+  for (const id of bestFormation(save)) if (id) equipBest(save, id);
 }
 
 function simulate(buyMax: boolean) {
@@ -124,32 +142,39 @@ function simulate(buyMax: boolean) {
   const day7SSR: number[] = [];
   for (let p = 0; p < PLAYERS; p++) {
     const rng = mulberry32(SEED_BASE + p);
+    // 掉落/礼包装备/强化暴击用独立随机流，不扰动抽卡与战斗的基线随机流
+    const dropRng = mulberry32((SEED_BASE + p) ^ 0x9e3779b9);
     const save = newSave(0);
     let nextStage = 0;
     for (let day = 1; day <= DAYS; day++) {
       const signIn = DAILY.signInRewards[(day - 1) % DAILY.signInRewards.length] as Partial<Reward>;
       grant(save, { coins: signIn.coins ?? 0, ingots: signIn.ingots ?? 0 });
-      if (buyMax) buyDailyMax(save, day);
+      if (buyMax) buyDailyMax(save, day, dropRng);
       else save.ingots += BALANCE.simAssumptions.f2pDailyIngots;
-      spend(save, rng);
+      spend(save, rng, dropRng);
       let runs = BALANCE.simAssumptions.dailyStageRuns;
       while (runs > 0 && nextStage < STAGES.length) {
         runs--;
-        if (!tryStage(save, nextStage, rng)) break;
+        if (!tryStage(save, nextStage, rng, dropRng)) break;
         const stage = STAGES[nextStage++];
         const { chapter } = stage;
         stageDays.get(stage.id)?.push(day);
         if (STAGES[nextStage]?.chapter !== chapter) {
           stats.get(chapter)!.push(day);
-          if (buyMax) fundChapter(save, chapter);
+          if (buyMax) fundChapter(save, chapter, dropRng);
         }
-        spend(save, rng);
+        spend(save, rng, dropRng);
       }
       if (runs > 0 && nextStage > 0) {
-        // 已通关扫荡必定发放重复奖励，不能用重新模拟战斗代替。
-        grant(save, STAGES[nextStage - 1].rewards, runs);
+        // 已通关扫荡必定发放重复奖励，不能用重新模拟战斗代替。VIP 扫荡加成与扫荡掉装入模。
+        const bonus = 1 + (buyMax ? vipLevel(save).perks.sweepBonusPct : 0);
+        const stage = STAGES[nextStage - 1];
+        save.coins += Math.round(stage.rewards.coins * bonus) * runs;
+        save.ingots += Math.round(stage.rewards.ingots * bonus) * runs;
+        for (let i = 0; i < runs; i++) rollDrop(save, dropRng, 'sweep', stage.chapter);
+        for (const id of bestFormation(save)) if (id) equipBest(save, id);
       }
-      spend(save, rng);
+      spend(save, rng, dropRng);
       if (day === 7) {
         day7Power.push(teamPower(save));
         day7SSR.push(Object.keys(save.heroes).filter((id) => heroDef(id).rarity === 'SSR').length);
