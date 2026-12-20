@@ -57,6 +57,78 @@
         "hp": 0.1,
         "def": 0.07
       }
+    },
+    {
+      "id": "wei_vanguard",
+      "name": "魏营铁壁",
+      "tag": "魏营铁壁",
+      "minMembers": 2,
+      "bonus": {
+        "def": 0.05
+      }
+    },
+    {
+      "id": "wei_council",
+      "name": "魏庭筹略",
+      "tag": "魏庭筹略",
+      "minMembers": 2,
+      "bonus": {
+        "atk": 0.04
+      }
+    },
+    {
+      "id": "shu_north",
+      "name": "汉中星火",
+      "tag": "汉中星火",
+      "minMembers": 2,
+      "bonus": {
+        "hp": 0.05
+      }
+    },
+    {
+      "id": "wu_rapid",
+      "name": "吴郡飞羽",
+      "tag": "吴郡飞羽",
+      "minMembers": 2,
+      "bonus": {
+        "atk": 0.04
+      }
+    },
+    {
+      "id": "wu_ward",
+      "name": "江左音书",
+      "tag": "江左音书",
+      "minMembers": 2,
+      "bonus": {
+        "hp": 0.05
+      }
+    },
+    {
+      "id": "frontier",
+      "name": "乱世锋影",
+      "tag": "乱世锋影",
+      "minMembers": 2,
+      "bonus": {
+        "atk": 0.04
+      }
+    },
+    {
+      "id": "field_medic",
+      "name": "济世问方",
+      "tag": "济世问方",
+      "minMembers": 2,
+      "bonus": {
+        "def": 0.05
+      }
+    },
+    {
+      "id": "roaming",
+      "name": "青崖行旅",
+      "tag": "青崖行旅",
+      "minMembers": 2,
+      "bonus": {
+        "hp": 0.05
+      }
     }
   ]
 }

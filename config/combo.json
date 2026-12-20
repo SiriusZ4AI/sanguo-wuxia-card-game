@@ -4,7 +4,7 @@
   "controlRounds": 1,
   "controlTargets": 2,
   "troops": {
-    "bonus": 0.04,
+    "bonus": 0.12,
     "beats": {
       "骑兵": "弓兵",
       "弓兵": "步兵",
@@ -26,10 +26,10 @@
       "minMembers": 2,
       "name": "同袍长歌",
       "effect": "heal_guard",
-      "multiplier": 0.33,
-      "secondary": 0.12,
-      "firstRound": 5,
-      "cooldown": 7
+      "multiplier": 0.22,
+      "secondary": 0.1,
+      "firstRound": 3,
+      "cooldown": 5
     },
     {
       "id": "five_tigers",
@@ -37,10 +37,10 @@
       "minMembers": 3,
       "name": "踏阵齐鸣",
       "effect": "blast",
-      "multiplier": 0.31,
-      "secondary": 0,
-      "firstRound": 5,
-      "cooldown": 7
+      "multiplier": 0.21,
+      "secondary": 0.0,
+      "firstRound": 2,
+      "cooldown": 5
     },
     {
       "id": "five_generals",
@@ -48,10 +48,10 @@
       "minMembers": 2,
       "name": "铁城折锋",
       "effect": "control",
-      "multiplier": 0.22,
-      "secondary": 0.18,
-      "firstRound": 5,
-      "cooldown": 7
+      "multiplier": 0.15,
+      "secondary": 0.14,
+      "firstRound": 2,
+      "cooldown": 5
     },
     {
       "id": "river_twins",
@@ -59,10 +59,10 @@
       "minMembers": 2,
       "name": "江涛照影",
       "effect": "blast",
-      "multiplier": 0.36,
-      "secondary": 0,
-      "firstRound": 5,
-      "cooldown": 7
+      "multiplier": 0.24,
+      "secondary": 0.0,
+      "firstRound": 3,
+      "cooldown": 5
     },
     {
       "id": "river_commanders",
@@ -70,10 +70,10 @@
       "minMembers": 2,
       "name": "三帆两岸",
       "effect": "control",
-      "multiplier": 0.25,
-      "secondary": 0.16,
-      "firstRound": 5,
-      "cooldown": 7
+      "multiplier": 0.17,
+      "secondary": 0.13,
+      "firstRound": 3,
+      "cooldown": 5
     },
     {
       "id": "listening_rain",
@@ -81,10 +81,98 @@
       "minMembers": 2,
       "name": "风檐送雨",
       "effect": "heal_guard",
-      "multiplier": 0.31,
-      "secondary": 0.12,
-      "firstRound": 5,
-      "cooldown": 7
+      "multiplier": 0.21,
+      "secondary": 0.1,
+      "firstRound": 3,
+      "cooldown": 5
+    },
+    {
+      "id": "wei_vanguard",
+      "tag": "魏营铁壁",
+      "minMembers": 2,
+      "name": "横刀守夜",
+      "effect": "heal_guard",
+      "multiplier": 0.17,
+      "secondary": 0.07,
+      "firstRound": 3,
+      "cooldown": 5
+    },
+    {
+      "id": "wei_council",
+      "tag": "魏庭筹略",
+      "minMembers": 2,
+      "name": "深谋锁阵",
+      "effect": "control",
+      "multiplier": 0.18,
+      "secondary": 0.09,
+      "firstRound": 3,
+      "cooldown": 5
+    },
+    {
+      "id": "shu_north",
+      "tag": "汉中星火",
+      "minMembers": 2,
+      "name": "星照关山",
+      "effect": "control",
+      "multiplier": 0.18,
+      "secondary": 0.09,
+      "firstRound": 3,
+      "cooldown": 5
+    },
+    {
+      "id": "wu_rapid",
+      "tag": "吴郡飞羽",
+      "minMembers": 2,
+      "name": "惊潮破浪",
+      "effect": "blast",
+      "multiplier": 0.17,
+      "secondary": 0,
+      "firstRound": 3,
+      "cooldown": 5
+    },
+    {
+      "id": "wu_ward",
+      "tag": "江左音书",
+      "minMembers": 2,
+      "name": "弦护青烽",
+      "effect": "heal_guard",
+      "multiplier": 0.16,
+      "secondary": 0.07,
+      "firstRound": 3,
+      "cooldown": 5
+    },
+    {
+      "id": "frontier",
+      "tag": "乱世锋影",
+      "minMembers": 2,
+      "name": "影落辕门",
+      "effect": "blast",
+      "multiplier": 0.18,
+      "secondary": 0,
+      "firstRound": 3,
+      "cooldown": 5
+    },
+    {
+      "id": "field_medic",
+      "tag": "济世问方",
+      "minMembers": 2,
+      "name": "回春定脉",
+      "effect": "heal_guard",
+      "multiplier": 0.15,
+      "secondary": 0.07,
+      "firstRound": 3,
+      "cooldown": 5
+    },
+    {
+      "id": "roaming",
+      "tag": "青崖行旅",
+      "minMembers": 2,
+      "name": "青崖夜渡",
+      "effect": "blast",
+      "multiplier": 0.17,
+      "secondary": 0,
+      "firstRound": 3,
+      "cooldown": 5
     }
   ]
 }
