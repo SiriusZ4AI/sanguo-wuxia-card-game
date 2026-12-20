@@ -1,3 +1,4 @@
+import { awardEliteVictory, ELITE_STAGES, eliteUnlocked } from '../src/core/elite';
 import { collectionBonus } from '../src/core/collection';
 import { applyReward } from '../src/core/daily';
 import { ARTIFACT } from '../src/core/artifact';
@@ -11,7 +12,7 @@ import IDLE from '../config/idle.json';
 /** 固定种子：不充值 vs 按商城配置买满（假钱）。 */
 import { BALANCE, DAILY, EQUIPMENT, GACHA, STAGES, heroDef} from '../src/core/data';
 import { pull} from '../src/core/gacha';
-import { stageEnemyFormation, playerFormation, runBattle} from '../src/core/battle';
+import { stageEnemyFormation, playerFormation, runBattle, makeCombatant} from '../src/core/battle';
 import { levelUpCost, powerOf} from '../src/core/progression';
 import { mulberry32, type Rng} from '../src/core/rng';
 import { newSave} from '../src/core/save';
@@ -23,6 +24,7 @@ import { claimCumulative, cumulativeStatus, grantReward, shopState, vipLevel } f
 
 declare const process: { argv: string[] };
 const TRAINING_MAX = process.argv.includes('--all-training');
+const WITH_ELITES = process.argv.includes('--with-elites');
 const WITH_TRAINING = !process.argv.includes('--legacy-economy');
 const WITH_DUNGEONS = process.argv.includes('--with-dungeons');
 const DUNGEON_CEILING = process.argv.includes('--dungeon-ceiling');
@@ -185,6 +187,17 @@ function simulate(buyMax: boolean) {
           if (buyMax) fundChapter(save, chapter, dropRng);
         }
         spend(save, rng, dropRng);
+      }
+      if (WITH_ELITES && runs > 0) {
+        const elite = ELITE_STAGES.find(e => e.chapter >= 4 && eliteUnlocked(save,e.id) && !save.eliteCleared?.includes(e.id));
+        if (elite) {
+          // Optional first clears compete with spare runs; never farm a repeat elite in this scenario.
+          runs--;
+          const eliteRng=mulberry32(SEED_BASE+p*100000+day*100+91);
+          const fighters=playerFormation({...save,formation:bestFormation(save)});
+          const result=runBattle(fighters,elite.enemies.map((id,i)=>makeCombatant(id,elite.enemyLevel,'enemy',i)),eliteRng);
+          if (result.win) awardEliteVictory(save,elite.id,eliteRng);
+        }
       }
       if (WITH_DUNGEONS && (DUNGEON_CEILING || runs > 0)) {
         const chapter = getHighestClearedChapter(save.clearedStages);
