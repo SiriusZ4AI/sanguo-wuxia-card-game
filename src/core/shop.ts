@@ -1,5 +1,6 @@
 import shopJson from '../../config/shop.json';
 import { applyReward, todayKey, type Reward } from './daily';
+import { grantStamina } from './stamina';
 import { grantEquipment, pieceName, type BagItem, type QualityId } from './equipment';
 import { mulberry32, type Rng } from './rng';
 import type { SaveData } from './types';
@@ -100,8 +101,8 @@ export function vipLevel(save: SaveData): { level: number; nextThreshold: number
 }
 
 /** 发放一份奖励（含装备/称号/头像框），返回到手的装备件（给 UI 播报）。 */
-export function grantReward(save: SaveData, reward: Reward, rng: Rng = mulberry32(Date.now() % 2147483647)): BagItem[] {
-  applyReward(save, reward);
+export function grantReward(save: SaveData, reward: Reward, rng: Rng = mulberry32(Date.now() % 2147483647), now = Date.now()): BagItem[] {
+  applyReward(save, reward, now);
   const state = shopState(save);
   if (reward.title && !state.titles.includes(reward.title)) {
     state.titles.push(reward.title);
@@ -170,7 +171,7 @@ export function buyOffer(save: SaveData, offerId: string, now = Date.now(), rng?
   state.purchases[key] = (state.purchases[key] ?? 0) + 1;
   const paid = Math.max(1, Math.round(offer.price * (1 - vipLevel(save).perks.shopDiscountPct)));
   state.totalSpent += paid;
-  const items = grantReward(save, offer.rewards as Reward, rng);
+  const items = grantReward(save, offer.rewards as Reward, rng, now);
   if (offerId === 'monthly_card') {
     state.monthlyCardUntil = Math.max(state.monthlyCardUntil, now) + SHOP.periods.monthlyCardDays * 86_400_000;
   }
@@ -195,9 +196,9 @@ export function equipItemLabel(item: BagItem): string {
 export function claimVipDaily(save: SaveData, now = Date.now()): number | null {
   const state = shopState(save);
   const amount = vipLevel(save).perks.dailyExtraStamina;
-  if (amount <= 0 || state.vipDailyLastClaim === todayKey(now)) return null;
+  if (amount <= 0 || state.vipDailyLastClaim >= todayKey(now)) return null;
+  grantStamina(save, amount, now);
   state.vipDailyLastClaim = todayKey(now);
-  save.stamina += amount;
   return amount;
 }
 
@@ -209,7 +210,7 @@ export function claimMonthlyDaily(save: SaveData, now = Date.now()): Reward | nu
   const offer = SHOP.offers.find((o) => o.id === 'monthly_card');
   const reward = (offer && 'dailyRewards' in offer ? offer.dailyRewards : {}) as Reward;
   state.monthlyCardLastClaim = todayKey(now);
-  applyReward(save, reward);
+  applyReward(save, reward, now);
   return reward;
 }
 

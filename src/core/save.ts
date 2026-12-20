@@ -1,3 +1,4 @@
+import { normalizeStamina } from './stamina';
 import { BASE_SKILL_LEVEL, MAX_SKILL_LEVEL } from './skills';
 import { newDungeonState, restoreDungeonState } from './dungeons';
 import { newActivityState, restoreActivityState } from './activity';
@@ -53,6 +54,7 @@ export function newSave(now = Date.now()): SaveData {
     achievements: newAchievementState(),
     boss: newBossState(),
     stamina: DAILY.stamina.max,
+    staminaReserve: 0,
     staminaUpdatedAt: now,
     staminaBuys: { date: '', count: 0 },
     signIn: { lastDate: '', totalDays: 0 },
@@ -112,7 +114,7 @@ export function migrateSave(raw: unknown): SaveData {
     gacha: { ...base.gacha, ...(data.gacha ?? {}) },
     sevenDay: data.version >= 16 ? restoreSevenDay(data.sevenDay) : { claimed: [] },
     gachaHistory: data.version >= 15 ? restoreGachaHistory(data.gachaHistory) : [],
-    stamina: data.stamina ?? base.stamina,
+    ...normalizeStamina(data.stamina ?? base.stamina, data.version >= 19 ? data.staminaReserve : undefined),
     staminaUpdatedAt: data.staminaUpdatedAt ?? base.staminaUpdatedAt,
     staminaBuys: data.staminaBuys ?? base.staminaBuys,
     signIn: data.signIn ?? base.signIn,

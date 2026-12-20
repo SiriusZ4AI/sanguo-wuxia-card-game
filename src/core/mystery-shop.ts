@@ -1,7 +1,8 @@
 import config from '../../config/mystery-shop.json';
 import exchange from '../../config/exchange.json';
 import { getHighestClearedChapter } from './achievements';
-import { applyReward, refreshStamina, type Reward } from './daily';
+import { applyReward, type Reward } from './daily';
+import { staminaGrantPreview } from './stamina';
 import { DAILY, GACHA } from './data';
 import { todayKey } from './day-key';
 import { actionRng, pick, type Rng } from './rng';
@@ -92,9 +93,13 @@ function projectMysteryShop(save: SaveData, now: number) {
   const clockBlocked = !Number.isFinite(nextRefreshAt) || now < save.createdAt || (!!previous && date < previous.date);
   const canOpen = unlocked && !clockBlocked;
   const state = canOpen ? (previous?.date === date ? previous : { date, seed: rackSeed(save, date), bought: [] }) : null;
-  const slots = state ? rack(state).map((slot) => ({ ...slot,
-    affordable: save[slot.currency] >= slot.price, canBuy: !slot.bought && save[slot.currency] >= slot.price,
-    reward: { [slot.item]: slot.amount } as Reward })) : [];
+  const slots = state ? rack(state).map((slot) => {
+    const stamina = slot.item === 'stamina' ? staminaGrantPreview(save, slot.amount, now) : null;
+    const affordable = save[slot.currency] >= slot.price;
+    const reserveBlocked = stamina?.purchaseAllowed === false;
+    return { ...slot, stamina, affordable, reserveBlocked, canBuy: !slot.bought && affordable && !reserveBlocked,
+      reward: { [slot.item]: slot.amount } as Reward };
+  }) : [];
   return { date, nextRefreshAt, unlocked, unlockChapter: config.unlockChapter, clockBlocked,
     refreshRemaining: config.manualRefreshes, slots, hasRedDot: false, state };
 }
@@ -119,9 +124,8 @@ export function buyMysteryShop(save: SaveData, expectedDate: string, slotId: str
   if (!view.state || expectedDate !== view.date) return null;
   const slot = view.slots.find((row) => row.slotId === slotId && row.id === offerId && row.canBuy);
   if (!slot) return null;
-  if (slot.item === 'stamina') refreshStamina(save, now);
+  applyReward(save, slot.reward, now);
   save[slot.currency] -= slot.price;
-  applyReward(save, slot.reward);
   save.mysteryShop = { ...view.state, bought: [...view.state.bought, slotId] };
-  return { slotId, offerId, currency: slot.currency, price: slot.price, reward: slot.reward };
+  return { slotId, offerId, currency: slot.currency, price: slot.price, reward: slot.reward, stamina: slot.stamina };
 }

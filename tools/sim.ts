@@ -1,6 +1,8 @@
 import { awardEliteVictory, ELITE_STAGES, eliteUnlocked } from '../src/core/elite';
 import { collectionBonus } from '../src/core/collection';
 import { applyReward, todayKey } from '../src/core/daily';
+import { refreshStamina, spendStamina, staminaStatus } from '../src/core/stamina';
+import { recycleFullStarShards, shardRecycleStatus } from '../src/core/exchange';
 import { battlePassStatus, claimAllBattlePass, unlockPaidBattlePass } from '../src/core/battle-pass';
 import { BATTLE_PASS, syncBattlePass } from '../src/core/battle-pass-progress';
 import { ARTIFACT } from '../src/core/artifact';
@@ -26,7 +28,7 @@ import type { SaveData} from '../src/core/types';
 
 import SHOP from '../config/shop.json';
 import { equipBest, enhanceCostFor, enhancePiece, rollDrop } from '../src/core/equipment';
-import { claimCumulative, cumulativeStatus, grantReward, shopState, vipLevel } from '../src/core/shop';
+import { claimCumulative, claimVipDaily, cumulativeStatus, grantReward, shopState, vipLevel } from '../src/core/shop';
 
 declare const process: { argv: string[] };
 const upSimShift = Number(process.argv.find((arg) => arg.startsWith('--up-shift='))?.split('=')[1] ?? 0);
@@ -50,6 +52,9 @@ const MYSTERY_CEILING = process.argv.includes('--mystery-supply-ceiling');
 const MYSTERY_BUY = process.argv.includes('--with-mystery-shop');
 const MYSTERY_SCENARIO = MYSTERY_CEILING || MYSTERY_BUY || process.argv.includes('--mystery-shop-baseline');
 const PAIRED_ECONOMY = process.argv.includes('--paired-economy');
+const OVERFLOW_SIM = process.argv.includes('--with-wallet-overflow') || process.argv.includes('--wallet-overflow-baseline');
+const OVERFLOW_BASELINE = process.argv.includes('--wallet-overflow-baseline');
+const OVERFLOW_WEEKENDS = process.argv.includes('--wallet-overflow-weekend-pressure');
 const BATTLE_OPTIONS = { signatureSkills: !process.argv.includes('--without-signature-skills') };
 const SIGNATURE_STAR_STRESS = process.argv.includes('--signature-star-stress') || process.argv.includes('--signature-star-stress-early');
 const STRESS_EARLY = process.argv.includes('--signature-star-stress-early');
@@ -164,7 +169,7 @@ function grant(save: Save, rewards: Reward, count = 1) {
 
 // 买满组口径：每天买满限购礼包（含累充阶梯随礼包消费自动领取、VIP 扫荡加成），
 // 不含任意金额充值——假钱无上限，充多少全看玩家，纳入模拟会让节奏目标无意义。
-function buyDailyMax(save: Save, day: number, rng: Rng) {
+function buyDailyMax(save: Save, day: number, rng: Rng, now: number) {
   for (const offer of SHOP.offers as unknown as Offer[]) {
     const { period, count } = offer.limit;
     const available =
@@ -173,7 +178,7 @@ function buyDailyMax(save: Save, day: number, rng: Rng) {
       (period === 'week' && (day - 1) % SHOP.periods.weekDays === 0) ||
       (period === 'month' && (day - 1) % SHOP.periods.monthlyCardDays === 0);
     if (available) {
-      for (let i = 0; i < count; i++) grantReward(save, offer.rewards, rng);
+      for (let i = 0; i < count; i++) grantReward(save, offer.rewards, rng, now);
       shopState(save).totalSpent += offer.price * count;
     }
     if (offer.dailyRewards) grant(save, offer.dailyRewards, count);
@@ -202,6 +207,7 @@ function simulate(buyMax: boolean) {
   let chapter4EntryCount = 0;
   let hasThreeStars = 0, hasFiveStars = 0, castThree = 0, castFive = 0;
   let sevenDayEligible = 0;
+  let overflowLost = 0, overflowSpent = 0, overflowAtEnd = 0, recycled = 0;
   let passXpAtFirstEnd = 0;
   const mystery = { visible: 0, bought: 0, coins: 0, ingots: 0, tickets: 0, shardChoice: 0, artifactShards: 0, skillBooks: 0, artifactMaterials: 0, stamina: 0 };
   const day7Power: number[] = [];
@@ -221,8 +227,16 @@ function simulate(buyMax: boolean) {
       const signIn = DAILY.signInRewards[(day - 1) % DAILY.signInRewards.length] as Partial<Reward>;
       grant(save, { coins: signIn.coins ?? 0, ingots: signIn.ingots ?? 0 });
       if (SEVEN_DAY_SCENARIO) save.signIn.totalDays++;
-      if (buyMax) buyDailyMax(save, day, dropRng);
+      if (OVERFLOW_SIM) refreshStamina(save, now);
+      if (buyMax) {
+        buyDailyMax(save, day, dropRng, now);
+        if (OVERFLOW_SIM) claimVipDaily(save, now);
+      }
       else save.ingots += BALANCE.simAssumptions.f2pDailyIngots;
+      if (OVERFLOW_SIM && OVERFLOW_BASELINE) {
+        overflowLost += save.staminaReserve;
+        save.staminaReserve = 0;
+      }
       let staminaFromShop = 0;
       if (MYSTERY_SCENARIO) {
         const shelf = mysteryShopStatus(save, now);
@@ -232,7 +246,7 @@ function simulate(buyMax: boolean) {
           if (!MYSTERY_BUY && !MYSTERY_CEILING) break;
           const purchase = MYSTERY_CEILING ? null : buyMysteryShop(save, shelf.date, slot.slotId, slot.id, now);
           if (!purchase && !MYSTERY_CEILING) continue;
-          if (MYSTERY_CEILING) applyReward(save, slot.reward);
+          if (MYSTERY_CEILING) applyReward(save, slot.reward, now);
           if (purchase) mystery[purchase.currency] += purchase.price;
           mystery.bought++;
           mystery[slot.item] += slot.amount;
@@ -241,6 +255,21 @@ function simulate(buyMax: boolean) {
       }
       spend(save, rng, dropRng, now);
       let runs = BALANCE.simAssumptions.dailyStageRuns + Math.floor(staminaFromShop / DAILY.stamina.stageCost);
+      if (OVERFLOW_SIM) {
+        if (OVERFLOW_BASELINE) {
+          overflowLost += save.staminaReserve;
+          save.staminaReserve = 0;
+        }
+        // Standard cadence is unchanged. Pressure: two long sessions/week try up to 24
+        // actions versus 20 naturally banked at morning session start (no regen mid-session).
+        if (OVERFLOW_WEEKENDS && (day % 7 === 6 || day % 7 === 0)) runs = 24;
+        const wallet = staminaStatus(save, now);
+        runs = Math.min(runs, Math.floor(wallet.total / DAILY.stamina.stageCost));
+        const previousReserve = save.staminaReserve;
+        // This simulation allocates the session budget to campaign, dungeons and sweeps.
+        if (runs) spendStamina(save, runs * DAILY.stamina.stageCost, now);
+        overflowSpent += previousReserve - save.staminaReserve;
+      }
       while (runs > 0 && nextStage < STAGES.length) {
         runs--;
         const stageRng = PAIRED_ECONOMY ? mulberry32(SEED_BASE + p * 100000 + day * 100 + nextStage) : rng;
@@ -341,11 +370,22 @@ function simulate(buyMax: boolean) {
         }
         if (pass.endsAt <= now + DAY_MS && day <= BATTLE_PASS.seasonDays) passXpAtFirstEnd += pass.xp;
       }
+      if (OVERFLOW_SIM && !OVERFLOW_BASELINE) {
+        for (const id of Object.keys(save.heroes)) {
+          const view = shardRecycleStatus(save, id);
+          if (!view.canRecycle) continue;
+          const trade = recycleFullStarShards(save, id, view.maxTradeUnits, view.available);
+          if (!trade.ok) continue;
+          recycled += trade.received;
+          Object.assign(save, trade.save);
+        }
+      }
       if (day === 7) {
         day7Power.push(teamPower(save));
         day7SSR.push(Object.keys(save.heroes).filter((id) => heroDef(id).rarity === 'SSR').length);
       }
     }
+    if (OVERFLOW_SIM) overflowAtEnd += save.staminaReserve;
     if (signatures.has(3)) castThree++;
     if (signatures.has(5)) castFive++;
     const finalFormation = bestFormation(save);
@@ -361,7 +401,7 @@ function simulate(buyMax: boolean) {
     chapters: [...stats].map(([chapter, days]) => ({
       chapter, medianDay: median(days, PLAYERS), rate: Math.round(days.length / PLAYERS * 100),
     })),
-    hasThreeStars, hasFiveStars, castThree, castFive,
+    hasThreeStars, hasFiveStars, castThree, castFive, overflowLost, overflowSpent, overflowAtEnd, recycled,
     sevenDayEligible,
     passXpAtFirstEnd,
     mystery,
@@ -394,6 +434,7 @@ for (const buyMax of [false, true]) {
   const r = simulate(buyMax);
   console.log(`\n[${buyMax ? '每天买满限购（模拟）' : '不充值'}] ${PLAYERS} 人 × ${DAYS} 天`);
   console.log(` 专属技能质变：${BATTLE_OPTIONS.signatureSkills ? '开' : '关'}；末日主力至少一名 3/5 星：${r.hasThreeStars}/${r.hasFiveStars} 人（未含压力投影）；在主线战报实际触发 3/5 星：${r.castThree}/${r.castFive} 人`);
+  if (OVERFLOW_SIM) console.log(` 体力储备（每人平均）：旧版截断损失 ${(r.overflowLost / PLAYERS).toFixed(1)}，动用储备 ${(r.overflowSpent / PLAYERS).toFixed(1)}，期末储备 ${(r.overflowAtEnd / PLAYERS).toFixed(1)}；回收自选碎片合计 ${r.recycled}`);
   r.chapters.forEach((c) => console.log(` 第 ${c.chapter} 章：中位第 ${c.medianDay ?? ('>' + DAYS)} 天推完（${DAYS} 天内完成率 ${c.rate}%）`));
   if (SEVEN_DAY_SCENARIO) console.log(` 七日所有目标达成：${r.sevenDayEligible}/${PLAYERS}（模型不额外回刷）`);
   if (PASS_SCENARIO) console.log(` 首期结束平均战令经验：${Math.round(r.passXpAtFirstEnd / PLAYERS)}`);
