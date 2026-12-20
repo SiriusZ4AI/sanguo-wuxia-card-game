@@ -23,6 +23,7 @@ import { battlePassStatus, claimAllBattlePass, claimBattlePass, unlockPaidBattle
 import { buyMysteryShop, mysteryShopStatus, visitMysteryShop } from './core/mystery-shop';
 import { staminaPurchaseStatus, staminaStatus } from './core/stamina';
 import { challengeWeekendDungeon, visitWeekendDungeon, weekendDungeonStatus } from './core/weekend-dungeon';
+import { aiLeaderboardStatus, visitAiLeaderboard, type AiBoard } from './core/ai-leaderboard';
 import { enemyFormation, makeCombatant, playerFormation, runBattle, stageEnemyFormation, type BattleResult } from './core/battle';
 import { bossView, challengeBoss, claimBossReward } from './core/boss';
 import { achievementProgress, claimAchievement, recordAchievementBattle } from './core/achievements';
@@ -45,7 +46,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.5.9';
+export const GAME_VERSION = '1.6.0';
 let vibrateOn = localStorage.getItem('sanguo-vibrate') !== '0';
 function buzz(pattern: number | number[]) {
   if (vibrateOn && 'vibrate' in navigator) { try { navigator.vibrate(pattern); } catch { /* 不支持则忽略 */ } }
@@ -82,6 +83,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 type Tab = 'home' | 'campaign' | 'heroes' | 'summon' | 'more';
 let tab: Tab = 'home';
 let sub: string | null = null;
+let leaderboardBoard: AiBoard = 'power';
 function navigate(t: Tab, s: string | null = null) { tab = t; sub = s; detailHero = null; equipView = null; codexView = null; }
 let selectedSlot = 0;
 let detailHero: string | null = null;
@@ -456,6 +458,7 @@ function viewMoreHub(): string {
     ${hubEntry('more:daily', '日', '日常', save.signIn.lastDate === todayKey() ? '今日已签到 · 任务/挂机/体力' : '今日未签到 · 任务/挂机/体力', 'daily')}
     ${hubEntry('more:activity', '活', '每日活跃度', `${activity.points}/100 点${activity.chests.some((c) => c.claimable) ? ' · 宝箱可领' : ''}`, 'activity')}
     ${hubEntry('more:achievements', '成', '成就', achClaimable ? `${achClaimable} 项可领取` : '45 项长线目标', 'achievements')}
+    ${(() => { const lb = aiLeaderboardStatus(save); return hubEntry('more:leaderboard', '榜', '江湖风云榜', `单机模拟 · 战力第 ${lb.boards.power.playerRank} 名 · 塔第 ${lb.boards.tower.playerRank} 名`); })()}
     ${hubEntry('more:exchange', '兑', '货币兑换', '固定汇率 · 碎片回收')}
     ${hubEntry('more:settings', '设', '存档与设置', '导出/导入 · 音效 · 关于' + (GM ? ' · GM' : ''))}
   </div>`;
@@ -492,6 +495,7 @@ function viewRoute(): string {
     case 'daily': return subPage('日常', viewDaily());
     case 'activity': return subPage('每日活跃度', viewActivity());
     case 'achievements': return subPage('成就', viewAchievements());
+    case 'leaderboard': return subPage('江湖风云榜', viewLeaderboard());
     case 'exchange': return subPage('货币兑换', viewExchange());
     case 'settings': return subPage('存档与设置', viewMore());
     default: return viewMoreHub();
@@ -554,6 +558,7 @@ function viewHome(): string {
     ${gotoEntry('campaign:boss', '讨', '讨伐首领', `${boss.boss.name} · 剩 ${boss.attemptsLeft} 刀${boss.rank ? ` · 第 ${boss.rank} 名` : ''}`, 'boss')}
     ${gotoEntry('campaign:dungeons', '材', '材料副本', `今日剩 ${dungeonLeft} 次 · 教习札 ${dungeons.trainingCredits}`)}
     ${(() => { const w = weekendDungeonStatus(save); return gotoEntry('campaign:weekend', '周', '周末三路会试', !w.unlocked ? `通关第 ${w.unlockChapter} 章开放` : w.claimedRoute ? '本周已领一箱' : w.open ? `开放中 · 剩 ${w.remaining} 次 · 缺哪种选哪路` : '周六开门 · 一周一箱按缺口选'); })()}
+    ${(() => { const lb = aiLeaderboardStatus(save); return gotoEntry('more:leaderboard', '榜', '江湖风云榜', `单机模拟 · 战力第 ${lb.boards.power.playerRank} · 竞技第 ${lb.boards.arena.playerRank}`); })()}
     ${gotoEntry('more:activity', '活', '活跃度', `${activity.points}/100 点${activity.chests.some((c) => c.claimable) ? ' · 宝箱可领' : ''}`, 'activity')}
     ${gotoEntry('more:achievements', '成', '成就', `${achievementProgress(save).filter((a) => a.claimable).length} 项可领取`, 'achievements')}
   </div>
@@ -645,6 +650,39 @@ function viewWeekendDungeon(): string {
       </div></div>`;
   }).join('');
   return head + cards + `<p class="muted">三路奖励只取其一：技能书 / 自选碎片 / 神兵碎片，缺哪种选哪路；周常产量只占对应材料本周供给的一小部分，不替代每日材料本。</p>`;
+}
+
+function viewLeaderboard(): string {
+  const now = Date.now();
+  if (visitAiLeaderboard(save, now)) persist();
+  const lb = aiLeaderboardStatus(save, now);
+  const meta: Record<AiBoard, { name: string; unit: string; hint: string }> = {
+    power: { name: '战力榜', unit: '战力', hint: '只算当前上阵阵容（含神兵与图鉴加成），换上主力立刻变' },
+    tower: { name: '试炼塔榜', unit: '层', hint: '只看已通最高层，推塔即涨' },
+    arena: { name: '竞技榜', unit: '分', hint: '读竞技场真实积分与段位；榜中人物只标参考流派，不可约战' },
+  };
+  const board = lb.boards[leaderboardBoard];
+  const m = meta[leaderboardBoard];
+  const val = (v: number) => leaderboardBoard === 'tower' ? `${v} 层` : leaderboardBoard === 'arena' ? `${fmt(v)} 分` : fmt(v);
+  const rowHtml = (r: typeof board.rows[number]) => `<div class="card${r.isPlayer ? ' lb-me' : ''}" style="padding:10px 14px"><div class="row">
+    <span class="lb-rank${r.rank <= 3 ? ' top' : ''}">${r.rank}</span>
+    <div class="grow"><b>${r.isPlayer ? '你（主公）' : esc(r.name)}</b>${r.isPlayer ? ' <span class="badge" style="color:var(--gold)">我的名次</span>' : ''}${r.division ? ` <span class="badge">${esc(r.division)}</span>` : ''}
+    ${leaderboardBoard === 'arena' && r.template ? `<div class="muted">参考流派：${esc(r.template.name)}（示意编队，非实战对手）</div>` : ''}</div>
+    <b>${val(r.value)}</b></div></div>`;
+  const top5 = board.rows.slice(0, 5);
+  const meInTop = board.playerRank <= 5;
+  const gapText = board.ahead
+    ? `还差 <b>${val(board.gapToPass)}</b> 追平「${esc(board.ahead.name)}」，超过它就升到第 ${board.playerRank - 1} 名${board.behind ? `；身后「${esc(board.behind.name)}」${val(board.behind.value)}` : ''}。`
+    : `当前第一，榜首就是你${board.behind ? `；第二名「${esc(board.behind.name)}」${val(board.behind.value)}` : ''}。`;
+  return `<div class="card"><div class="row"><div class="grow"><b>江湖风云榜</b> <span class="badge">${lb.label}</span>
+    <div class="muted">与讨伐首领同一批 ${lb.aiCount} 位江湖人物，随开档天数各自成长（第 ${lb.day + 1} 天 · 榜日 ${lb.effectiveDate}），不读你的充值与战力动态抬高。纯展示：无奖励、无红点、不用打榜。${lb.frozen ? '<br/>设备时间较早，继续显示上次榜日，人物数值冻结，你的真实值照常更新。' : ''}</div></div></div>
+    <div class="segmented" style="margin-top:10px">${(Object.keys(meta) as AiBoard[]).map((k) => `<button class="${leaderboardBoard === k ? 'on' : ''}" data-action="leaderboard-board" data-id="${k}">${meta[k].name} · 第 ${lb.boards[k].playerRank} 名</button>`).join('')}</div>
+    <div class="muted" style="margin-top:8px">${m.hint}。你的成绩 <b>${val(board.player.value)}</b>，第 <b>${board.playerRank}</b>/${board.rows.length} 名；${gapText}</div></div>
+  ${top5.map(rowHtml).join('')}
+  ${meInTop ? '' : `<div class="muted" style="text-align:center;margin:2px 0">···</div>${rowHtml(board.player)}`}
+  <details class="card"><summary style="cursor:pointer"><b>完整榜单（${board.rows.length} 人）</b><span class="muted"> 点开看全部名次</span></summary>
+  <div style="margin-top:10px">${board.rows.map(rowHtml).join('')}</div></details>
+  <p class="muted">三榜同一批人、不同口径：战力看阵容、塔看进度、竞技看积分，不合成总分。人物成长有快有慢、擅长不同，名次会自然互换；重新进页不会重抽。</p>`;
 }
 
 function viewStages(part: 'main' | 'elite' | 'tower' = 'main'): string {
@@ -1381,7 +1419,8 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
-<b>v${GAME_VERSION} 周末三路会试</b>：通关第 2 章开放的周常副本——本地周六 00:00 开门、周一 00:00 关门，三路任选一箱（4 技能书 / 2 自选碎片 / 8 神兵碎片，缺哪种选哪路），三路共用两次尝试、只领首胜一箱，每战 6 体力（储备可补差），输了可换路重试；不扫荡、不扣材料本次数、不计活跃/战令、不亮红点，错过不欠债。战役枢纽与大厅「江湖新事」有入口，工作日可先看阵容磨阵。老存档不补旧周。存档升 v20。<br/>
+<b>v${GAME_VERSION} 江湖风云榜</b>：新增 AI 玩家生态三榜——与讨伐首领同一批 36 位江湖人物（桥下半壶、霜瓦客等），随开档天数各自成长、擅长不同，战力/试炼塔/竞技三榜分开排，你的阵容战力、塔层与竞技积分实时插入名次，页面明示还差多少超过谁。固定标注「单机模拟 · 非真实玩家」：不联网、无奖励、无红点、不用打榜，竞技榜人物只标参考流派不可约战。大厅「江湖新事」与「更多」有入口。老存档直接按开档年龄看榜。存档升 v21。<br/>
+<b>v1.5.9 周末三路会试</b>：通关第 2 章开放的周常副本——本地周六 00:00 开门、周一 00:00 关门，三路任选一箱（4 技能书 / 2 自选碎片 / 8 神兵碎片，缺哪种选哪路），三路共用两次尝试、只领首胜一箱，每战 6 体力（储备可补差），输了可换路重试；不扫荡、不扣材料本次数、不计活跃/战令、不亮红点，错过不欠债。战役枢纽与大厅「江湖新事」有入口，工作日可先看阵容磨阵。老存档不补旧周。存档升 v20。<br/>
 <b>v1.5.8 体力储备与满星碎片回收</b>：体力奖励超过 120 上限的部分不再白丢，自动进「储备」——顶栏与日常页显示「当前/120 · 储备 N」，推图/扫荡/材料本先扣当前槽、不够自动用储备；自然恢复仍只到 120。元宝买体力与神秘商店体力格在储备偏多时会暂停出售（不扣款），有储备就不必再买体力包；VIP 每日体力与已购礼包照常全额到账。满星武将多余碎片在「更多-货币兑换」按 5:1 回收自选碎片，页面明示可回收、突破预留与最多可换份数，突破所需碎片不会被回收掉。老存档超过 120 的体力完整转入储备。存档升 v19。<br/>
 <b>v1.5.7 专属技能质变</b>：武将升到 3 星 / 5 星，专属技能发生形态变化，不只是倍率变大——单体/前排/后排技能三星追加溅射补刀（原倍率 22%），全体技能三星起给最快敌人减速（五星减速两名），群疗三星净化队友减速、五星额外护援减伤；五星各型再强化一档。武将详情技能区可看两档质变说明与解锁进度，升至 3/5 星演出会提示，战报会标注质变效果。普通敌人没有质变，竞技场带星对手同规则。存档不变。<br/>
 <b>v1.5.6 神秘商店</b>：通关第 1 章后开放，每天三格随机折扣货（铜钱格/元宝格/混合格：技能书、神兵材料、招募券、自选碎片、神兵碎片、体力），本地 00:00 自动换货、每格限购一次、不手动刷新、不亮红点；成交价不低于固定兑换与招募底价，按缺口选购即可，不必买齐。大厅「江湖新事」与「更多」有入口。老存档从今天的货架开始，不补历史。<br/>
@@ -1942,6 +1981,7 @@ app.addEventListener('click', (e) => {
   switch (action) {
     case 'tab': navigate(id as Tab); render(); break;
     case 'sub': sub = id || null; detailHero = null; equipView = null; codexView = null; render(); break;
+    case 'leaderboard-board': if (id === 'power' || id === 'tower' || id === 'arena') leaderboardBoard = id; render(); break;
     case 'sub-back': sub = null; detailHero = null; equipView = null; codexView = null; render(); break;
     case 'slot': selectedSlot = Number(id); render(); break;
     case 'detail': {

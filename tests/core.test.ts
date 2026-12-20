@@ -98,7 +98,7 @@ describe('第二批日常', () => {
       formation: ['guanyu', null, null, null, null], clearedStages: ['1-1'],
       gacha: { sinceSSR: 5, sinceSR: 2, totalPulls: 20 }, createdAt: 0 };
     const migrated = migrateSave(v1);
-    expect(migrated.version).toBe(20);
+    expect(migrated.version).toBe(21);
     expect(migrated.ingots).toBe(777);
     expect(migrated.heroes.guanyu.level).toBe(9);
     expect(migrated.stamina).toBe(DAILY.stamina.max);

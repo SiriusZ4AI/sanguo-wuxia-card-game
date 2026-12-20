@@ -548,3 +548,6 @@ h2[id]{scroll-margin-top:64px}
 .bp-cell{display:flex;flex-direction:column;gap:4px;align-items:flex-start;background:#0006;border:1px solid #5a482a;border-radius:10px;padding:8px 10px}
 .bp-cell.paid{border-color:var(--gold)}
 .bp-locked{opacity:.75}
+.lb-rank{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:var(--panel2,#2a2118);border:1px solid var(--line,#4a3a28);font-weight:700;flex:none}
+.lb-rank.top{color:var(--gold);border-color:var(--gold)}
+.lb-me{border-color:var(--gold);box-shadow:0 0 14px rgba(212,175,55,.25)}

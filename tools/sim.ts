@@ -1,3 +1,5 @@
+import { TOWER } from '../src/core/idle';
+import { AI_BOARDS, aiLeaderboardStatus, type AiBoard } from '../src/core/ai-leaderboard';
 import { challengeWeekendDungeon, weekendDungeonStatus, visitWeekendDungeon } from '../src/core/weekend-dungeon';
 import { awardEliteVictory, ELITE_STAGES, eliteUnlocked } from '../src/core/elite';
 import { collectionBonus } from '../src/core/collection';
@@ -16,13 +18,13 @@ import IDLE from '../config/idle.json';
 /** 固定种子：不充值 vs 按商城配置买满（假钱）。 */
 import { BALANCE, DAILY, EQUIPMENT, GACHA, STAGES, heroDef} from '../src/core/data';
 import { pull} from '../src/core/gacha';
-import { stageEnemyFormation, playerFormation, runBattle, makeCombatant} from '../src/core/battle';
+import { stageEnemyFormation, playerFormation, runBattle, makeCombatant, enemyFormation} from '../src/core/battle';
 import { levelUpCost, powerOf} from '../src/core/progression';
 import { mulberry32, type Rng} from '../src/core/rng';
 import { newSave} from '../src/core/save';
 import { buyMysteryShop, mysteryShopStatus, visitMysteryShop } from '../src/core/mystery-shop';
 import { DAY_MS, UP_POOL, WEEK_MS } from '../src/core/up-pool';
-import { playArena } from '../src/core/arena';
+import { ARENA, playArena } from '../src/core/arena';
 import { claimAllSevenDay, SEVEN_DAY, sevenDayStatus } from '../src/core/seven-day';
 import { chapterStarProgress, claimChapterStarChest, recordStageStars } from '../src/core/stage-stars';
 import type { SaveData} from '../src/core/types';
@@ -53,6 +55,8 @@ const MYSTERY_CEILING = process.argv.includes('--mystery-supply-ceiling');
 const MYSTERY_BUY = process.argv.includes('--with-mystery-shop');
 const MYSTERY_SCENARIO = MYSTERY_CEILING || MYSTERY_BUY || process.argv.includes('--mystery-shop-baseline');
 const PAIRED_ECONOMY = process.argv.includes('--paired-economy');
+const LEADERBOARD_REPORT = process.argv.includes('--ai-leaderboard-report');
+const BOARD_DAYS = [1, 7, 14, 28];
 const WITH_WEEKEND_DUNGEON = process.argv.includes('--with-weekend-dungeon');
 const WEEKEND_CEILING = process.argv.includes('--weekend-dungeon-ceiling');
 const OVERFLOW_SIM = process.argv.includes('--with-wallet-overflow') || process.argv.includes('--wallet-overflow-baseline');
@@ -214,6 +218,8 @@ function simulate(buyMax: boolean) {
   let overflowLost = 0, overflowSpent = 0, overflowAtEnd = 0, recycled = 0;
   let passXpAtFirstEnd = 0;
   const mystery = { visible: 0, bought: 0, coins: 0, ingots: 0, tickets: 0, shardChoice: 0, artifactShards: 0, skillBooks: 0, artifactMaterials: 0, stamina: 0 };
+  type BoardSample = { rank: number; player: number; middle: number; top: number };
+  const boardStats = new Map<number, Record<AiBoard, BoardSample[]>>(BOARD_DAYS.map(d => [d, { power: [], tower: [], arena: [] }]));
   const day7Power: number[] = [];
   const day7SSR: number[] = [];
   for (let p = 0; p < PLAYERS; p++) {
@@ -224,6 +230,8 @@ function simulate(buyMax: boolean) {
     const save = newSave(MYSTERY_SCENARIO ? simStart + p : SEVEN_DAY_SCENARIO ? simStart : 0);
     let nextStage = 0;
     const signatures = new Set<number>();
+    let probeArena = { ...save.arena };
+    let probeTower = 0;
     for (let day = 1; day <= DAYS; day++) {
       const now = simStart + (day - 1) * DAY_MS + (MYSTERY_SCENARIO ? p : 0);
       const beforePulls = save.gacha.totalPulls;
@@ -413,6 +421,40 @@ function simulate(buyMax: boolean) {
           Object.assign(save, trade.save);
         }
       }
+      if (LEADERBOARD_REPORT) {
+        const formation = bestFormation(save);
+        const probe = { ...save, createdAt: simStart + p, formation, arena: probeArena };
+        // Standings probe only; rewards, achievements and daily activity never feed the campaign sim.
+        if (getHighestClearedChapter(save.clearedStages) >= TOWER.minClearedChapter) {
+          for (let attempt = 0; attempt < 2; attempt++) {
+            const floor = TOWER.floors[probeTower];
+            if (!floor) break;
+            const fight = runBattle(playerFormation(probe), enemyFormation(floor.enemies, floor.enemyLevel),
+              mulberry32(SEED_BASE + p * 100000 + day * 100 + 60 + attempt), BATTLE_OPTIONS);
+            if (!fight.win) break;
+            probeTower++;
+          }
+        }
+        const probePower = teamPower(save);
+        const tier = [...ARENA.tiers].reverse().find(t => probePower >= t.minPower) ?? ARENA.tiers[0];
+        const referencePower = (team: typeof tier.opponents[number]) => team.formation.reduce((n, m) =>
+          n + powerOf({ id: m.heroId, level: m.level, star: m.star, shards: 0 }), 0);
+        const chosen = tier.opponents.slice().sort((a, b) => referencePower(a) - referencePower(b))[0].id;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const seed = (SEED_BASE ^ Math.imul(p * 64 + day * 2 + attempt + 1, 16381)) >>> 0;
+          const result = playArena({ ...probe, arena: probeArena }, now, seed, chosen, BATTLE_OPTIONS);
+          if (result.ok) probeArena = result.state;
+        }
+        const snapshot = boardStats.get(day);
+        if (snapshot) {
+          const view = aiLeaderboardStatus({ ...probe, arena: probeArena, towerCleared: probeTower }, now);
+          for (const key of AI_BOARDS) {
+            const board = view.boards[key];
+            const ai = board.rows.filter(r => !r.isPlayer);
+            snapshot[key].push({ rank: board.playerRank, player: board.player.value, middle: ai[Math.floor(ai.length / 2)].value, top: ai[0].value });
+          }
+        }
+      }
       if (day === 7) {
         day7Power.push(teamPower(save));
         day7SSR.push(Object.keys(save.heroes).filter((id) => heroDef(id).rarity === 'SSR').length);
@@ -436,6 +478,9 @@ function simulate(buyMax: boolean) {
     })),
     hasThreeStars, hasFiveStars, castThree, castFive, overflowLost, overflowSpent, overflowAtEnd, recycled,
     sevenDayEligible, weekend,
+    boards: [...boardStats].map(([day, readings]) => [day, Object.fromEntries(AI_BOARDS.map(key => [key,
+      ['rank', 'player', 'middle', 'top'].map(f => median(readings[key].map(r => r[f as keyof typeof r]))),
+    ]))]),
     passXpAtFirstEnd,
     mystery,
     day7Power: median(day7Power),
@@ -469,6 +514,7 @@ for (const buyMax of [false, true]) {
   console.log(` 专属技能质变：${BATTLE_OPTIONS.signatureSkills ? '开' : '关'}；末日主力至少一名 3/5 星：${r.hasThreeStars}/${r.hasFiveStars} 人（未含压力投影）；在主线战报实际触发 3/5 星：${r.castThree}/${r.castFive} 人`);
   if (OVERFLOW_SIM) console.log(` 体力储备（每人平均）：旧版截断损失 ${(r.overflowLost / PLAYERS).toFixed(1)}，动用储备 ${(r.overflowSpent / PLAYERS).toFixed(1)}，期末储备 ${(r.overflowAtEnd / PLAYERS).toFixed(1)}；回收自选碎片合计 ${r.recycled}`);
   if (WITH_WEEKEND_DUNGEON || WEEKEND_CEILING) console.log(` 周常：尝试 ${r.weekend.attempts}，实打或压力发放 ${r.weekend.wins} 箱；书/自选/神兵碎片 ${r.weekend.skillBooks}/${r.weekend.shardChoice}/${r.weekend.artifactShards}`);
+  if (LEADERBOARD_REPORT) for (const [day, boards] of r.boards) console.log(` 江湖榜第 ${day} 天 (名次/玩家/AI中段/AI榜首中位数): ${JSON.stringify(boards)}`);
   r.chapters.forEach((c) => console.log(` 第 ${c.chapter} 章：中位第 ${c.medianDay ?? ('>' + DAYS)} 天推完（${DAYS} 天内完成率 ${c.rate}%）`));
   if (SEVEN_DAY_SCENARIO) console.log(` 七日所有目标达成：${r.sevenDayEligible}/${PLAYERS}（模型不额外回刷）`);
   if (PASS_SCENARIO) console.log(` 首期结束平均战令经验：${Math.round(r.passXpAtFirstEnd / PLAYERS)}`);
