@@ -38,7 +38,7 @@ export interface StageDef {
   firstClear: { coins: number; ingots: number };
 }
 
-export const SAVE_VERSION = 19;
+export const SAVE_VERSION = 20;
 
 export interface SaveData {
   version: number;
@@ -63,6 +63,7 @@ export interface SaveData {
   artifacts: import('./artifact').ArtifactState;
   shop?: import('./shop').ShopState;
   mysteryShop: import('./mystery-shop').MysteryShopProgress | null;
+  weekendDungeon: import('./weekend-dungeon').WeekendDungeonProgress | null;
   idle?: { lastClaimAt: number; shardBank: number };
   towerCleared?: number;
   eliteCleared?: string[];

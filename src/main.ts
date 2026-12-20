@@ -22,6 +22,7 @@ import { claimAllSevenDay, claimSevenDay, sevenDayStatus } from './core/seven-da
 import { battlePassStatus, claimAllBattlePass, claimBattlePass, unlockPaidBattlePass } from './core/battle-pass';
 import { buyMysteryShop, mysteryShopStatus, visitMysteryShop } from './core/mystery-shop';
 import { staminaPurchaseStatus, staminaStatus } from './core/stamina';
+import { challengeWeekendDungeon, visitWeekendDungeon, weekendDungeonStatus } from './core/weekend-dungeon';
 import { enemyFormation, makeCombatant, playerFormation, runBattle, stageEnemyFormation, type BattleResult } from './core/battle';
 import { bossView, challengeBoss, claimBossReward } from './core/boss';
 import { achievementProgress, claimAchievement, recordAchievementBattle } from './core/achievements';
@@ -44,7 +45,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.5.8';
+export const GAME_VERSION = '1.5.9';
 let vibrateOn = localStorage.getItem('sanguo-vibrate') !== '0';
 function buzz(pattern: number | number[]) {
   if (vibrateOn && 'vibrate' in navigator) { try { navigator.vibrate(pattern); } catch { /* 不支持则忽略 */ } }
@@ -434,6 +435,7 @@ function viewCampaignHub(): string {
     ${hubEntry('campaign:main', '⚔', '主线推图', (nextStage ? `下一关 ${esc(nextStage.name)}` : '主线已通关') + (claimableChapterChests() ? ` · ${claimableChapterChests()} 个章节宝箱可领` : ''), 'main')}
     ${hubEntry('campaign:elite', '精', '精英关', `已通 ${(save.eliteCleared ?? []).length}/${TOWER.eliteStages.length} 关 · 神兵碎片`)}
     ${hubEntry('campaign:dungeons', '材', '材料副本', `今日剩 ${dungeonLeft} 次`)}
+    ${(() => { const w = weekendDungeonStatus(save); return hubEntry('campaign:weekend', '周', '周末三路会试', !w.unlocked ? `通关第 ${w.unlockChapter} 章开放` : w.claimedRoute ? '本周已领一箱 · 下周六再来' : w.open ? `开放中 · 剩 ${w.remaining} 次尝试 · 一周一箱按缺口选` : '周六 00:00 开门 · 一周一箱按缺口选'); })()}
     ${hubEntry('campaign:tower', '塔', '试炼塔', `已通 ${save.towerCleared ?? 0}/${TOWER.floors.length} 层`)}
     ${hubEntry('campaign:expedition', '历', '江湖历练', save.expedition?.run ? '进行中，点此继续' : `今日剩 ${expeditionLeft()} 次`, 'expedition')}
     ${hubEntry('campaign:boss', '讨', '讨伐首领', `${boss.boss.name} · 剩 ${boss.attemptsLeft} 刀${boss.pending.length ? ' · 结算待领' : ''}`, 'boss')}
@@ -466,6 +468,7 @@ function viewRoute(): string {
       case 'elite': return subPage('精英关', viewStages('elite'));
       case 'tower': return subPage('试炼塔', viewStages('tower'));
       case 'dungeons': return subPage('材料副本', viewDungeons());
+      case 'weekend': return subPage('周末三路会试', viewWeekendDungeon());
       case 'expedition': return subPage('江湖历练', viewExpedition());
       case 'boss': return subPage('讨伐首领', viewBoss());
       case 'arena': return subPage('AI 竞技场', viewArena('arena'));
@@ -550,6 +553,7 @@ function viewHome(): string {
     ${gotoEntry('more:mystery', '秘', '神秘商店', mysteryShopStatus(save).unlocked ? '今日三格折扣货 · 每天换货' : '通关第 1 章开放')}
     ${gotoEntry('campaign:boss', '讨', '讨伐首领', `${boss.boss.name} · 剩 ${boss.attemptsLeft} 刀${boss.rank ? ` · 第 ${boss.rank} 名` : ''}`, 'boss')}
     ${gotoEntry('campaign:dungeons', '材', '材料副本', `今日剩 ${dungeonLeft} 次 · 教习札 ${dungeons.trainingCredits}`)}
+    ${(() => { const w = weekendDungeonStatus(save); return gotoEntry('campaign:weekend', '周', '周末三路会试', !w.unlocked ? `通关第 ${w.unlockChapter} 章开放` : w.claimedRoute ? '本周已领一箱' : w.open ? `开放中 · 剩 ${w.remaining} 次 · 缺哪种选哪路` : '周六开门 · 一周一箱按缺口选'); })()}
     ${gotoEntry('more:activity', '活', '活跃度', `${activity.points}/100 点${activity.chests.some((c) => c.claimable) ? ' · 宝箱可领' : ''}`, 'activity')}
     ${gotoEntry('more:achievements', '成', '成就', `${achievementProgress(save).filter((a) => a.claimable).length} 项可领取`, 'achievements')}
   </div>
@@ -621,6 +625,26 @@ function viewMysteryShop(): string {
     ${slot.bought ? '<span class="badge">已购</span>' : `<button class="btn small" data-action="buy-mystery" data-id="${ms.date}:${slot.slotId}:${slot.id}" ${slot.canBuy ? '' : 'disabled'}>购买</button>`}
     </div></div>`).join('')}
   <p class="muted">货架由存档与日期决定：同日重进不会重抽，跨午夜自动换新；旧页面按钮跨日后不可下单。</p>`;
+}
+
+function viewWeekendDungeon(): string {
+  const now = Date.now();
+  if (visitWeekendDungeon(save, now)) persist();
+  const w = weekendDungeonStatus(save, now);
+  const fmtT = (t?: number) => { if (!t) return ''; const d = new Date(t); return `${d.getMonth() + 1}月${d.getDate()}日 00:00`; };
+  const head = `<div class="card"><div class="row"><div class="grow"><b>一周一箱，按缺口选</b>${w.open && !w.claimedRoute ? ' <span class="badge" style="color:var(--gold)">开放中</span>' : ''}${w.claimedRoute ? ' <span class="badge">本周已领</span>' : ''}
+    <div class="muted">通关第 ${w.unlockChapter} 章开放；本地周六 00:00 开门、周一 00:00 关门。三路共用 ${w.maxAttempts} 次尝试、只领首胜一箱，每战 ${curIcon('stamina', 14)}${w.staminaCost} 体力（当前槽优先、储备补差），输了也扣次数可换路重试；不扫荡、不扣材料本次数、不计活跃/战令、不亮红点，错过没有追赶债务。</div>
+    <div class="muted" style="margin-top:6px">${!w.unlocked ? `尚未开放：先通关第 ${w.unlockChapter} 章。` : w.clockBlocked ? '检测到设备时间回拨，本周入口锁定；把时间调回正常后重新进入。' : w.claimedRoute ? `本周已战胜「${esc(w.routes.find((r) => r.id === w.claimedRoute)?.name ?? '')}」并领箱，下次 ${fmtT(w.calendar?.nextOpensAt)}（本地时间）开门。` : w.open ? `本周剩 ${w.remaining}/${w.maxAttempts} 次尝试，${fmtT(w.calendar?.closesAt)} 关门；阵容战力 ${fmt(teamPower())}。` : `现在是工作日，下次 ${fmtT(w.calendar?.nextOpensAt)}（本地时间）开门；可先看三路阵容与奖励磨阵。`}${w.open && !w.canAfford ? ' 体力不足，去「更多-日常」补体力。' : ''}</div></div></div></div>`;
+  const cards = w.routes.map((r) => {
+    const claimed = w.claimedRoute === r.id;
+    const disabled = !w.canChallenge || !!w.claimedRoute;
+    return `<div class="card${w.claimedRoute && !claimed ? ' bp-locked' : ''}"><div class="row"><div class="grow">
+      <b>${esc(r.name)}</b>${claimed ? ' <span class="badge" style="color:var(--gold)">本周已领</span>' : ''} <span class="badge">奖励 ${rewardText(r.reward)}</span>
+      <div class="muted">敌军 Lv.${r.enemyLevel}：${r.enemies.map((id) => esc(heroDef(id).name)).join('、')}<br/>${esc(r.hint)}</div></div>
+      <button class="btn small" data-action="weekend-fight" data-id="${r.id}:${w.calendar?.week ?? ''}:${w.used}" ${disabled ? 'disabled' : ''}>${claimed ? '已领' : w.claimedRoute ? '本周已选' : !w.unlocked ? '未开放' : !w.open ? '周六开门' : `开战 ${curIcon('stamina', 14)}${w.staminaCost}`}</button>
+      </div></div>`;
+  }).join('');
+  return head + cards + `<p class="muted">三路奖励只取其一：技能书 / 自选碎片 / 神兵碎片，缺哪种选哪路；周常产量只占对应材料本周供给的一小部分，不替代每日材料本。</p>`;
 }
 
 function viewStages(part: 'main' | 'elite' | 'tower' = 'main'): string {
@@ -1357,7 +1381,8 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
-<b>v${GAME_VERSION} 体力储备与满星碎片回收</b>：体力奖励超过 120 上限的部分不再白丢，自动进「储备」——顶栏与日常页显示「当前/120 · 储备 N」，推图/扫荡/材料本先扣当前槽、不够自动用储备；自然恢复仍只到 120。元宝买体力与神秘商店体力格在储备偏多时会暂停出售（不扣款），有储备就不必再买体力包；VIP 每日体力与已购礼包照常全额到账。满星武将多余碎片在「更多-货币兑换」按 5:1 回收自选碎片，页面明示可回收、突破预留与最多可换份数，突破所需碎片不会被回收掉。老存档超过 120 的体力完整转入储备。存档升 v19。<br/>
+<b>v${GAME_VERSION} 周末三路会试</b>：通关第 2 章开放的周常副本——本地周六 00:00 开门、周一 00:00 关门，三路任选一箱（4 技能书 / 2 自选碎片 / 8 神兵碎片，缺哪种选哪路），三路共用两次尝试、只领首胜一箱，每战 6 体力（储备可补差），输了可换路重试；不扫荡、不扣材料本次数、不计活跃/战令、不亮红点，错过不欠债。战役枢纽与大厅「江湖新事」有入口，工作日可先看阵容磨阵。老存档不补旧周。存档升 v20。<br/>
+<b>v1.5.8 体力储备与满星碎片回收</b>：体力奖励超过 120 上限的部分不再白丢，自动进「储备」——顶栏与日常页显示「当前/120 · 储备 N」，推图/扫荡/材料本先扣当前槽、不够自动用储备；自然恢复仍只到 120。元宝买体力与神秘商店体力格在储备偏多时会暂停出售（不扣款），有储备就不必再买体力包；VIP 每日体力与已购礼包照常全额到账。满星武将多余碎片在「更多-货币兑换」按 5:1 回收自选碎片，页面明示可回收、突破预留与最多可换份数，突破所需碎片不会被回收掉。老存档超过 120 的体力完整转入储备。存档升 v19。<br/>
 <b>v1.5.7 专属技能质变</b>：武将升到 3 星 / 5 星，专属技能发生形态变化，不只是倍率变大——单体/前排/后排技能三星追加溅射补刀（原倍率 22%），全体技能三星起给最快敌人减速（五星减速两名），群疗三星净化队友减速、五星额外护援减伤；五星各型再强化一档。武将详情技能区可看两档质变说明与解锁进度，升至 3/5 星演出会提示，战报会标注质变效果。普通敌人没有质变，竞技场带星对手同规则。存档不变。<br/>
 <b>v1.5.6 神秘商店</b>：通关第 1 章后开放，每天三格随机折扣货（铜钱格/元宝格/混合格：技能书、神兵材料、招募券、自选碎片、神兵碎片、体力），本地 00:00 自动换货、每格限购一次、不手动刷新、不亮红点；成交价不低于固定兑换与招募底价，按缺口选购即可，不必买齐。大厅「江湖新事」与「更多」有入口。老存档从今天的货架开始，不补历史。<br/>
 <b>v1.5.5 江湖战令</b>：双周一期（周一本地时间 00:00 换期，首期 12 月 21 日开门），共 6 级；经验来自每日活跃度（签到/日常任务/推图扫荡/招募/历练/竞技，1 点 = 1 XP，做日常自动涨，不用领活跃箱），约 10～12 天满级。免费轨与 ¥18 模拟付费轨双轨奖励（招募券/自选碎片/神兵碎片/技能书；模拟标价不扣任何货币、不计累充/VIP，解锁后逐项领取），到期未领失效。大厅「江湖新事」与「更多」有入口，可领时亮红点并进一键领取。老存档不补记历史活跃，只从今天起计。<br/>
@@ -2278,6 +2303,27 @@ app.addEventListener('click', (e) => {
     case 'unlock-battlepass': {
       const unlocked = unlockPaidBattlePass(save, Number(id), Date.now());
       if (unlocked) { persist(); render(); toast(`付费轨已解锁（¥${unlocked.priceFakeYuan} 模拟标价，未扣任何货币），已达等级的奖励可逐项领取`); playSound('buy'); }
+      break;
+    }
+    case 'weekend-fight': {
+      const [routeId, week, used] = id.split(':');
+      const out = challengeWeekendDungeon(save, { routeId, week, expectedUsed: Number(used) }, Date.now());
+      if (!out.ok) {
+        render();
+        toast(out.reason === 'stamina' ? '体力不够，去「更多-日常」买体力或等恢复'
+          : out.reason === 'locked' ? '通关第 2 章后开放'
+          : out.reason === 'closed' ? '周末才开门（本地周六 00:00 – 周一 00:00）'
+          : out.reason === 'clock' ? '设备时间回拨，入口已锁定'
+          : out.reason === 'cleared' ? '本周已经领过一箱了，下周六再来'
+          : out.reason === 'attempt_limit' ? '本周两次尝试已用完'
+          : out.reason === 'empty_formation' ? '先布阵上阵武将'
+          : '页面已过期，请重新进入周常页');
+        break;
+      }
+      save = out.save; persist();
+      const routeName = weekendDungeonStatus(save).routes.find((r) => r.id === routeId)?.name ?? '周末会试';
+      showCommittedBattle(routeName, '周末三路会试', out.battle,
+        out.won && out.reward ? `胜利！本周一箱到账：${rewardText(out.reward)}。另两路本周关闭，下周六再来。` : '败北：体力与一次尝试已扣，无奖励。可调阵容或换一路再试（本周共两次）。');
       break;
     }
     case 'buy-mystery': {

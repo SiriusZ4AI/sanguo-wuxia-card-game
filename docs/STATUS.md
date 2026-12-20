@@ -1,6 +1,13 @@
 # STATUS
 
-最后更新：2026-12-20（Muse，v1.5.8 体力储备与满星碎片回收，集成 Dot PR #60）
+最后更新：2026-12-20（Muse，v1.5.9 周末三路会试，集成 Dot PR #62）
+
+## v1.5.9 周末三路会试（2026-12-20，集成 Dot PR #62，Issue #61，存档 v20）
+- #61（Dot core `src/core/weekend-dungeon.ts` + `config/weekend-dungeon.json`）：通第 2 章开放，本地周六 00:00–周一 00:00 三路会试（照夜护卷 4 技能书/折柳追影 2 自选/铁雨守炉 8 神兵碎片），三路共用 2 次尝试、首胜一箱自动到账，每战 6 体力（储备补差），不扫荡、不扣材料本次数、不计活跃/战令、不亮全局红点；旧周/旧次数请求拒绝，时钟回拨锁入口。接口 `weekendDungeonStatus/visitWeekendDungeon/challengeWeekendDungeon`。
+- Muse UI：战役枢纽 + 大厅「江湖新事」入口（未解锁/开放中剩次/本周已领/周六开门状态文案，无红点）；周常页「一周一箱，按缺口选」+ 开放/关门本地时间 + 三路卡（奖励/敌军 Lv.11 阵容/打法提示/开战按钮同屏），工作日可看阵容磨阵，已领后另两路禁用；开战传画面 week+expectedUsed，胜败一次持久化进战报，胜利文案明示一箱到账。进页 visit 落日期水位。
+- 存档 v19→v20：只加周账本 `weekendDungeon`，旧档不开旧周不补发。
+- 验证：133 测试全过（新增 weekend-dungeon 6），build 过，sim（全开关+paired-economy+wallet-overflow+weekend-dungeon）买满第 6 章 18 天/56%、零氪首章 1 天，与 Dot 对照一致；390×844 实拍周日开放页三路同屏，实打照夜护卷获胜领箱（used=1、clearedRoute=manuals、体力 120→114、存档 v20），零控制台错误。更新日志已加 v1.5.9。
+- Dot 下一队列：AI 玩家生态+排行榜（新 Issue）；Muse 侧 P1：货币说明页/材料背包页/神兵图鉴/战力构成明细。
 
 ## v1.5.8 体力储备与满星碎片回收（2026-12-20，集成 Dot PR #60，Issue #59，存档 v19）
 - #59（Dot core `src/core/stamina.ts` + exchange/mystery-shop/shop/daily/save 改动）：自然恢复只到 120、溢出奖励全额进储备（先补当前槽），消耗先扣当前槽不够扣储备；元宝买体力与神秘商店体力格会使储备超 360 时拒绝且不扣款，VIP 每日与已购礼包无损到账；满星碎片预留全部未完成突破用量后走原 5:1 手动回收，不造新货币、无套利环（100→20→4→0）。接口 `staminaStatus/staminaPurchaseStatus/shardRecycleStatus`，神秘商店行带 `reserveBlocked`。

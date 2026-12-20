@@ -1,3 +1,4 @@
+import { challengeWeekendDungeon, weekendDungeonStatus, visitWeekendDungeon } from '../src/core/weekend-dungeon';
 import { awardEliteVictory, ELITE_STAGES, eliteUnlocked } from '../src/core/elite';
 import { collectionBonus } from '../src/core/collection';
 import { applyReward, todayKey } from '../src/core/daily';
@@ -52,6 +53,8 @@ const MYSTERY_CEILING = process.argv.includes('--mystery-supply-ceiling');
 const MYSTERY_BUY = process.argv.includes('--with-mystery-shop');
 const MYSTERY_SCENARIO = MYSTERY_CEILING || MYSTERY_BUY || process.argv.includes('--mystery-shop-baseline');
 const PAIRED_ECONOMY = process.argv.includes('--paired-economy');
+const WITH_WEEKEND_DUNGEON = process.argv.includes('--with-weekend-dungeon');
+const WEEKEND_CEILING = process.argv.includes('--weekend-dungeon-ceiling');
 const OVERFLOW_SIM = process.argv.includes('--with-wallet-overflow') || process.argv.includes('--wallet-overflow-baseline');
 const OVERFLOW_BASELINE = process.argv.includes('--wallet-overflow-baseline');
 const OVERFLOW_WEEKENDS = process.argv.includes('--wallet-overflow-weekend-pressure');
@@ -207,6 +210,7 @@ function simulate(buyMax: boolean) {
   let chapter4EntryCount = 0;
   let hasThreeStars = 0, hasFiveStars = 0, castThree = 0, castFive = 0;
   let sevenDayEligible = 0;
+  const weekend = { attempts: 0, wins: 0, skillBooks: 0, shardChoice: 0, artifactShards: 0 };
   let overflowLost = 0, overflowSpent = 0, overflowAtEnd = 0, recycled = 0;
   let passXpAtFirstEnd = 0;
   const mystery = { visible: 0, bought: 0, coins: 0, ingots: 0, tickets: 0, shardChoice: 0, artifactShards: 0, skillBooks: 0, artifactMaterials: 0, stamina: 0 };
@@ -255,14 +259,43 @@ function simulate(buyMax: boolean) {
       }
       spend(save, rng, dropRng, now);
       let runs = BALANCE.simAssumptions.dailyStageRuns + Math.floor(staminaFromShop / DAILY.stamina.stageCost);
-      if (OVERFLOW_SIM) {
-        if (OVERFLOW_BASELINE) {
-          overflowLost += save.staminaReserve;
-          save.staminaReserve = 0;
+      if (OVERFLOW_SIM && OVERFLOW_BASELINE) {
+        overflowLost += save.staminaReserve;
+        save.staminaReserve = 0;
+      }
+      if (OVERFLOW_SIM && OVERFLOW_WEEKENDS && (day % 7 === 6 || day % 7 === 0)) runs = 24;
+      if (WITH_WEEKEND_DUNGEON || WEEKEND_CEILING) {
+        visitWeekendDungeon(save, now);
+        const view = weekendDungeonStatus(save, now);
+        if (view.calendar && view.remaining > 0 && (WEEKEND_CEILING || (runs && view.canAfford))) {
+          const route = view.routes[(p + Math.floor((day - 1) / 7)) % view.routes.length];
+          const countReward = (reward: { skillBooks?: number; shardChoice?: number; artifactShards?: number }) => {
+            weekend.wins++;
+            weekend.skillBooks += reward.skillBooks ?? 0;
+            weekend.shardChoice += reward.shardChoice ?? 0;
+            weekend.artifactShards += reward.artifactShards ?? 0;
+          };
+          if (WEEKEND_CEILING) {
+            // Unconditional weekly supply bound: no budget or stamina cost, shared weekly cap.
+            applyReward(save, route.reward, now);
+            save.weekendDungeon = { ...save.weekendDungeon!, used: 1, clearedRoute: route.id };
+            countReward(route.reward);
+          } else {
+            const before = save.staminaReserve;
+            const result = challengeWeekendDungeon({ ...save, formation: bestFormation(save) },
+              { routeId: route.id, week: view.calendar.week, expectedUsed: view.used }, now, BATTLE_OPTIONS);
+            if (result.ok) {
+              const { formation: _, ...settled } = result.save;
+              Object.assign(save, settled);
+              runs--;
+              weekend.attempts++;
+              if (OVERFLOW_SIM) overflowSpent += before - save.staminaReserve;
+              if (result.reward) countReward(result.reward);
+            }
+          }
         }
-        // Standard cadence is unchanged. Pressure: two long sessions/week try up to 24
-        // actions versus 20 naturally banked at morning session start (no regen mid-session).
-        if (OVERFLOW_WEEKENDS && (day % 7 === 6 || day % 7 === 0)) runs = 24;
+      }
+      if (OVERFLOW_SIM) {
         const wallet = staminaStatus(save, now);
         runs = Math.min(runs, Math.floor(wallet.total / DAILY.stamina.stageCost));
         const previousReserve = save.staminaReserve;
@@ -402,7 +435,7 @@ function simulate(buyMax: boolean) {
       chapter, medianDay: median(days, PLAYERS), rate: Math.round(days.length / PLAYERS * 100),
     })),
     hasThreeStars, hasFiveStars, castThree, castFive, overflowLost, overflowSpent, overflowAtEnd, recycled,
-    sevenDayEligible,
+    sevenDayEligible, weekend,
     passXpAtFirstEnd,
     mystery,
     day7Power: median(day7Power),
@@ -435,6 +468,7 @@ for (const buyMax of [false, true]) {
   console.log(`\n[${buyMax ? '每天买满限购（模拟）' : '不充值'}] ${PLAYERS} 人 × ${DAYS} 天`);
   console.log(` 专属技能质变：${BATTLE_OPTIONS.signatureSkills ? '开' : '关'}；末日主力至少一名 3/5 星：${r.hasThreeStars}/${r.hasFiveStars} 人（未含压力投影）；在主线战报实际触发 3/5 星：${r.castThree}/${r.castFive} 人`);
   if (OVERFLOW_SIM) console.log(` 体力储备（每人平均）：旧版截断损失 ${(r.overflowLost / PLAYERS).toFixed(1)}，动用储备 ${(r.overflowSpent / PLAYERS).toFixed(1)}，期末储备 ${(r.overflowAtEnd / PLAYERS).toFixed(1)}；回收自选碎片合计 ${r.recycled}`);
+  if (WITH_WEEKEND_DUNGEON || WEEKEND_CEILING) console.log(` 周常：尝试 ${r.weekend.attempts}，实打或压力发放 ${r.weekend.wins} 箱；书/自选/神兵碎片 ${r.weekend.skillBooks}/${r.weekend.shardChoice}/${r.weekend.artifactShards}`);
   r.chapters.forEach((c) => console.log(` 第 ${c.chapter} 章：中位第 ${c.medianDay ?? ('>' + DAYS)} 天推完（${DAYS} 天内完成率 ${c.rate}%）`));
   if (SEVEN_DAY_SCENARIO) console.log(` 七日所有目标达成：${r.sevenDayEligible}/${PLAYERS}（模型不额外回刷）`);
   if (PASS_SCENARIO) console.log(` 首期结束平均战令经验：${Math.round(r.passXpAtFirstEnd / PLAYERS)}`);
