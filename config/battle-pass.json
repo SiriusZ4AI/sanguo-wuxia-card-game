@@ -1,0 +1,15 @@
+{
+  "anchorMonday": "2026-12-21",
+  "seasonDays": 14,
+  "xpPerPoint": 1,
+  "xpPerLevel": 90,
+  "paidPriceFakeYuan": 18,
+  "levels": [
+    { "free": { "skillBooks": 2 }, "paid": { "shardChoice": 2 } },
+    { "free": { "artifactShards": 2 }, "paid": { "skillBooks": 3 } },
+    { "free": { "shardChoice": 2 }, "paid": { "artifactShards": 3 } },
+    { "free": { "tickets": 1 }, "paid": { "shardChoice": 3 } },
+    { "free": { "skillBooks": 3 }, "paid": { "tickets": 1 } },
+    { "free": { "shardChoice": 3, "artifactShards": 3 }, "paid": { "tickets": 1, "shardChoice": 4, "artifactShards": 4, "skillBooks": 4 } }
+  ]
+}
