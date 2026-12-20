@@ -1,3 +1,4 @@
+import { REFINEMENT, refinementStatus, settleRefinement, startRefinement } from '../src/core/refinement';
 import { newArenaBalanceAudit } from './arena-balance-audit';
 import { TOWER } from '../src/core/idle';
 import { AI_BOARDS, aiLeaderboardStatus, type AiBoard } from '../src/core/ai-leaderboard';
@@ -60,6 +61,7 @@ const ARENA_INCOME = process.argv.includes('--arena-income-before') ? 'before' :
 const CHECK_ARENA_BALANCE = !!ARENA_INCOME || process.argv.includes('--arena-balance-audit');
 const LEADERBOARD_REPORT = process.argv.includes('--ai-leaderboard-report');
 const BOARD_DAYS = [1, 7, 14, 28];
+const WITH_REFINEMENT = process.argv.includes('--with-refinement');
 const WITH_WEEKEND_DUNGEON = process.argv.includes('--with-weekend-dungeon');
 const WEEKEND_CEILING = process.argv.includes('--weekend-dungeon-ceiling');
 const OVERFLOW_SIM = process.argv.includes('--with-wallet-overflow') || process.argv.includes('--wallet-overflow-baseline');
@@ -75,7 +77,7 @@ const { players: PLAYERS, days: DAYS, enhancementMinLevel: ENHANCE_AT, enhanceme
 // 估值仅取决于等级和模型配置的装备强化。
 const powerCache = new Map<string, number>();
 function simPower(hero: SaveData['heroes'][string]): number {
-  const key = `${hero.id}:${hero.level}:${EQUIPMENT.slots.map((slot) => { const piece = hero.equip?.[slot.id]; return piece ? `${piece.quality}${piece.level}${piece.setId}` : '-'; }).join(',')}`;
+  const key = `${hero.id}:${hero.level}:${EQUIPMENT.slots.map((slot) => { const piece = hero.equip?.[slot.id]; return piece ? `${piece.quality}${piece.level}${piece.setId}/${piece.refinement?.affix?.stat ?? ''}:${piece.refinement?.affix?.bp ?? 0}` : '-'; }).join(',')}`;
   const cached = powerCache.get(key);
   if (cached !== undefined) return cached;
   const value = powerOf(hero);
@@ -218,6 +220,7 @@ function simulate(buyMax: boolean) {
   let chapter4EntryCount = 0;
   let hasThreeStars = 0, hasFiveStars = 0, castThree = 0, castFive = 0;
   let sevenDayEligible = 0;
+  const refine = { attempts: 0, adopts: 0, max: 0, reached: 0 };
   const weekend = { attempts: 0, wins: 0, skillBooks: 0, shardChoice: 0, artifactShards: 0 };
   let overflowLost = 0, overflowSpent = 0, overflowAtEnd = 0, recycled = 0;
   let passXpAtFirstEnd = 0;
@@ -230,6 +233,7 @@ function simulate(buyMax: boolean) {
     const rng = mulberry32(SEED_BASE + p);
     // 掉落/礼包装备/强化暴击用独立随机流，不扰动抽卡与战斗的基线随机流
     const dropRng = mulberry32((SEED_BASE + p) ^ 0x9e3779b9);
+    const refineRng = mulberry32((SEED_BASE + p) ^ 0x267e4011);
     let focus: ReturnType<typeof focusArtifact> = null;
     const save = newSave(MYSTERY_SCENARIO ? simStart + p : SEVEN_DAY_SCENARIO ? simStart : 0);
     let nextStage = 0;
@@ -267,6 +271,29 @@ function simulate(buyMax: boolean) {
           mystery.bought++;
           mystery[slot.item] += slot.amount;
           if (slot.item === 'stamina') staminaFromShop += slot.amount;
+        }
+      }
+      // Wash one worn piece per day, prioritize atk on a non-weapon. Respect the real costs and preserve older good rolls.
+      // Spending before growth creates a true copper/material opportunity cost.
+      const refineIdBeforeDay = save.equipment.nextRefineId;
+      if (WITH_REFINEMENT && save.clearedStages.includes(REFINEMENT.unlockStage)) {
+        for (const heroId of bestFormation(save)) {
+          if (!heroId) continue;
+          for (const slot of ['accessory', 'armor', 'boots']) {
+            const target = { heroId, slot };
+            const before = refinementStatus(save, target);
+            if (before.reason || (before.old?.stat === 'atk' && before.old.bp === before.capBp)) continue;
+            const result = startRefinement(save, target, refineRng, 'atk');
+            if (!result.ok) continue;
+            const rolled = result.status.pending!;
+            const adopt = !before.old || (rolled.affix.stat === 'atk' && (before.old.stat !== 'atk' || rolled.affix.bp > before.old.bp));
+            settleRefinement(save, target, rolled.id, adopt ? 'adopt' : 'keep');
+            refine.attempts++;
+            if (adopt) { refine.adopts++; if (rolled.affix.stat === 'atk' && rolled.affix.bp === before.capBp) refine.max++; }
+            break;
+          }
+          // Detect whether this hero produced the single daily roll.
+          if (save.equipment.nextRefineId !== refineIdBeforeDay) break;
         }
       }
       spend(save, rng, dropRng, now);
@@ -468,6 +495,7 @@ function simulate(buyMax: boolean) {
         day7SSR.push(Object.keys(save.heroes).filter((id) => heroDef(id).rarity === 'SSR').length);
       }
     }
+    if (save.clearedStages.includes(REFINEMENT.unlockStage)) refine.reached++;
     if (OVERFLOW_SIM) overflowAtEnd += save.staminaReserve;
     if (signatures.has(3)) castThree++;
     if (signatures.has(5)) castFive++;
@@ -485,7 +513,7 @@ function simulate(buyMax: boolean) {
       chapter, medianDay: median(days, PLAYERS), rate: Math.round(days.length / PLAYERS * 100),
     })),
     hasThreeStars, hasFiveStars, castThree, castFive, overflowLost, overflowSpent, overflowAtEnd, recycled,
-    sevenDayEligible, weekend, arenaBalance: arenaBalance?.report(),
+    sevenDayEligible, weekend, refine, arenaBalance: arenaBalance?.report(),
     boards: [...boardStats].map(([day, readings]) => [day, Object.fromEntries(AI_BOARDS.map(key => [key,
       ['rank', 'player', 'middle', 'top'].map(f => median(readings[key].map(r => r[f as keyof typeof r]))),
     ]))]),
@@ -522,6 +550,7 @@ for (const buyMax of [false, true]) {
   console.log(` 专属技能质变：${BATTLE_OPTIONS.signatureSkills ? '开' : '关'}；末日主力至少一名 3/5 星：${r.hasThreeStars}/${r.hasFiveStars} 人（未含压力投影）；在主线战报实际触发 3/5 星：${r.castThree}/${r.castFive} 人`);
   if (OVERFLOW_SIM) console.log(` 体力储备（每人平均）：旧版截断损失 ${(r.overflowLost / PLAYERS).toFixed(1)}，动用储备 ${(r.overflowSpent / PLAYERS).toFixed(1)}，期末储备 ${(r.overflowAtEnd / PLAYERS).toFixed(1)}；回收自选碎片合计 ${r.recycled}`);
   if (WITH_WEEKEND_DUNGEON || WEEKEND_CEILING) console.log(` 周常：尝试 ${r.weekend.attempts}，实打或压力发放 ${r.weekend.wins} 箱；书/自选/神兵碎片 ${r.weekend.skillBooks}/${r.weekend.shardChoice}/${r.weekend.artifactShards}`);
+  if (WITH_REFINEMENT) console.log(` 洗练：开放 ${r.refine.reached}/${PLAYERS} 人，投入 ${r.refine.attempts} 次/${r.refine.attempts * REFINEMENT.cost.artifactMaterials} 材料/${r.refine.attempts * REFINEMENT.cost.coins} 铜钱；采用 ${r.refine.adopts} 次、满值所选词条 ${r.refine.max} 次。`);
   if (LEADERBOARD_REPORT) for (const [day, boards] of r.boards) console.log(` 江湖榜第 ${day} 天 (名次/玩家/AI中段/AI榜首中位数): ${JSON.stringify(boards)}`);
   if (r.arenaBalance) console.log(` 竞技复核（反事实逐档，收益回流=${ARENA_INCOME ?? '否'}） ${JSON.stringify(r.arenaBalance)}`);
   r.chapters.forEach((c) => console.log(` 第 ${c.chapter} 章：中位第 ${c.medianDay ?? ('>' + DAYS)} 天推完（${DAYS} 天内完成率 ${c.rate}%）`));
