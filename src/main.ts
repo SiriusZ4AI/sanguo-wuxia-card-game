@@ -34,7 +34,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.4.2';
+export const GAME_VERSION = '1.5.0';
 let vibrateOn = localStorage.getItem('sanguo-vibrate') !== '0';
 function buzz(pattern: number | number[]) {
   if (vibrateOn && 'vibrate' in navigator) { try { navigator.vibrate(pattern); } catch { /* 不支持则忽略 */ } }
@@ -68,8 +68,10 @@ const fmt = (n: number): string => {
 const trimNum = (v: number) => (Math.trunc(v * 100) / 100).toString();
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]!));
 
-type Tab = 'home' | 'stages' | 'gacha' | 'heroes' | 'formation' | 'shop' | 'arena' | 'daily' | 'more';
+type Tab = 'home' | 'campaign' | 'heroes' | 'summon' | 'more';
 let tab: Tab = 'home';
+let sub: string | null = null;
+function navigate(t: Tab, s: string | null = null) { tab = t; sub = s; detailHero = null; equipView = null; codexView = null; }
 let selectedSlot = 0;
 let detailHero: string | null = null;
 let heroFilter = '全部';
@@ -86,7 +88,7 @@ let customTopup = '';
 let rechargeFx: { text: string; key: number } | null = null;
 let enhanceFx: { slot: string; text: string } | null = null;
 let equipView: { heroId: string; slot: string; uid: string | null } | null = null;
-let lastRenderedTab: Tab | null = null;
+let lastRenderedTab: string | null = null;
 let lastDetailHero: string | null = null;
 let battleView: { title: string; subtitle: string; result: BattleResult; step: number; timer?: number; rewardText: string; nextStageId?: string; resultLabel?: string } | null = null;
 let dungeonTierSel: Record<string, string> = {};
@@ -177,35 +179,33 @@ function teamPower(): number {
 return save.formation.reduce((sum, id) => sum + (id && save.heroes[id]? heroPower(save.heroes[id]): 0), 0);
 }
 
-function redDot(t: Tab): boolean {
-  if (t === 'daily') {
-    if (save.signIn.lastDate !== todayKey()) return true;
-    if (idleAccrual(save).coins > 0) return true;
-    if (activityState(save).chests.some((c) => c.claimable)) return true;
-    if (achievementProgress(save).some((a) => a.claimable)) return true;
-    return DAILY.dailyTasks.some((task) => !save.daily.claimed.includes(task.id) && taskProgress(save, task.id) >= task.target);
-  }
-  if (t === 'shop') {
-    const state = shopState(save);
-    if (state.monthlyCardUntil > Date.now() && state.monthlyCardLastClaim !== todayKey()) return true;
-    if (vipLevel(save).perks.dailyExtraStamina > 0 && state.vipDailyLastClaim !== todayKey()) return true;
-    return cumulativeStatus(save).some((tier) => tier.reached && !tier.claimed);
-  }
-  if (t === 'arena') {
-    if (save.expedition?.run) return true;
-    if (bossView(save, Date.now()).pending.length) return true;
-    const ev = eventState(save);
-    return EVENT.tasks.some((task) => !ev.claimedTasks.includes(task.id) && eventMetric(save, task.metric) >= task.target);
-  }
-  if (t === 'heroes') {
-    if (codexProgress(save).milestones.some((m) => m.ready)) return true;
-    return Object.values(save.heroes).some((h) => {
-      const sc = nextStarCost(h);
-      const ac = nextAwakeningCost(h);
+function subDot(key: string): boolean {
+  switch (key) {
+    case 'boss': return bossView(save, Date.now()).pending.length > 0;
+    case 'expedition': return !!save.expedition?.run;
+    case 'event': { const ev = eventState(save); return EVENT.tasks.some((task) => !ev.claimedTasks.includes(task.id) && eventMetric(save, task.metric) >= task.target); }
+    case 'daily': return save.signIn.lastDate !== todayKey() || idleAccrual(save).coins > 0
+      || DAILY.dailyTasks.some((task) => !save.daily.claimed.includes(task.id) && taskProgress(save, task.id) >= task.target);
+    case 'activity': return activityState(save).chests.some((c) => c.claimable);
+    case 'achievements': return achievementProgress(save).some((a) => a.claimable);
+    case 'codex': return codexProgress(save).milestones.some((m) => m.ready);
+    case 'roster': return Object.values(save.heroes).some((h) => {
+      const sc = nextStarCost(h); const ac = nextAwakeningCost(h);
       return (sc !== null && h.shards >= sc) || (ac !== null && h.shards >= ac.shards && save.coins >= ac.coins);
     });
+    case 'shop': { const state = shopState(save);
+      if (state.monthlyCardUntil > Date.now() && state.monthlyCardLastClaim !== todayKey()) return true;
+      if (vipLevel(save).perks.dailyExtraStamina > 0 && state.vipDailyLastClaim !== todayKey()) return true;
+      return cumulativeStatus(save).some((tier) => tier.reached && !tier.claimed); }
+    default: return false;
   }
+}
+function redDot(t: Tab): boolean {
   if (t === 'home') return claimableCount() > 0;
+  if (t === 'campaign') return subDot('boss') || subDot('expedition') || subDot('event');
+  if (t === 'heroes') return subDot('roster') || subDot('codex');
+  if (t === 'summon') return subDot('shop');
+  if (t === 'more') return subDot('daily') || subDot('activity') || subDot('achievements');
   return false;
 }
 
@@ -304,19 +304,16 @@ const prevScrollY = window.scrollY;
 const prevSheet = document.querySelector<HTMLElement>('.sheet[data-scroll-key]');
 const prevSheetKey = prevSheet?.dataset.scrollKey ?? '';
 const prevSheetY = prevSheet?.scrollTop ?? 0;
-const tabChanged = lastRenderedTab !== null && lastRenderedTab !== tab;
+const routeKey = `${tab}:${sub ?? ''}`;
+const tabChanged = lastRenderedTab !== null && lastRenderedTab !== routeKey;
 const detailOpened = detailHero !== null && lastDetailHero === null;
 const detailClosed = detailHero === null && lastDetailHero !== null;
-const tabs: [Tab, string][] = [['home', '大厅'], ['stages', '推图'], ['gacha', '招募'], ['heroes', '武将'], ['formation', '布阵'], ['shop', '商城'], ['arena', '竞技'], ['daily', '日常'], ['more', GM ? '更多·GM' : '更多']];
+const tabs: [Tab, string][] = [['home', '大厅'], ['campaign', '战役'], ['heroes', '武将'], ['summon', '招募'], ['more', GM ? '更多·GM' : '更多']];
 const TAB_ICON: Record<Tab, string> = {
   home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/>',
-  stages: '<path d="M5 19L17 7M14 4l6 6M19 5l-4 1 3 3 1-4zM5 15l4 4"/>',
-  gacha: '<path d="M12 3l2.2 5.6L20 10l-5.8 1.4L12 17l-2.2-5.6L4 10l5.8-1.4z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/>',
+  campaign: '<path d="M5 19L17 7M14 4l6 6M19 5l-4 1 3 3 1-4zM5 15l4 4"/>',
+  summon: '<path d="M12 3l2.2 5.6L20 10l-5.8 1.4L12 17l-2.2-5.6L4 10l5.8-1.4z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/>',
   heroes: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
-  formation: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
-  shop: '<path d="M12 3l7 5-7 13L5 8z"/><path d="M5 8h14M12 21L8.5 8 12 3l3.5 5L12 21"/>',
-  arena: '<path d="M6 4h12v5a6 6 0 0 1-12 0z"/><path d="M6 5H3a3 3 0 0 0 3 4M18 5h3a3 3 0 0 1-3 4M12 15v3M8 21h8M12 18v3"/>',
-  daily: '<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4M9 16l2 2 4-4"/>',
   more: '<circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/>',
 };
 const tabIcon = (t: Tab) => `<svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${TAB_ICON[t]}</svg>`;
@@ -324,7 +321,7 @@ app.innerHTML = `
 <header><h1>三国江湖</h1>
 <div class="res"><span>${curAmount('stamina', `${refreshStamina(save)}/${DAILY.stamina.max}`, 14)}</span><span>${curAmount('ingot', fmt(save.ingots), 14)}</span><span>${curAmount('coin', fmt(save.coins), 14)}</span></div>
 </header>
-<main>${detailHero ? viewDetail(detailHero) : tab === 'home'? viewHome(): tab === 'stages'? viewStages(): tab === 'gacha'? viewGacha(): tab === 'heroes'? viewHeroes(): tab === 'formation' ? viewFormation() : tab === 'shop' ? viewShop() : tab === 'arena' ? viewArena() : tab === 'daily' ? viewDaily() : viewMore()}</main>
+<main>${detailHero ? viewDetail(detailHero) : viewRoute()}</main>
 <nav>${tabs.map(([t, label]) => `<button class="${tab === t && !detailHero ? 'on' : ''}" data-action="tab" data-id="${t}">${tabIcon(t)}<span>${label}</span>${redDot(t) ? '<i class="dot"></i>' : ''}</button>`).join('')}</nav>
 ${equipView? viewEquipPopup(): ''}
 ${codexView? viewCodex(codexView.id, codexView.awk): ''}
@@ -334,7 +331,7 @@ ${summonShow? viewSummonShow(): ''}
 ${rechargeFx? viewRechargeFx(): ''}
 ${battleView? `<div id="battle-root">${viewBattle()}</div>`: ''}`;
 document.body.style.overflow = (equipView || codexView || awakenShow || starShow || summonShow || battleView) ? 'hidden' : '';
-lastRenderedTab = tab;
+lastRenderedTab = routeKey;
 lastDetailHero = detailHero;
 window.scrollTo(0, tabChanged || detailOpened ? 0 : detailClosed ? detailReturnScroll : prevScrollY);
 const sheet = document.querySelector<HTMLElement>('.sheet[data-scroll-key]');
@@ -343,7 +340,7 @@ const log = document.getElementById('battle-log');
 if (log) log.scrollTop = log.scrollHeight;
 hydratePortraits();
 const expRun = save.expedition?.run;
-if (tab === 'arena' && expRun && !battleView && ['battle', 'event', 'shop', 'draft', 'won', 'lost'].includes(expRun.phase)) {
+if (tab === 'campaign' && sub === 'expedition' && expRun && !battleView && ['battle', 'event', 'shop', 'draft', 'won', 'lost'].includes(expRun.phase)) {
   const key = `${expRun.seed}-${expRun.floor}-${expRun.phase}`;
   if (key !== lastExpScrollKey) {
     lastExpScrollKey = key;
@@ -377,6 +374,86 @@ const idx = STAGES.findIndex((s) => s.id === stage.id);
 return idx === 0 || save.clearedStages.includes(STAGES[idx - 1].id);
 }
 
+
+function subPage(title: string, html: string): string {
+  return `<div class="detail-bar"><button class="btn ghost small" data-action="sub-back">← 返回</button><span class="detail-bar-title">${title}</span></div>${html}
+  <div class="row" style="margin:16px 0 4px"><button class="btn ghost" data-action="sub-back">← 返回上一层</button></div>`;
+}
+function segmented(items: [string, string][], current: string): string {
+  return `<div class="segmented">${items.map(([id, label]) =>
+    `<button class="${current === id ? 'on' : ''}" data-action="sub" data-id="${id}">${label}${subDot(id) ? '<i class="dot"></i>' : ''}</button>`).join('')}</div>`;
+}
+function hubEntry(route: string, icon: string, name: string, status: string, dotKey?: string): string {
+  return `<button class="lobby-entry hub-entry" data-action="goto" data-id="${route}"><span class="lobby-icon">${icon}</span><span class="lobby-name">${name}</span><span class="lobby-status">${status}</span>${dotKey && subDot(dotKey) ? '<i class="dot"></i>' : ''}</button>`;
+}
+function viewCampaignHub(): string {
+  const nextStage = STAGES.find((st) => !save.clearedStages.includes(st.id) && stageUnlocked(st));
+  const boss = bossView(save, Date.now());
+  const dungeons = dungeonState(save);
+  const dungeonLeft = dungeons.dungeons.reduce((n, d) => n + d.remaining, 0);
+  const arenaLeft = Math.max(0, ARENA.dailyLimit - arenaDailyState(save.arena, Date.now()).challenges);
+  const ev = eventState(save);
+  const daysLeft = Math.max(0, Math.ceil((ev.startedAt + EVENT.durationDays * 86400000 - Date.now()) / 86400000));
+  return `<div class="card row"><div class="grow"><div style="font-size:17px;font-weight:700">战役 · 阵容战力 ${fmt(teamPower())}</div>
+  <div class="muted">${save.formation.filter(Boolean).length}/5 人上阵 · 已通关 ${save.clearedStages.length}/${STAGES.length} 关</div></div>
+  <button class="btn ghost small" data-action="goto" data-id="heroes:formation">布阵</button></div>
+  <div class="hub-grid">
+    ${hubEntry('campaign:main', '⚔', '主线推图', nextStage ? `下一关 ${esc(nextStage.name)}` : '主线已通关')}
+    ${hubEntry('campaign:elite', '精', '精英关', `已通 ${(save.eliteCleared ?? []).length}/${TOWER.eliteStages.length} 关 · 神兵碎片`)}
+    ${hubEntry('campaign:dungeons', '材', '材料副本', `今日剩 ${dungeonLeft} 次`)}
+    ${hubEntry('campaign:tower', '塔', '试炼塔', `已通 ${save.towerCleared ?? 0}/${TOWER.floors.length} 层`)}
+    ${hubEntry('campaign:expedition', '历', '江湖历练', save.expedition?.run ? '进行中，点此继续' : `今日剩 ${expeditionLeft()} 次`, 'expedition')}
+    ${hubEntry('campaign:boss', '讨', '讨伐首领', `${boss.boss.name} · 剩 ${boss.attemptsLeft} 刀${boss.pending.length ? ' · 结算待领' : ''}`, 'boss')}
+    ${hubEntry('campaign:arena', '竞', 'AI 竞技场', `今日剩 ${arenaLeft} 次`)}
+    ${hubEntry('campaign:event', '灯', EVENT.name, `剩 ${daysLeft} 天 · ${EVENT.currency.label} ${ev.tokens}`, 'event')}
+  </div>
+  <p class="muted" style="margin-top:12px">每日节奏：讨伐出刀 → 材料副本 → 历练/竞技 → 推图扫荡耗体力。</p>`;
+}
+function viewMoreHub(): string {
+  const activity = activityState(save);
+  const achClaimable = achievementProgress(save).filter((a) => a.claimable).length;
+  return `<h2>更多</h2><div class="hub-grid">
+    ${hubEntry('more:daily', '日', '日常', save.signIn.lastDate === todayKey() ? '今日已签到 · 任务/挂机/体力' : '今日未签到 · 任务/挂机/体力', 'daily')}
+    ${hubEntry('more:activity', '活', '每日活跃度', `${activity.points}/100 点${activity.chests.some((c) => c.claimable) ? ' · 宝箱可领' : ''}`, 'activity')}
+    ${hubEntry('more:achievements', '成', '成就', achClaimable ? `${achClaimable} 项可领取` : '45 项长线目标', 'achievements')}
+    ${hubEntry('more:exchange', '兑', '货币兑换', '固定汇率 · 碎片回收')}
+    ${hubEntry('more:settings', '设', '存档与设置', '导出/导入 · 音效 · 关于' + (GM ? ' · GM' : ''))}
+  </div>`;
+}
+function viewRoute(): string {
+  if (tab === 'home') return viewHome();
+  if (tab === 'campaign') {
+    switch (sub) {
+      case 'main': return subPage('主线推图', viewStages('main'));
+      case 'elite': return subPage('精英关', viewStages('elite'));
+      case 'tower': return subPage('试炼塔', viewStages('tower'));
+      case 'dungeons': return subPage('材料副本', viewDungeons());
+      case 'expedition': return subPage('江湖历练', viewExpedition());
+      case 'boss': return subPage('讨伐首领', viewBoss());
+      case 'arena': return subPage('AI 竞技场', viewArena('arena'));
+      case 'event': return subPage(EVENT.name, viewArena('event'));
+      default: return viewCampaignHub();
+    }
+  }
+  if (tab === 'heroes') {
+    const cur = sub === 'formation' || sub === 'codex' ? sub : 'roster';
+    return segmented([['roster', '我的武将'], ['formation', '布阵'], ['codex', '图鉴']], cur)
+      + (cur === 'formation' ? viewFormation() : cur === 'codex' ? viewHeroes('codex') : viewHeroes('roster'));
+  }
+  if (tab === 'summon') {
+    const cur = sub === 'shop' ? 'shop' : 'gacha';
+    return segmented([['gacha', '招募'], ['shop', '商城']], cur) + (cur === 'shop' ? viewShop() : viewGacha());
+  }
+  switch (sub) {
+    case 'daily': return subPage('日常', viewDaily());
+    case 'activity': return subPage('每日活跃度', viewActivity());
+    case 'achievements': return subPage('成就', viewAchievements());
+    case 'exchange': return subPage('货币兑换', viewExchange());
+    case 'settings': return subPage('存档与设置', viewMore());
+    default: return viewMoreHub();
+  }
+}
+
 function viewHome(): string {
   const owned = Object.values(save.heroes).sort((a, b) => heroPower(b) - heroPower(a));
   const featured = owned[0];
@@ -385,10 +462,9 @@ function viewHome(): string {
   const idle = idleAccrual(save);
   const arenaLeft = Math.max(0, ARENA.dailyLimit - arenaDailyState(save.arena, Date.now()).challenges);
   const nextStage = STAGES.find((s) => !save.clearedStages.includes(s.id) && stageUnlocked(s));
-  const entry = (t: Tab, icon: string, name: string, status: string) =>
-    `<button class="lobby-entry" data-action="tab" data-id="${t}"><span class="lobby-icon">${icon}</span><span class="lobby-name">${name}</span><span class="lobby-status">${status}</span>${redDot(t) ? '<i class="dot"></i>' : ''}</button>`;
-  const gotoEntry = (t: Tab, section: string, icon: string, name: string, status: string, dot = false) =>
-    `<button class="lobby-entry" data-action="goto" data-id="${t}:${section}"><span class="lobby-icon">${icon}</span><span class="lobby-name">${name}</span><span class="lobby-status">${status}</span>${dot ? '<i class="dot"></i>' : ''}</button>`;
+  const entry = (route: string, icon: string, name: string, status: string, dotKey?: string) =>
+    `<button class="lobby-entry" data-action="goto" data-id="${route}"><span class="lobby-icon">${icon}</span><span class="lobby-name">${name}</span><span class="lobby-status">${status}</span>${dotKey && subDot(dotKey) ? '<i class="dot"></i>' : ''}</button>`;
+  const gotoEntry = entry;
   const boss = bossView(save, Date.now());
   const activity = activityState(save);
   const dungeons = dungeonState(save);
@@ -404,38 +480,43 @@ function viewHome(): string {
   </div>
   <div class="card row"><div class="grow"><b>主公 · VIP ${vip.level}</b>${shopState(save).equippedTitle ? ` <span class="title-badge">${esc(shopState(save).equippedTitle)}</span>` : ''}${shopState(save).equippedFrame ? ` <span class="badge">${esc(SHOP.frames.find((f) => f.id === shopState(save).equippedFrame)?.name ?? '')}</span>` : ''}
     <div class="muted">阵容战力 ${fmt(teamPower())} · 收集 ${owned.length}/${HEROES.length} 将 · 已通关 ${save.clearedStages.length}/${STAGES.length} 关 · 试炼塔 ${save.towerCleared ?? 0} 层</div></div>
-    ${nextStage ? `<button class="btn small" data-action="tab" data-id="stages">继续推图<br/><small>${esc(nextStage.name)}</small></button>` : '<span class="badge">主线已通关</span>'}
+    ${nextStage ? `<button class="btn small" data-action="goto" data-id="campaign:main">继续推图<br/><small>${esc(nextStage.name)}</small></button>` : '<span class="badge">主线已通关</span>'}
   </div>
   <div class="card row"><div class="grow"><b>今日待办</b>
     <div class="muted">${claimable > 0 ? `有 ${claimable} 项奖励可领取（签到/任务/挂机/活跃宝箱/成就/讨伐结算等）` : '奖励都领完了'}${idle.coins > 0 ? ` · 挂机已积累 ${idle.hours.toFixed(1)} 小时` : ''}<br/>讨伐剩 ${boss.attemptsLeft} 刀${boss.pending.length ? ` · ${boss.pending.length} 份讨伐结算待领` : ''} · 活跃度 ${activity.points}/100 · 材料副本剩 ${dungeonLeft} 次</div></div>
     <button class="btn" data-action="claim-all" ${claimable > 0 ? '' : 'disabled'}>一键领取</button>
   </div>
+  <div class="row wrap" style="margin:-4px 0 12px">
+    <button class="btn ghost small" data-action="goto" data-id="more:daily">签到/任务${subDot('daily') ? ' ●' : ''}</button>
+    <button class="btn ghost small" data-action="goto" data-id="more:activity">活跃度 ${activity.points}/100${subDot('activity') ? ' ●' : ''}</button>
+    <button class="btn ghost small" data-action="goto" data-id="campaign:boss">讨伐 ${boss.attemptsLeft} 刀${subDot('boss') ? ' ●' : ''}</button>
+    <button class="btn ghost small" data-action="goto" data-id="campaign:dungeons">材料本 ${dungeonLeft} 次</button>
+  </div>
   <div class="lobby-grid">
-    ${entry('stages', '⚔', '推图', nextStage ? `下一关 ${esc(nextStage.name)}` : '主线通关')}
-    ${entry('gacha', '✦', '招募', `SSR 保底还差 ${GACHA.ssrPity - save.gacha.sinceSSR} 抽`)}
-    ${entry('heroes', '将', '武将', `${owned.length} 名在麾下`)}
-    ${entry('formation', '阵', '布阵', `战力 ${fmt(teamPower())}`)}
-    ${entry('arena', '竞', '竞技·历练', `历练剩 ${expeditionLeft()} 次 · 竞技剩 ${arenaLeft} 次`)}
-    ${entry('daily', '日', '日常', save.signIn.lastDate === todayKey() ? '今日已签到' : '今日未签到')}
-    ${entry('shop', curIcon('ingot', 22), '商城', `VIP ${vip.level} · 累充 ¥${shopState(save).totalSpent}${cumulativeStatus(save).some((t) => t.reached && !t.claimed) ? ' · 累充可领' : ''}`)}
-    ${entry('more', '…', '更多', '兑换/存档/设置')}
+    ${entry('campaign:main', '⚔', '推图', nextStage ? `下一关 ${esc(nextStage.name)}` : '主线通关')}
+    ${entry('summon:gacha', '✦', '招募', `SSR 保底还差 ${GACHA.ssrPity - save.gacha.sinceSSR} 抽`)}
+    ${entry('heroes:roster', '将', '武将', `${owned.length} 名在麾下`, 'roster')}
+    ${entry('heroes:formation', '阵', '布阵', `战力 ${fmt(teamPower())}`)}
+    ${entry('campaign', '竞', '战役', `历练剩 ${expeditionLeft()} 次 · 竞技剩 ${arenaLeft} 次`)}
+    ${entry('more:daily', '日', '日常', save.signIn.lastDate === todayKey() ? '今日已签到' : '今日未签到', 'daily')}
+    ${entry('summon:shop', curIcon('ingot', 22), '商城', `VIP ${vip.level} · 累充 ¥${shopState(save).totalSpent}${cumulativeStatus(save).some((t) => t.reached && !t.claimed) ? ' · 累充可领' : ''}`, 'shop')}
+    ${entry('more', '…', '更多', '成就/兑换/存档')}
   </div>
   <h2>江湖新事</h2>
   <div class="lobby-grid">
-    ${gotoEntry('arena', 'boss-section', '讨', '讨伐首领', `${boss.boss.name} · 剩 ${boss.attemptsLeft} 刀${boss.rank ? ` · 第 ${boss.rank} 名` : ''}`, boss.pending.length > 0)}
-    ${gotoEntry('stages', 'dungeon-section', '材', '材料副本', `今日剩 ${dungeonLeft} 次 · 教习札 ${dungeons.trainingCredits}`)}
-    ${gotoEntry('daily', 'activity-section', '活', '活跃度', `${activity.points}/100 点${activity.chests.some((c) => c.claimable) ? ' · 宝箱可领' : ''}`, activity.chests.some((c) => c.claimable))}
-    ${gotoEntry('daily', 'achievement-section', '成', '成就', `${achievementProgress(save).filter((a) => a.claimable).length} 项可领取`, achievementProgress(save).some((a) => a.claimable))}
+    ${gotoEntry('campaign:boss', '讨', '讨伐首领', `${boss.boss.name} · 剩 ${boss.attemptsLeft} 刀${boss.rank ? ` · 第 ${boss.rank} 名` : ''}`, 'boss')}
+    ${gotoEntry('campaign:dungeons', '材', '材料副本', `今日剩 ${dungeonLeft} 次 · 教习札 ${dungeons.trainingCredits}`)}
+    ${gotoEntry('more:activity', '活', '活跃度', `${activity.points}/100 点${activity.chests.some((c) => c.claimable) ? ' · 宝箱可领' : ''}`, 'activity')}
+    ${gotoEntry('more:achievements', '成', '成就', `${achievementProgress(save).filter((a) => a.claimable).length} 项可领取`, 'achievements')}
   </div>
   <p class="muted" style="margin-top:12px">每日节奏：大厅一键领取 → 讨伐出刀 → 材料副本 → 历练/竞技 → 推图扫荡耗体力 → 养成主力。</p>`;
 }
 
-function viewStages(): string {
+function viewStages(part: 'main' | 'elite' | 'tower' = 'main'): string {
 let html = `<div class="card row"><div class="grow"><div style="font-size:17px;font-weight:700">阵容战力 ${fmt(teamPower())}</div>
 <div class="muted">${save.formation.filter(Boolean).length}/5 人上阵 · 已通关 ${save.clearedStages.length}/${STAGES.length} 关</div></div>
-<button class="btn ghost small" data-action="tab" data-id="formation">布阵</button></div>`;
-html += viewDungeons();
-html += '<h2>主线推图</h2>';
+<button class="btn ghost small" data-action="goto" data-id="heroes:formation">布阵</button></div>`;
+if (part === 'main') {
 let lastChapter = 0;
 for (const stage of STAGES) {
 if (stage.chapter!== lastChapter) { html += `<h2>${esc(stage.chapterName)}</h2>`; lastChapter = stage.chapter;}
@@ -447,7 +528,8 @@ html += `<div class="stage ${unlocked? '': 'locked'}">
 <div class="muted">敌军 Lv.${stage.enemyLevel}：${esc(foes)}<br/>奖励 铜钱 ${fmt(stage.rewards.coins)} · 元宝 ${stage.rewards.ingots}${cleared? '': ` · 首通额外 元宝 ${stage.firstClear.ingots}`}</div></div>
 <div class="row" style="flex-direction:column;gap:6px"><button class="btn small" data-action="challenge" data-id="${stage.id}" ${unlocked ? '' : 'disabled'}>${cleared ? '再战' : '出战'} ${curIcon('stamina',14)}${DAILY.stamina.stageCost}</button>${cleared ? `<button class="btn ghost small" data-action="sweep" data-id="${stage.id}">扫荡 ${curIcon('stamina',14)}${DAILY.stamina.sweepCost}</button><button class="btn ghost small" data-action="sweep10" data-id="${stage.id}">扫荡×10</button>` : ''}</div></div>`;
 }
-const chapter = highestClearedChapter(save);
+return html; }
+if (part === 'elite') {
 html += '<h2>精英关</h2><p class="muted">每章两关，通关对应主线章解锁；每胜神兵碎片 +3，首通额外 +5。</p>';
 for (const elite of TOWER.eliteStages) {
   const unlocked = eliteUnlocked(save, elite.id);
@@ -458,6 +540,8 @@ for (const elite of TOWER.eliteStages) {
     奖励 铜钱 ${fmt(elite.rewards.coins)} · 元宝 ${elite.rewards.ingots}${cleared ? '' : ` · 首通额外 元宝 ${elite.firstClear.ingots}`}${unlocked ? '' : ` · 通关第${elite.chapter}章解锁`}</div></div>
     <button class="btn small" data-action="challenge-elite" data-id="${elite.id}" ${unlocked ? '' : 'disabled'}>出战 ${curIcon('stamina',14)}${DAILY.stamina.stageCost}</button></div>`;
 }
+return html; }
+const chapter = highestClearedChapter(save);
 html += `<h2>试炼塔（已通 ${save.towerCleared ?? 0}/${TOWER.floors.length} 层）</h2>`;
 if (chapter < TOWER.minClearedChapter) {
   html += `<div class="card muted">通关第 ${TOWER.minClearedChapter} 章后解锁试炼塔。</div>`;
@@ -486,7 +570,7 @@ ${GACHA.srPity} 抽内必出 SR 以上 · ${GACHA.ssrPity} 抽内必出 SSR（�
 <button class="btn" data-action="pull" data-id="10" ${save.ingots < GACHA.tenCost && save.tickets < 10? 'disabled': ''}>十连 ${save.tickets >= 10 ? '招募券×10' : `${curIcon('ingot',14)}${GACHA.tenCost}`}</button>
 </div>
 <p class="muted">招募券 ${save.tickets} 张（单抽优先用券，攒够 10 张可十连）· 自选碎片 ${save.shardChoice} 枚（武将详情兑换）</p>
-${save.ingots < GACHA.singleCost && save.tickets < 1? '<p class="muted">元宝不够了——去商城任意金额充值（假钱），或推图首通拿元宝。</p>': ''}
+${save.ingots < GACHA.singleCost && save.tickets < 1? '<p class="muted">元宝不够了——去上方「商城」子页任意金额充值（假钱），或推图首通拿元宝。</p>': ''}
 </div>`;
 if (lastPull) {
 html += `<h2>招募结果</h2><div class="hero-grid reveal">${lastPull.map((r, i) =>
@@ -498,15 +582,10 @@ html += `<div class="card muted">卡池共 ${HEROES.length} 名武将：魏、�
 return html;
 }
 
-function viewHeroes(): string {
+function viewHeroes(part: 'roster' | 'codex' = 'roster'): string {
 const ownedAll = Object.values(save.heroes).sort((a, b) => heroPower(b) - heroPower(a));
 const owned = heroFilter === '全部' ? ownedAll : ownedAll.filter((h) => heroDef(h.id).faction === heroFilter);
-return `<h2>我的武将（${ownedAll.length}/${HEROES.length}）</h2>
-<div class="row wrap" style="margin-bottom:10px">${['全部', '魏', '蜀', '吴', '群'].map((f) => `<button class="btn ${heroFilter === f ? '' : 'ghost'} small" data-action="hero-filter" data-id="${f}">${f === '群' ? '群雄/江湖' : f}</button>`).join('')}</div>
-${owned.length ? `<div class="hero-grid">${owned.map((h) => heroCard(h.id, `<div class="sub">战力 ${fmt(heroPower(h))}${h.shards? ` · 碎片 ${h.shards}`: ''}</div>`)).join('')}</div>`
-  : `<div class="card muted">麾下还没有${heroFilter}阵营的武将——去招募页抽卡，或切回「全部」看看。</div>`}
-<p class="muted" style="margin-top:12px">点卡面看详情：升级、升星、突破、装备、神兵都在里面。</p>
-${viewCollection()}
+if (part === 'codex') return `${viewCollection()}
 <h2>图鉴里程碑</h2>
 ${codexProgress(save).milestones.map((m) => `<div class="stage"><div class="grow"><div class="nm">${m.metric === 'owned' ? `收集 ${m.target} 名武将` : m.metric === 'stars' ? `全队总星数 ${m.target}` : `全队总突破 ${m.target} 阶`}</div>
 <div class="muted">${Math.min(m.progress, m.target)}/${m.target} · 元宝 +${m.reward.ingots} · 铜钱 +${fmt(m.reward.coins)}</div></div>
@@ -516,6 +595,11 @@ ${codexProgress(save).milestones.map((m) => `<div class="stage"><div class="grow
   ? heroCard(d.id, `<div class="sub">已拥有 · 点开看立绘</div>`, 'codex-view')
   : heroCard(d.id, '<div class="sub">未拥有 · 点开看立绘</div>', 'codex-view', ' unowned')).join('')}</div>
 <p class="muted" style="margin-top:10px">点任意图鉴卡看大图，基础立绘与觉醒立绘可切换对比。</p>`;
+return `<h2>我的武将（${ownedAll.length}/${HEROES.length}）</h2>
+<div class="row wrap" style="margin-bottom:10px">${['全部', '魏', '蜀', '吴', '群'].map((f) => `<button class="btn ${heroFilter === f ? '' : 'ghost'} small" data-action="hero-filter" data-id="${f}">${f === '群' ? '群雄/江湖' : f}</button>`).join('')}</div>
+${owned.length ? `<div class="hero-grid">${owned.map((h) => heroCard(h.id, `<div class="sub">战力 ${fmt(heroPower(h))}${h.shards? ` · 碎片 ${h.shards}`: ''}</div>`)).join('')}</div>`
+  : `<div class="card muted">麾下还没有${heroFilter}阵营的武将——去「招募」页抽卡，或切回「全部」看看。</div>`}
+<p class="muted" style="margin-top:12px">点卡面看详情：升级、升星、突破、装备、神兵都在里面。图鉴与收集加成在上方「图鉴」子页。</p>`;
 }
 
 function viewFormation(): string {
@@ -1045,12 +1129,12 @@ function viewExchange(): string {
   return html;
 }
 
-function viewArena(): string {
+function viewArena(part: 'arena' | 'event' = 'arena'): string {
   const arena = arenaDailyState(save.arena, Date.now());
   save.arena = arena;
   const ev = eventState(save);
   const daysLeft = Math.max(0, Math.ceil((ev.startedAt + EVENT.durationDays * 86400000 - Date.now()) / 86400000));
-  let html = viewBoss() + viewExpedition() + `<h2>AI 竞技场</h2><div class="card"><div style="font-size:18px;font-weight:800">${arenaRank(arena.points).label} · ${arena.points} 分 · ${arena.wins}胜${arena.losses}负</div>
+  let html = `<h2>AI 竞技场</h2><div class="card"><div style="font-size:18px;font-weight:800">${arenaRank(arena.points).label} · ${arena.points} 分 · ${arena.wins}胜${arena.losses}负</div>
   <div class="muted">今日剩余 ${Math.max(0, ARENA.dailyLimit - arena.challenges)}/${ARENA.dailyLimit} 次 · 胜 +${ARENA.points.win} 分，负 -${ARENA.points.loss} 分</div></div>`;
   const tier = [...ARENA.tiers].reverse().find((x) => teamPower() >= x.minPower) ?? ARENA.tiers[0];
   for (const opp of tier.opponents) {
@@ -1058,7 +1142,8 @@ function viewArena(): string {
     <div class="muted">${opp.formation.map((f) => `${heroDef(f.heroId).name} Lv.${f.level}`).join('、')}</div></div>
     <button class="btn small" data-action="challenge-arena" data-id="${opp.id}" ${arena.challenges >= ARENA.dailyLimit ? 'disabled' : ''}>挑战</button></div>`;
   }
-  html += `<h2>限时活动 · ${EVENT.name}（剩 ${daysLeft} 天）</h2>
+  if (part === 'arena') return html;
+  html = `<h2>限时活动 · ${EVENT.name}（剩 ${daysLeft} 天）</h2>
   <div class="card row"><div class="grow"><b>${EVENT.currency.label} ${ev.tokens}</b><div class="muted">活动关卡首通和活动任务产出，兑换商店消耗，过期清零重开</div></div></div>`;
   for (const stage of EVENT.stages) {
     const cleared = ev.cleared.includes(stage.id);
@@ -1089,7 +1174,7 @@ function viewDaily(): string {
   const signed = save.signIn.lastDate === todayKey();
   const nextReward = DAILY.signInRewards[save.signIn.totalDays % DAILY.signInRewards.length];
   const idle = idleAccrual(save);
-  let html = viewActivity() + `<h2>挂机收益</h2><div class="card row"><div class="grow">
+  let html = `<h2>挂机收益</h2><div class="card row"><div class="grow">
     <div style="font-size:17px;font-weight:700">${idle.tierChapter > 0 ? `已积累 ${idle.hours.toFixed(1)} 小时` : '通关第 1 章后解锁挂机'}</div>
     <div class="muted">${idle.tierChapter > 0 ? `铜钱 +${fmt(idle.coins)} · 元宝 +${idle.ingots} · 碎片银行 +${idle.shards.toFixed(1)}（离线封顶 ${IDLE.maxOfflineHours} 小时）` : '挂机按已通关最高章节产出铜钱、元宝和碎片'}</div></div>
     <button class="btn small" data-action="claim-idle" ${idle.coins + idle.ingots > 0 ? '' : 'disabled'}>领取</button></div>
@@ -1110,12 +1195,11 @@ ${vipLevel(save).perks.dailyExtraStamina > 0 ? `<button class="btn ghost small" 
       <button class="btn small" data-action="claim-task" data-id="${task.id}" ${done && !claimed ? '' : 'disabled'}>${claimed ? '已领取' : '领取'}</button></div>`;
   }
   html += `<p class="muted">阵营克制：魏克蜀、蜀克吴、吴克魏，克制方伤害 +${DAILY.factionCounter.bonus * 100}%，群雄不参与克制。</p>`;
-  html += viewAchievements();
   return html;
 }
 
 function viewMore(): string {
-let html = viewExchange() + `<h2>存档</h2><div class="card">
+let html = `<h2>存档</h2><div class="card">
 <p class="muted">存档存在本机浏览器。换手机/电脑时导出存档码，再在另一台导入。</p>
 <div class="row wrap"><button class="btn small" data-action="export">导出存档码</button></div>
 <textarea id="save-code" placeholder="导出后显示在这里；导入时把存档码粘贴到这里" style="margin-top:10px"></textarea>
@@ -1131,7 +1215,8 @@ let html = viewExchange() + `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
-<b>v${GAME_VERSION} 奖励体感大改</b>：材料副本奖励全面上调——照夜金山成高产铜钱本（最高档 2 万铜钱），演武场教习札与技能书、拓影谷自选碎片、铁雨坞神兵碎片/材料都加量；每日活跃度宝箱与成就奖励换成招募券/自选碎片/神兵碎片/技能书为主，做满活跃度有招募券，终局成就给招募券+大额材料；图鉴收集加成提到满收藏全队攻血各约 +3.8%，收集真正有感；阵容预设可重命名并打用途标签（推图/竞技/讨伐/材料本/历练）；诸葛亮技能倍率上调。<br/>
+<b>v${GAME_VERSION} 导航大改</b>：底部 9 页签收口为 5 个（大厅/战役/武将/招募/更多）；战役页是入口卡片网格（主线/精英/材料副本/试炼塔/历练/讨伐/竞技场/限时活动各进独立子页，带状态与红点）；武将页内切换我的武将/布阵/图鉴，招募页内切换招募/商城；日常/活跃度/成就/兑换/存档设置收进「更多」，大厅今日待办可直达签到任务与活跃度。长页拆短，不再划四五屏找功能。<br/>
+<b>v1.4.2 奖励体感大改</b>：材料副本奖励全面上调——照夜金山成高产铜钱本（最高档 2 万铜钱），演武场教习札与技能书、拓影谷自选碎片、铁雨坞神兵碎片/材料都加量；每日活跃度宝箱与成就奖励换成招募券/自选碎片/神兵碎片/技能书为主，做满活跃度有招募券，终局成就给招募券+大额材料；图鉴收集加成提到满收藏全队攻血各约 +3.8%，收集真正有感；阵容预设可重命名并打用途标签（推图/竞技/讨伐/材料本/历练）；诸葛亮技能倍率上调。<br/>
 <b>v1.4.1 五大新玩法</b>：讨伐首领（每日轮换、模拟同道伤害榜、出刀冲排名、次日定榜领奖）；成就 45 项 + 每日活跃度宝箱；材料副本四本（铜钱/演武场/碎片/神兵，实战首胜后扫荡，教习札抵升级，演武场产技能书）；武将技能可升级（技能书提升技能倍率）；图鉴收集加成（名册/星录/觉醒志三线全队攻血）与货币兑换（固定汇率、满星碎片回收）。大厅新增入口与待办，一键领取覆盖新奖励。<br/>
 <b>v1.4.1 缘分合击与阵容预设</b>：缘分补全至 14 组覆盖全部武将（含汉中星火、青崖行旅），合击同步 14 组且第 2–3 回合提前触发、兵种克制加强到 +12%；精英关扩到第 6 章（每章两关，通关对应主线章解锁）；SSR/SR/R 技能倍率分档校准；布阵页新增三套阵容预设，一键保存/切换。<br/>
 <b>v1.3.1 体验修复</b>：扫荡与精英关计入限时活动进度；图鉴收集数修正；神兵未装备也显示当前实际加成；竞技页签红点只在有活动奖励可领或历练进行中时亮；一键领取汇总与实际到账一致；战斗中切换倍速立即生效；累充中高档回报加强（¥648 起追加招募券/神兵碎片/自选碎片，充了立刻看得见）；战后新增伤害/治疗/承伤统计。<br/>
@@ -1502,7 +1587,7 @@ function viewBattle(): string {
 
 function startBattle(title: string, subtitle: string, enemies: string[], enemyLevel: number, onWin: () => string, onLose?: () => string, enemyTeam?: ReturnType<typeof enemyFormation>, nextStageId?: string): BattleResult | null {
   const ids = save.formation.filter((id): id is string => !!id && !!save.heroes[id]);
-  if (!ids.length) { toast('先布阵上阵武将'); tab = 'formation'; render(); return null; }
+  if (!ids.length) { toast('先布阵上阵武将'); navigate('heroes', 'formation'); render(); return null; }
   const player = playerFormation(save);
   const enemy = enemyTeam ?? enemyFormation(enemies, enemyLevel);
   const seed = (Date.now() % 2147483647) ^ (title.charCodeAt(0) * 1000 + enemyLevel);
@@ -1552,7 +1637,7 @@ function startBattleTimer() {
 }
 
 function challenge(stage: StageDef) {
-  if (!spendStamina(save, DAILY.stamina.stageCost)) { toast('体力不够，去日常页买体力或等恢复'); tab = 'daily'; render(); return; }
+  if (!spendStamina(save, DAILY.stamina.stageCost)) { toast('体力不够，去「更多-日常」买体力或等恢复'); navigate('more', 'daily'); render(); return; }
   recordDaily(save, 'stages');
   eventState(save).mainBattles++;
   const result = startBattle(stage.name, stage.chapterName, stage.enemies, stage.enemyLevel, () => {
@@ -1591,7 +1676,7 @@ function challengeTower(floorNum: number) {
 function challengeElite(eliteId: string) {
   const elite = TOWER.eliteStages.find((e) => e.id === eliteId);
   if (!elite || !eliteUnlocked(save, eliteId)) { toast('通关对应主线章后解锁'); return; }
-  if (!spendStamina(save, DAILY.stamina.stageCost)) { toast('体力不够，去日常页买体力或等恢复'); tab = 'daily'; render(); return; }
+  if (!spendStamina(save, DAILY.stamina.stageCost)) { toast('体力不够，去「更多-日常」买体力或等恢复'); navigate('more', 'daily'); render(); return; }
   recordDaily(save, 'stages');
   eventState(save).mainBattles++;
   const result = startBattle(elite.name, `第${elite.chapter}章精英`, elite.enemies, elite.enemyLevel, () => {
@@ -1638,10 +1723,12 @@ app.addEventListener('click', (e) => {
   if ((action === 'close-detail' || action === 'close-equip') && (e.target as HTMLElement).closest('[data-stop]') && target.classList.contains('modal')) return;
 
   switch (action) {
-    case 'tab': tab = id as Tab; detailHero = null; equipView = null; codexView = null; render(); break;
+    case 'tab': navigate(id as Tab); render(); break;
+    case 'sub': sub = id || null; detailHero = null; equipView = null; codexView = null; render(); break;
+    case 'sub-back': sub = null; detailHero = null; equipView = null; codexView = null; render(); break;
     case 'slot': selectedSlot = Number(id); render(); break;
     case 'detail': {
-      if (tab === 'formation') {
+      if (tab === 'heroes' && sub === 'formation') {
         const slotEl = target.closest<HTMLElement>('.slot');
         if (slotEl) { selectedSlot = Number(slotEl.dataset.id); render(); break; }
         const existing = save.formation.indexOf(id);
@@ -1914,7 +2001,7 @@ app.addEventListener('click', (e) => {
       const now = Date.now();
       const seed = (Math.floor(now / 86400000) * 2654435761 ^ save.arena.challenges * 40503 ^ [...id].reduce((n, c) => n * 31 + c.charCodeAt(0), 7)) | 0;
       const out = playArena(save, now, seed, id);
-      if (!out.ok) { toast(out.reason === 'daily_limit' ? '今日竞技场次数用完' : '先布阵上阵武将'); if (out.reason !== 'daily_limit') tab = 'formation'; render(); break; }
+      if (!out.ok) { toast(out.reason === 'daily_limit' ? '今日竞技场次数用完' : '先布阵上阵武将'); if (out.reason !== 'daily_limit') navigate('heroes', 'formation'); render(); break; }
       save = out.save; persist();
       showCommittedBattle(out.match.opponent.name, 'AI 竞技场', out.result,
         `${out.result.win ? '胜利' : '惜败'}：积分 ${out.delta > 0 ? '+' : ''}${out.delta}（${out.rank.label} ${out.state.points} 分）· 元宝 +${out.reward.ingots} · 铜钱 +${fmt(out.reward.coins)}`);
@@ -1970,7 +2057,7 @@ app.addEventListener('click', (e) => {
     case 'sweep': {
       const stage = STAGES.find((s) => s.id === id);
       if (!stage || !save.clearedStages.includes(stage.id)) break;
-      if (!spendStamina(save, DAILY.stamina.sweepCost)) { toast('体力不够，去日常页买体力或等恢复'); tab = 'daily'; render(); break; }
+      if (!spendStamina(save, DAILY.stamina.sweepCost)) { toast('体力不够，去「更多-日常」买体力或等恢复'); navigate('more', 'daily'); render(); break; }
       recordDaily(save, 'stages');
       eventState(save).mainBattles++;
       const bonus = 1 + vipLevel(save).perks.sweepBonusPct;
@@ -2131,9 +2218,8 @@ app.addEventListener('click', (e) => {
       break;
     }
     case 'goto': {
-      const [t, section] = id.split(':');
-      tab = t as Tab; detailHero = null; equipView = null; codexView = null; render();
-      document.getElementById(section)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const [t, s2] = id.split(':');
+      navigate(t as Tab, s2 ?? null); render();
       break;
     }
     case 'boss-refresh': render(); toast('榜单已刷新（模拟同道随时间推进）'); break;
@@ -2141,7 +2227,7 @@ app.addEventListener('click', (e) => {
       const view = bossView(save, Date.now());
       if (view.attemptsLeft <= 0) { toast('今日讨伐次数用完，明天再来'); break; }
       const out = challengeBoss(save, Date.now());
-      if (!out) { toast('先布阵上阵武将再讨伐'); tab = 'formation'; render(); break; }
+      if (!out) { toast('先布阵上阵武将再讨伐'); navigate('heroes', 'formation'); render(); break; }
       save = out.save; persist();
       const after = out.view;
       showCommittedBattle(`讨伐 · ${after.boss.name}`, '单机模拟 · 只算首领伤害', out.battle,
@@ -2192,12 +2278,12 @@ app.addEventListener('click', (e) => {
       const mode = action === 'dungeon-fight' ? 'fight' : 'sweep';
       const out = challengeDungeon(save, { dungeonId, tierId, mode });
       if (!out.ok) {
-        toast(out.reason === 'stamina' ? '体力不够，去日常页买体力或等恢复'
+        toast(out.reason === 'stamina' ? '体力不够，去「更多-日常」买体力或等恢复'
           : out.reason === 'daily_limit' ? '这本今日次数用完'
           : out.reason === 'not_cleared' ? '先实战首胜这一档，才能扫荡'
           : out.reason === 'empty_formation' ? '先布阵上阵武将'
           : out.reason === 'locked' ? '这一档还没解锁，通关更高章节' : '打不了这一本');
-        if (out.reason === 'stamina') { tab = 'daily'; render(); }
+        if (out.reason === 'stamina') { navigate('more', 'daily'); render(); }
         break;
       }
       save = out.save; persist();

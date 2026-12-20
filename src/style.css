@@ -503,3 +503,13 @@ h2[id]{scroll-margin-top:64px}
 .preset-card.current{border-color:var(--gold);box-shadow:0 0 12px #c9a22744}
 .preset-card .btn{flex:1;padding-left:4px;padding-right:4px}
 .preset-card .btn{white-space:nowrap;font-size:13px}
+
+/* v1.5.0 导航收口：入口卡网格 + 子页切换 */
+.hub-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.hub-entry{min-height:104px;padding:16px 10px 12px}
+.hub-entry .lobby-name{font-size:16px}
+.hub-entry .lobby-status{font-size:12px;line-height:1.5}
+.segmented{display:flex;gap:6px;margin:2px 0 14px;background:#171208;border:1px solid #4a3a22;border-radius:12px;padding:5px}
+.segmented button{position:relative;flex:1;background:none;border:0;border-radius:8px;color:var(--muted);font-size:15px;padding:10px 0;cursor:pointer}
+.segmented button.on{background:linear-gradient(#3a2c17,#2a2013);color:var(--gold);font-weight:800;box-shadow:inset 0 0 0 1px #c9a22766}
+.segmented .dot{position:absolute;top:6px;right:10px;width:8px;height:8px;border-radius:50%;background:#e5484d;box-shadow:0 0 6px #e5484d}

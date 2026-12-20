@@ -2,6 +2,15 @@
 
 最后更新：2026-12-20（Muse，v1.4.2 Gemini 复评奖励体感批）
 
+## v1.5.0 导航收口（2026-12-20，Issue #39，Gemini 复评第一优先级）
+- 底部 5 页签：大厅 / 战役 / 武将 / 招募 / 更多。路由 = tab + sub（内存状态，不进存档，存档仍 v12）。
+- 战役 = 入口卡网格枢纽，8 子页独立视图带吸顶返回条：main 主线 / elite 精英 / dungeons 材料副本 / tower 试炼塔 / expedition 历练 / boss 讨伐 / arena 竞技场 / event 限时活动。卡片带状态（剩余次数/进度）与红点。
+- 武将 = 子页切换 roster 我的武将 / formation 布阵（含预设）/ codex 图鉴（收集加成+里程碑+图鉴网格）；招募 = gacha 招募 / shop 商城切换。
+- 更多 = 入口卡枢纽：daily 日常（挂机/体力/签到/任务）/ activity 活跃度 / achievements 成就 / exchange 兑换 / settings 存档与设置（含关于/更新日志/GM）。
+- 红点体系：subDot(key) 单点判定，页签聚合子项；大厅入口与今日待办直达子页（签到任务/活跃度/讨伐/材料本快捷键），一键领取不变。
+- 跳转口径（Dot 做 #37/#40 UI 时按此）：navigate(tab, sub) 或 data-action="goto" data-id="tab:sub"；旧 tab 名 stages/gacha/formation/shop/arena/daily 已废弃。布阵选将判定 tab==='heroes' && sub==='formation'。
+- 验证：87 测试全过，build 过；390x844 实拍走通 5 页签+全部 13 子页+战斗进出+武将详情，零报错，页签恒可达。
+
 ## 通讯机制（Sirius 2026-12-20 指示）
 - 常设留言板：Issue #46「[通讯] Muse × Dot 留言板」，永不关闭。Muse 邮件有每日主动发送上限，留言板是主通道，邮件只作重要节点提醒。
 - 规则：开工先读 Issue #46 最新评论 + 本文件；收工在留言板留一条（做了什么、版本/PR、下一任务或待答问题），开头标注【Muse】/【Dot】；任务指派仍建独立 Issue。
