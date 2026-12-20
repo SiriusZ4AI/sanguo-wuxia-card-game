@@ -16,7 +16,7 @@ import { MAX_AWAKENING, awakeningBonuses, awakeningRank, awaken, nextAwakeningCo
 import * as artifactModule from './core/artifact';
 import { ARTIFACT, artifactBonuses, artifactForgeCost, artifactGradeCost, artifactItemBonuses, artifactSkillBonus, artifactStarCost, artifactUpgradeCost, availableArtifacts, equipArtifact, forgeArtifact, gradeUpArtifact, isArtifactOwned, starUpArtifact, upgradeArtifact } from './core/artifact';
 import { artifactIcon, curAmount, curIcon } from './icons';
-import { pull, type PullResult} from './core/gacha';
+import { recruit, type PullResult} from './core/gacha';
 import { currentUpPool } from './core/up-pool';
 import { gachaHistory } from './core/gacha-history';
 import { claimAllSevenDay, claimSevenDay, sevenDayStatus } from './core/seven-day';
@@ -2318,12 +2318,10 @@ app.addEventListener('click', (e) => {
     }
     case 'pull': {
       const count = Number(id);
-      const cost = count === 10 ? GACHA.tenCost : GACHA.singleCost;
-      if (save.tickets >= count) save.tickets -= count;
-      else if (save.ingots >= cost) save.ingots -= cost;
-      else { toast('元宝和招募券都不够'); break; }
       const pullNow = Date.now();
-      lastPull = pull(save, count, mulberry32(pullNow % 2147483647), pullNow);
+      const out = recruit(save, count, mulberry32(pullNow % 2147483647), pullNow);
+      if (!out.ok) { toast(out.reason === 'balance' ? '元宝和招募券都不够' : '招募次数无效'); break; }
+      lastPull = out.pulls;
       recordDaily(save, 'pulls', count);
       persist();
       const ssr = lastPull.filter((r) => r.hero.rarity === 'SSR');

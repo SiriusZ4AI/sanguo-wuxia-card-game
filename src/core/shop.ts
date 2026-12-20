@@ -1,3 +1,4 @@
+import { commitIngotSpend } from './spending';
 import shopJson from '../../config/shop.json';
 import { applyReward, todayKey, type Reward } from './daily';
 import { grantStamina } from './stamina';
@@ -182,9 +183,9 @@ export function buyOffer(save: SaveData, offerId: string, now = Date.now(), rng?
 export function buyEquipBox(save: SaveData, quality: string, rng?: Rng): { error: string } | { item: BagItem } {
   const box = SHOP.equipBoxes.find((b) => b.quality === quality);
   if (!box) return { error: '装备匣不存在' };
-  if (save.ingots < box.priceIngots) return { error: '元宝不够' };
-  save.ingots -= box.priceIngots;
+  if (!Number.isSafeInteger(save.ingots) || save.ingots < box.priceIngots) return { error: '元宝不够' };
   const items = grantEquipment(save, rng ?? mulberry32(Date.now() % 2147483647), quality as QualityId, 1);
+  commitIngotSpend(save, box.priceIngots);
   return { item: items[0] };
 }
 
