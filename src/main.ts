@@ -27,6 +27,7 @@ import { achievementProgress, claimAchievement, recordAchievementBattle } from '
 import { activityState, claimActivityChest, recordActivity } from './core/activity';
 import { challengeDungeon, dungeonState, trainDungeonHero } from './core/dungeons';
 import { skillTrainingStatus, upgradeSkill } from './core/skills';
+import { signatureSkillStatus } from './core/signature-skills';
 import { collectionBonus, collectionProgress } from './core/collection';
 import { EXCHANGE, exchangeCurrency, exchangeQuote, recyclableHeroShards } from './core/exchange';
 import { PRESET_TAGS, applyFormationPreset, formationPresetsOf, isCurrentPreset, presetNamesOf, renameFormationPreset, saveFormationPreset } from './core/formation-presets';
@@ -42,7 +43,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.5.6';
+export const GAME_VERSION = '1.5.7';
 let vibrateOn = localStorage.getItem('sanguo-vibrate') !== '0';
 function buzz(pattern: number | number[]) {
   if (vibrateOn && 'vibrate' in navigator) { try { navigator.vibrate(pattern); } catch { /* 不支持则忽略 */ } }
@@ -1353,7 +1354,8 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
-<b>v${GAME_VERSION} 神秘商店</b>：通关第 1 章后开放，每天三格随机折扣货（铜钱格/元宝格/混合格：技能书、神兵材料、招募券、自选碎片、神兵碎片、体力），本地 00:00 自动换货、每格限购一次、不手动刷新、不亮红点；成交价不低于固定兑换与招募底价，按缺口选购即可，不必买齐。大厅「江湖新事」与「更多」有入口。老存档从今天的货架开始，不补历史。<br/>
+<b>v${GAME_VERSION} 专属技能质变</b>：武将升到 3 星 / 5 星，专属技能发生形态变化，不只是倍率变大——单体/前排/后排技能三星追加溅射补刀（原倍率 22%），全体技能三星起给最快敌人减速（五星减速两名），群疗三星净化队友减速、五星额外护援减伤；五星各型再强化一档。武将详情技能区可看两档质变说明与解锁进度，升至 3/5 星演出会提示，战报会标注质变效果。普通敌人没有质变，竞技场带星对手同规则。存档不变。<br/>
+<b>v1.5.6 神秘商店</b>：通关第 1 章后开放，每天三格随机折扣货（铜钱格/元宝格/混合格：技能书、神兵材料、招募券、自选碎片、神兵碎片、体力），本地 00:00 自动换货、每格限购一次、不手动刷新、不亮红点；成交价不低于固定兑换与招募底价，按缺口选购即可，不必买齐。大厅「江湖新事」与「更多」有入口。老存档从今天的货架开始，不补历史。<br/>
 <b>v1.5.5 江湖战令</b>：双周一期（周一本地时间 00:00 换期，首期 12 月 21 日开门），共 6 级；经验来自每日活跃度（签到/日常任务/推图扫荡/招募/历练/竞技，1 点 = 1 XP，做日常自动涨，不用领活跃箱），约 10～12 天满级。免费轨与 ¥18 模拟付费轨双轨奖励（招募券/自选碎片/神兵碎片/技能书；模拟标价不扣任何货币、不计累充/VIP，解锁后逐项领取），到期未领失效。大厅「江湖新事」与「更多」有入口，可领时亮红点并进一键领取。老存档不补记历史活跃，只从今天起计。<br/>
 <b>v1.5.4 新手七日目标</b>：开档起七天每天解锁一个目标（推图/招募/练将/签到/竞技/三星/通第二章），提前达成到那天即可领、往期可补领到第 7 天结束，第 7 天领齐七项拿大奖（招募券/自选碎片/神兵碎片/技能书）；大厅与「更多」有入口，可领时亮红点并进一键领取。老存档按原开档日算窗口，已过七天的不重开、不补发。<br/>
 <b>v1.5.3 UP 池周轮换与抽卡记录</b>：招募页新增本周 UP 横幅——每周一日本时间 00:00 轮换两名 SSR（六周覆盖全部 12 名），横幅显示两名 UP 立绘、换池倒计时与概率口径（UP 合计占 SSR 结果的 20%，非保底单抽中 UP 合计 0.60%）；保底跨周继承不重置。新增「抽卡记录」：保留最近 100 抽的时间、武将、稀有度与当时是否命中 UP，换池后不重算历史；招募结果与 SSR 演出也会标「UP 命中」。老存档记录从空开始，不补造历史。<br/>
@@ -1559,7 +1561,10 @@ ${(() => {
     <div class="nm">「${esc(d.skill.name)}」技能 Lv.${st.level}/10${st.bonus ? ` · 训练加成 +${Math.round(st.bonus * 100)}%` : ''}</div>
     <div class="muted">当前实际倍率 ×${effNow.toFixed(2)}（基础 ×${d.skill.multiplier}，含突破/神兵/训练加成）${effNext ? `<br/>升到 Lv.${st.next!.level}：训练加成 +${Math.round(st.next!.bonus * 100)}%，实际倍率 ×${effNext.toFixed(2)}` : '<br/>技能已满级'}<br/>持有 ${curAmount('skillBook', String(st.books))} 技能书（折柳演武场产出）</div></div>
     <button class="btn small" data-action="upgrade-skill" ${st.canUpgrade ? '' : 'disabled'}>${st.next ? `升级 ${curIcon('skillBook', 14)}${st.next.books}` : '已满级'}</button></div>
-  ${st.next && !st.canUpgrade ? `<div class="hint">技能书还差 ${st.next.books - st.books}——去推图页材料副本打折柳演武场。</div>` : ''}`;
+  ${st.next && !st.canUpgrade ? `<div class="hint">技能书还差 ${st.next.books - st.books}——去推图页材料副本打折柳演武场。</div>` : ''}
+  ${(() => { const sig = signatureSkillStatus(owned); return sig ? `<div class="stage"><div class="grow">
+    <div class="nm">专属技能质变${sig.currentTier ? ` · 已解锁 ${sig.currentTier} 星档` : ''}</div>
+    <div class="muted">${sig.tiers.map((t) => `${t.unlocked ? '✓' : '○'} ${t.star} 星：${esc(t.text)}${t.unlocked ? '' : `（还差 ${t.star - sig.star} 星）`}`).join('<br/>')}</div></div></div>` : ''; })()}`;
 })()}
 <h2>专属神兵（额外槽）</h2>
 <p class="muted">神兵不再随武将自动到手：集齐${curIcon('artifactShard',14)}神兵碎片 + ${curIcon('artifactMaterial',14)}神兵材料锻造获得；升星解锁专属技能倍率阶梯，升格（凡品→灵品→仙品→神品）整体放大。碎片产出：推图掉落、精英关、历练结算、商城礼包/累充。当前持有 ${curAmount('artifactShard', String(save.artifactShards ?? 0))} · ${curAmount('artifactMaterial', String(save.expedition.materials))}</p>
@@ -1682,6 +1687,7 @@ function viewStarShow(id: string, star: number): string {
   <div class="star-art r-${d.rarity}">${portraitSVG(d)}${portraitImg(displayPortraitId(id))}<span class="frame"></span>${cornersHtml}</div>
   <div class="star-title">${esc(d.name)} 升至 ${star} 星</div>
   <div class="star-row">${stars}</div>
+  ${(star === 3 || star === 5) ? `<div class="muted" style="text-align:center;color:#ffe9a8;margin-top:8px">专属技能质变解锁：${esc(signatureSkillStatus({ id, star })?.tiers.find((t) => t.star === star)?.text ?? '')}</div>` : ''}
   <div class="row" style="justify-content:center;margin-top:14px"><button class="btn" data-action="close-star">继续养成</button></div>
   </div></div>`;
 }
@@ -1749,7 +1755,7 @@ function viewBattle(): string {
         <div class="muted">${fmt(cur)}/${fmt(c.maxHp)}</div></div>`;
     }).join('')}</div>`;
   const logHtml = bv.result.events.slice(0, bv.step).map((ev) =>
-    `<div class="${ev.kind === 'combo' ? 'combo-log' : ev.skill ? 'skill' : ''}">[第${ev.round}回合] ${esc(ev.text)}</div>`).join('');
+    `<div class="${ev.kind === 'combo' ? 'combo-log' : ev.skill ? 'skill' : ''}">[第${ev.round}回合] ${esc(ev.text)}${ev.signature ? ` <span style="color:var(--gold)">质变·${ev.signature.tier}星：${ev.signature.effects.map((e) => ({ splash: '溅射补刀', slow: '减速', guard: '护援减伤', cleanse: '净化减速' }[e.kind])).join('、')}</span>` : ''}</div>`).join('');
   return `<div class="modal"><div class="sheet battle-sheet">
     <div class="row"><div class="grow" style="font-size:17px;font-weight:800">${esc(bv.title)} · ${esc(bv.subtitle)}</div>
     ${done ? `<span class="${bv.result.win ? 'win' : 'lose'}">${bv.resultLabel ?? (bv.result.win ? '胜 利' : '败 北')}</span>` : `<span class="muted">第 ${bv.result.events[Math.min(bv.step, bv.result.events.length - 1)]?.round ?? 1} 回合</span>`}</div>

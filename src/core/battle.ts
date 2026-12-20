@@ -2,6 +2,7 @@ import { collectionBonus, withCollectionStats } from './collection';
 import { trainingSkillBonus } from './skills';
 import { BALANCE, DAILY, heroDef } from './data';
 import { bondBonuses } from './bonds';
+import { SIGNATURE_SKILLS, signatureStyle, signatureTier, type SignatureTier } from './signature-skills';
 import { starOf } from './stars';
 import { applyArtifactAndAwakening, artifactBonuses, artifactSkillBonus } from './artifact';
 import { awakeningBonuses } from './awakening';
@@ -28,6 +29,7 @@ skillName: string;
 skillKind: 'damage' | 'heal';
 skillMultiplier: number;
 skillTarget: string;
+star?: number; // Explicitly starred units only; campaign mobs and bosses have no signature tier.
 }
 
 export interface BattleEvent {
@@ -40,6 +42,7 @@ skillName?: string;
 kind?: 'combo';
 comboId?: string;
 comboMembers?: string[];
+signature?: { tier: Exclude<SignatureTier, 0>; effects: { kind: 'splash' | 'slow' | 'guard' | 'cleanse'; slots: number[] }[] };
 hits: { targetId: string; targetSide: 'player' | 'enemy'; targetSlot: number; amount: number; crit: boolean; heal: boolean; hpAfter: number; maxHp: number}[];
 text: string;
 }
@@ -60,6 +63,7 @@ id, name: def.name, side, slot, level,
 atk: s.atk, def: s.def, speed: s.speed, maxHp: s.hp, hp: s.hp,
 role: def.role, troop: troopForRole(def.role), faction: def.faction, skillName: def.skill.name, skillKind: def.skill.kind,
 skillMultiplier: def.skill.multiplier, skillTarget: def.skill.target,
+...(star === undefined ? {} : { star }),
 };
 }
 
@@ -138,9 +142,9 @@ default: return [lowestHp(foes)];
 }
 }
 
-function dealDamage(actor: Combatant, target: Combatant, multiplier: number, rng: Rng, dampening = 1) {
-const variance = 1 + (rng() * 2 - 1) * BALANCE.battle.damageVariance;
-const crit = rng() < BALANCE.battle.critRate;
+function dealDamage(actor: Combatant, target: Combatant, multiplier: number, rng: Rng | undefined, dampening = 1) {
+const variance = rng ? 1 + (rng() * 2 - 1) * BALANCE.battle.damageVariance : 1;
+const crit = rng ? rng() < BALANCE.battle.critRate : false;
 const counter = (DAILY.factionCounter as Record<string, string | number>)[actor.faction] === target.faction ? 1 + DAILY.factionCounter.bonus : 1;
 const raw = actor.atk * multiplier * counter * troopMultiplier(actor.troop, target.troop) * dampening * (100 / (100 + target.def)) * variance * (crit ? BALANCE.battle.critMultiplier : 1);
 const amount = Math.max(1, Math.round(raw));
@@ -157,6 +161,71 @@ const modifier = (map: Map<Combatant, Timed>, unit: Combatant, round: number) =>
   const effect = map.get(unit);
   return effect && effect.until >= round ? effect.fraction : 0;
 };
+
+const byHp = (a: Combatant, b: Combatant) => a.hp / a.maxHp - b.hp / b.maxHp || a.slot - b.slot;
+const bySpeed = (a: Combatant, b: Combatant) => b.speed - a.speed || a.slot - b.slot;
+
+function applyModifier(map: Map<Combatant, Timed>, target: Combatant, round: number, effect: Timed) {
+  const old = map.get(target);
+  // Do not stack or replace a stronger active combo with a minor signature effect.
+  if (old && old.until >= round && old.fraction > effect.fraction) return false;
+  if (old && old.until >= effect.until && old.fraction >= effect.fraction) return false;
+  map.set(target, effect);
+  return true;
+}
+
+function castSkill(actor: Combatant, allies: Combatant[], foes: Combatant[], round: number, tactics: TacticsState,
+  rng: Rng, signaturesEnabled: boolean): BattleEvent {
+  const primary = skillTargets(actor, allies, foes);
+  const heal = actor.skillKind === 'heal';
+  const tier = signaturesEnabled ? signatureTier(actor.star ?? 0) : 0;
+  const style = tier ? signatureStyle(actor.id) : undefined;
+  const effects: NonNullable<BattleEvent['signature']>['effects'] = [];
+  const hits = primary.map((target) => {
+    if (!heal) return dealDamage(actor, target, actor.skillMultiplier, rng, 1 - modifier(tactics.guard, target, round));
+    const amount = Math.round(actor.atk * actor.skillMultiplier);
+    target.hp = Math.min(target.maxHp, target.hp + amount);
+    return { targetId: target.id, targetSide: target.side, targetSlot: target.slot, amount,
+      crit: false, heal: true, hpAfter: target.hp, maxHp: target.maxHp };
+  });
+  const record = (kind: (typeof effects)[number]['kind'], targets: Combatant[]) => {
+    if (targets.length) effects.push({ kind, slots: targets.map((target) => target.slot) });
+  };
+  if (style === 'single' || style === 'front' || style === 'back') {
+    const extra = alive(foes).filter((t) => !primary.includes(t))
+      .sort((a, b) => (style === 'front' ? Number(b.slot >= 2) - Number(a.slot >= 2) :
+        style === 'back' ? Number(b.slot < 2) - Number(a.slot < 2) : 0) || byHp(a, b))[0];
+    if (extra) {
+      // No additional RNG draws: normal skill hits keep their original variance/crit sequence.
+      hits.push(dealDamage(actor, extra, actor.skillMultiplier * SIGNATURE_SKILLS.splashFraction, undefined,
+        1 - modifier(tactics.guard, extra, round)));
+      record('splash', [extra]);
+    }
+  }
+  if (style === 'heal') {
+    const target = alive(allies).filter((t) => modifier(tactics.slow, t, round) > 0).sort(byHp)[0];
+    if (target) {
+      tactics.slow.delete(target);
+      record('cleanse', [target]);
+    }
+  }
+  if (style === 'all' || (tier === 5 && (style === 'single' || style === 'back'))) {
+    const slots = alive(style === 'all' ? foes : primary).sort(bySpeed).slice(0, style === 'all' && tier === 5 ? 2 : 1);
+    record('slow', slots.filter(t => applyModifier(tactics.slow, t, round, {
+      until: round + 1, fraction: SIGNATURE_SKILLS.damageSlowFraction,
+    })));
+  }
+  if (tier === 5 && (style === 'front' || style === 'heal')) {
+    const slots = alive(allies).sort(byHp).slice(0, style === 'heal' ? SIGNATURE_SKILLS.guardExtraAllies : 1);
+    record('guard', slots.filter(t => applyModifier(tactics.guard, t, round, {
+      until: round + 1, fraction: SIGNATURE_SKILLS.guardFraction,
+    })));
+  }
+  const kills = hits.filter((h) => !h.heal && h.hpAfter === 0).length;
+  return { round, actorId: actor.id, actorSide: actor.side, actorSlot: actor.slot, skill: true, skillName: actor.skillName, hits,
+    ...(style && tier && effects.length ? { signature: { tier, effects } } : {}),
+    text: `${actor.name} 施展${heal ? '，全队回复' : kills ? `，击倒 ${kills} 人` : ''}` };
+}
 
 function applyCombo(team: Combatant[], foes: Combatant[], round: number, state: TacticsState): BattleEvent | null {
   const allies = alive(team);
@@ -199,7 +268,9 @@ function applyCombo(team: Combatant[], foes: Combatant[], round: number, state: 
 * 自动战斗。种子随机：同阵容同种子结果一致。
 * 每 skillEveryRounds 回合释放一次技能，其余回合普攻；医师普攻治疗血量最低队友。
 */
-export function runBattle(player: Combatant[], enemy: Combatant[], rng: Rng): BattleResult {
+export interface BattleOptions { signatureSkills?: boolean }
+
+export function runBattle(player: Combatant[], enemy: Combatant[], rng: Rng, options: BattleOptions = {}): BattleResult {
 const events: BattleEvent[] = [];
 const all = [...player,...enemy];
 const tactics: TacticsState = { comboAt: new Map(), sideAt: new Map(), guard: new Map(), slow: new Map() };
@@ -214,17 +285,8 @@ const allies = actor.side === 'player'? player: enemy;
 const foes = actor.side === 'player'? enemy: player;
 if (!alive(foes).length) break;
 const useSkill = round % BALANCE.battle.skillEveryRounds === 0;
-if (useSkill && actor.skillKind === 'heal') {
-const hits = skillTargets(actor, allies, foes).map((t) => {
-const amount = Math.round(actor.atk * actor.skillMultiplier);
-t.hp = Math.min(t.maxHp, t.hp + amount);
-return { targetId: t.id, targetSide: t.side, targetSlot: t.slot, amount, crit: false, heal: true, hpAfter: t.hp, maxHp: t.maxHp};
-});
-events.push({ round, actorId: actor.id, actorSide: actor.side, actorSlot: actor.slot, skill: true, skillName: actor.skillName, hits, text: `${actor.name} 施展，全队回复`});
-} else if (useSkill) {
-const hits = skillTargets(actor, allies, foes).map((t) => dealDamage(actor, t, actor.skillMultiplier, rng, 1 - modifier(tactics.guard, t, round)));
-const kills = hits.filter((h) => h.hpAfter === 0).length;
-events.push({ round, actorId: actor.id, actorSide: actor.side, actorSlot: actor.slot, skill: true, skillName: actor.skillName, hits, text: `${actor.name} 施展${kills? `，击倒 ${kills} 人`: ''}`});
+if (useSkill) {
+  events.push(castSkill(actor, allies, foes, round, tactics, rng, options.signatureSkills !== false));
 } else if (actor.role === '医师') {
 const t = lowestHp(allies);
 const amount = Math.round(actor.atk * 0.9);

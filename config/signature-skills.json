@@ -1,0 +1,6 @@
+{
+  "splashFraction": 0.22,
+  "damageSlowFraction": 0.14,
+  "guardFraction": 0.10,
+  "guardExtraAllies": 2
+}

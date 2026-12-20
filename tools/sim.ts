@@ -50,6 +50,11 @@ const MYSTERY_CEILING = process.argv.includes('--mystery-supply-ceiling');
 const MYSTERY_BUY = process.argv.includes('--with-mystery-shop');
 const MYSTERY_SCENARIO = MYSTERY_CEILING || MYSTERY_BUY || process.argv.includes('--mystery-shop-baseline');
 const PAIRED_ECONOMY = process.argv.includes('--paired-economy');
+const BATTLE_OPTIONS = { signatureSkills: !process.argv.includes('--without-signature-skills') };
+const SIGNATURE_STAR_STRESS = process.argv.includes('--signature-star-stress') || process.argv.includes('--signature-star-stress-early');
+const STRESS_EARLY = process.argv.includes('--signature-star-stress-early');
+const STRESS_THREE_DAY = STRESS_EARLY ? 8 : 14;
+const STRESS_FIVE_DAY = STRESS_EARLY ? 15 : 21;
 const { players: PLAYERS, days: DAYS, enhancementMinLevel: ENHANCE_AT, enhancementTarget: ENHANCE_TARGET, seedBase: SEED_BASE } = BALANCE.simAssumptions;
 
 // 估值仅取决于等级和模型配置的装备强化。
@@ -88,11 +93,23 @@ const collect = collectionBonus(save);
 return bestFormation(save).reduce((s, id) => s + (id? powerOf(save.heroes[id], save.artifacts, collect): 0), 0);
 }
 
-function tryStage(save: SaveData, stageIdx: number, rng: Rng, dropRng: Rng): boolean {
+function tryStage(save: SaveData, stageIdx: number, rng: Rng, dropRng: Rng, day: number, signatures: Set<number>): boolean {
 const stage = STAGES[stageIdx];
 const formation = bestFormation(save);
-const player = playerFormation({ formation, heroes: save.heroes, artifacts: save.artifacts });
-const result = runBattle(player, stageEnemyFormation(stage), rng);
+// Hypothetical high-star roster: apply full ordinary star stats as well as optional signature
+// effects, at the same times in both arms. This projection doesn't grant or consume shards.
+let heroes = save.heroes;
+if (SIGNATURE_STAR_STRESS && day >= STRESS_THREE_DAY) {
+  heroes = { ...heroes };
+  for (const [slot, id] of formation.entries()) {
+    if (!id) continue;
+    const floor = day >= STRESS_FIVE_DAY && (slot === 0 || slot === 2) ? 5 : 3;
+    heroes[id] = { ...heroes[id], star: Math.max(heroes[id].star ?? 0, floor) };
+  }
+}
+const player = playerFormation({ formation, heroes, artifacts: save.artifacts });
+const result = runBattle(player, stageEnemyFormation(stage), rng, BATTLE_OPTIONS);
+for (const event of result.events) if (event.actorSide === 'player' && event.signature) signatures.add(event.signature.tier);
 if (WITH_DAILIES) save.achievements = recordAchievementBattle(save, result).achievements;
 if (result.win) {
 const first =!save.clearedStages.includes(stage.id);
@@ -183,6 +200,7 @@ function simulate(buyMax: boolean) {
   const stats = new Map(chapters.map((chapter) => [chapter, [] as number[]]));
   const stageDays = new Map(STAGES.filter((s) => s.chapter >= 4).map((s) => [s.id, [] as number[]]));
   let chapter4EntryCount = 0;
+  let hasThreeStars = 0, hasFiveStars = 0, castThree = 0, castFive = 0;
   let sevenDayEligible = 0;
   let passXpAtFirstEnd = 0;
   const mystery = { visible: 0, bought: 0, coins: 0, ingots: 0, tickets: 0, shardChoice: 0, artifactShards: 0, skillBooks: 0, artifactMaterials: 0, stamina: 0 };
@@ -195,6 +213,7 @@ function simulate(buyMax: boolean) {
     let focus: ReturnType<typeof focusArtifact> = null;
     const save = newSave(MYSTERY_SCENARIO ? simStart + p : SEVEN_DAY_SCENARIO ? simStart : 0);
     let nextStage = 0;
+    const signatures = new Set<number>();
     for (let day = 1; day <= DAYS; day++) {
       const now = simStart + (day - 1) * DAY_MS + (MYSTERY_SCENARIO ? p : 0);
       const beforePulls = save.gacha.totalPulls;
@@ -226,7 +245,7 @@ function simulate(buyMax: boolean) {
         runs--;
         const stageRng = PAIRED_ECONOMY ? mulberry32(SEED_BASE + p * 100000 + day * 100 + nextStage) : rng;
         passStages++;
-        if (!tryStage(save, nextStage, stageRng, dropRng)) break;
+        if (!tryStage(save, nextStage, stageRng, dropRng, day, signatures)) break;
         const stage = STAGES[nextStage++];
         if (WITH_TRAINING) applyReward(save, { artifactShards: ARTIFACT.drops.stageFirstClear });
         const { chapter } = stage;
@@ -244,7 +263,7 @@ function simulate(buyMax: boolean) {
           runs--;
           const eliteRng=mulberry32(SEED_BASE+p*100000+day*100+91);
           const fighters=playerFormation({...save,formation:bestFormation(save)});
-          const result=runBattle(fighters,elite.enemies.map((id,i)=>makeCombatant(id,elite.enemyLevel,'enemy',i)),eliteRng);
+          const result=runBattle(fighters,elite.enemies.map((id,i)=>makeCombatant(id,elite.enemyLevel,'enemy',i)),eliteRng,BATTLE_OPTIONS);
           if (result.win) awardEliteVictory(save,elite.id,eliteRng);
         }
       }
@@ -292,7 +311,7 @@ function simulate(buyMax: boolean) {
         Object.assign(save, claimed.save);
       }
       if (SEVEN_DAY_SCENARIO && day === arenaGoalDay) {
-        const arena = playArena({ ...save, formation: bestFormation(save) }, now, SEED_BASE + p * 101);
+        const arena = playArena({ ...save, formation: bestFormation(save) }, now, SEED_BASE + p * 101, undefined, BATTLE_OPTIONS);
         if (arena.ok) Object.assign(save, arena.save);
       }
       if (SEVEN_DAY_SCENARIO && day <= SEVEN_DAY.windowDays) {
@@ -327,6 +346,11 @@ function simulate(buyMax: boolean) {
         day7SSR.push(Object.keys(save.heroes).filter((id) => heroDef(id).rarity === 'SSR').length);
       }
     }
+    if (signatures.has(3)) castThree++;
+    if (signatures.has(5)) castFive++;
+    const finalFormation = bestFormation(save);
+    if (finalFormation.some(id => id && (save.heroes[id].star ?? 0) >= 3)) hasThreeStars++;
+    if (finalFormation.some(id => id && (save.heroes[id].star ?? 0) >= 5)) hasFiveStars++;
     if (save.clearedStages.some((id) => id === '4-1')) chapter4EntryCount++;
   }
   const median = (arr: number[], size = arr.length) => {
@@ -337,6 +361,7 @@ function simulate(buyMax: boolean) {
     chapters: [...stats].map(([chapter, days]) => ({
       chapter, medianDay: median(days, PLAYERS), rate: Math.round(days.length / PLAYERS * 100),
     })),
+    hasThreeStars, hasFiveStars, castThree, castFive,
     sevenDayEligible,
     passXpAtFirstEnd,
     mystery,
@@ -364,9 +389,11 @@ if (MYSTERY_SCENARIO) console.log(MYSTERY_BUY
   ? '[神秘商店] 每天先尽量买全货架、余额不足不借贷，买后再走原招募/养成。'
   : MYSTERY_CEILING ? '[神秘商店] 全货架供给上限，全部发放且不扣款，仅作压力边界。'
   : '[神秘商店] 同种子同货架，不购买基线。');
+if (SIGNATURE_STAR_STRESS) console.log(`[星级压力] 第 ${STRESS_THREE_DAY} 天主线出战主力最低三星，第 ${STRESS_FIVE_DAY} 天 1/3 号位最低五星；原生星级不动。`);
 for (const buyMax of [false, true]) {
   const r = simulate(buyMax);
   console.log(`\n[${buyMax ? '每天买满限购（模拟）' : '不充值'}] ${PLAYERS} 人 × ${DAYS} 天`);
+  console.log(` 专属技能质变：${BATTLE_OPTIONS.signatureSkills ? '开' : '关'}；末日主力至少一名 3/5 星：${r.hasThreeStars}/${r.hasFiveStars} 人（未含压力投影）；在主线战报实际触发 3/5 星：${r.castThree}/${r.castFive} 人`);
   r.chapters.forEach((c) => console.log(` 第 ${c.chapter} 章：中位第 ${c.medianDay ?? ('>' + DAYS)} 天推完（${DAYS} 天内完成率 ${c.rate}%）`));
   if (SEVEN_DAY_SCENARIO) console.log(` 七日所有目标达成：${r.sevenDayEligible}/${PLAYERS}（模型不额外回刷）`);
   if (PASS_SCENARIO) console.log(` 首期结束平均战令经验：${Math.round(r.passXpAtFirstEnd / PLAYERS)}`);
