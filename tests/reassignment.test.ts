@@ -1,0 +1,32 @@
+import { expect,it } from 'vitest';
+import { previewReassignment,reassignHero } from '../src/core/reassignment';
+import { newSave } from '../src/core/save';
+
+it('继承让两边养成互换一次；不复制金币、武将碎片、神兵和装备',()=>{
+ const save=newSave(0);
+ const [a,b]=Object.values(save.heroes);
+ a.level=10;a.star=3;a.awakening=2;a.skillLevel=5;a.shards=211;
+ b.level=2;b.shards=12;
+ a.equip!.weapon.level=4;
+ const before=structuredClone(save);
+ const p=previewReassignment(save,a.id,b.id)!;
+ expect(p.after.to.level).toBe(10);
+ expect(p.after.from.level).toBe(2);
+ const r=reassignHero(save,a.id,b.id)!;
+ expect(save).toEqual(before);
+ expect(r.save.heroes[b.id]).toMatchObject({level:10,star:3,awakening:2,skillLevel:5,shards:12});
+ expect(r.save.heroes[b.id].equip!.weapon.level).toBe(4);
+ expect(r.save.heroes[a.id].shards).toBe(211);
+ expect(r.save.artifacts).toEqual(save.artifacts);
+ expect(r.save.equipment).toEqual(save.equipment);
+ expect(r.save.formationPresets).toEqual(before.formationPresets);
+ expect(r.save.coins).toBe(save.coins);
+ expect(r.save.formation.indexOf(b.id)).toBe(save.formation.indexOf(a.id));
+ const roundTrip=reassignHero(r.save,b.id,a.id)!.save;
+ expect(previewReassignment(roundTrip,a.id,b.id)).toEqual(p);
+ expect(roundTrip.formation).toEqual(save.formation);
+ expect(reassignHero(save,a.id,a.id)).toBeNull();
+ expect(reassignHero(save,a.id,'missing')).toBeNull();
+ a.level=-1;
+ expect(reassignHero(save,a.id,b.id)).toBeNull();
+});
