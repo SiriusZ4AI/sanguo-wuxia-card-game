@@ -1,3 +1,4 @@
+import { collectionBonus, withCollectionStats } from './collection';
 import { trainingSkillBonus } from './skills';
 import { BALANCE, DAILY, heroDef } from './data';
 import { bondBonuses } from './bonds';
@@ -71,6 +72,7 @@ export function playerFormation(save: Pick<SaveData, 'formation' | 'heroes' | 'a
     return id;
   });
   const bonuses = bondBonuses(ids);
+  const collection = collectionBonus(save);
   return ids.flatMap((id, slot) => {
     if (!id) return [];
     const hero = save.heroes[id];
@@ -91,6 +93,10 @@ export function playerFormation(save: Pick<SaveData, 'formation' | 'heroes' | 'a
       fighter.maxHp = Math.round(fighter.maxHp * (1 + (boost.hp ?? 0)));
       fighter.hp = fighter.maxHp;
     }
+    const collected = withCollectionStats({atk:fighter.atk,hp:fighter.maxHp},collection);
+    fighter.atk=collected.atk;
+    fighter.maxHp=collected.hp;
+    fighter.hp=fighter.maxHp;
     return [fighter];
   });
 }
