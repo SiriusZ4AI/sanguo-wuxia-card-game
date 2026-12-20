@@ -1,3 +1,4 @@
+import { restoreWeekendDungeon } from './weekend-dungeon';
 import { normalizeStamina } from './stamina';
 import { BASE_SKILL_LEVEL, MAX_SKILL_LEVEL } from './skills';
 import { newDungeonState, restoreDungeonState } from './dungeons';
@@ -51,6 +52,7 @@ export function newSave(now = Date.now()): SaveData {
     activity: newActivityState(),
     battlePass: null,
     mysteryShop: null,
+    weekendDungeon: null,
     achievements: newAchievementState(),
     boss: newBossState(),
     stamina: DAILY.stamina.max,
@@ -107,6 +109,7 @@ export function migrateSave(raw: unknown): SaveData {
     activity: data.version >= 9 ? restoreActivityState(data.activity!) : newActivityState(),
     battlePass: data.version >= 17 ? restoreBattlePass(data.battlePass) : null,
     mysteryShop: data.version >= 18 ? restoreMysteryShop(data.mysteryShop) : null,
+    weekendDungeon: data.version >= 20 ? restoreWeekendDungeon(data.weekendDungeon) : null,
     dungeons: data.version >= 10 ? restoreDungeonState(data.dungeons!) : newDungeonState(),
     formation: Array.isArray(data.formation) && data.formation.length === 5 ? data.formation : base.formation,
     clearedStages: data.clearedStages ?? [],

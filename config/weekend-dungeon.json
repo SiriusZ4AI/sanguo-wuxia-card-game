@@ -1,0 +1,10 @@
+{
+  "unlockChapter": 2,
+  "attemptsPerWeek": 2,
+  "staminaCost": 6,
+  "routes": [
+    { "id": "manuals", "name": "照夜护卷", "hint": "双前排护住后排射手。绕过前排能更早打断输出。", "enemies": ["zhangfei", "caoren", "huangzhong", "taishici"], "enemyLevel": 11, "reward": { "skillBooks": 4 } },
+    { "id": "shards", "name": "折柳追影", "hint": "对方会打后排。让后排核心多一点生存，别只堆前排。", "enemies": ["sunce", "guchangfeng", "lumeng", "sunshangxiang"], "enemyLevel": 11, "reward": { "shardChoice": 2 } },
+    { "id": "artifact", "name": "铁雨守炉", "hint": "群疗拖长战斗。针对医师或集中火力先减员。", "enemies": ["xiahoudun", "xuhuang", "huatuo", "zhugeliang"], "enemyLevel": 11, "reward": { "artifactShards": 8 } }
+  ]
+}
