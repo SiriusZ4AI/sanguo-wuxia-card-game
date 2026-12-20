@@ -23,6 +23,8 @@ export interface OwnedHero {
   star?: number;
   awakening?: number;
   skillLevel?: number;
+  /** Affinity belongs to the hero's identity, not the advancement bundle. */
+  affinityXp?: number;
   /** Late-game build choice. Tied to hero identity, not transferable investment. */
   talent?: import('./talents').TalentBranch;
 }
@@ -40,7 +42,7 @@ export interface StageDef {
   firstClear: { coins: number; ingots: number };
 }
 
-export const SAVE_VERSION = 26;
+export const SAVE_VERSION = 27;
 
 export interface SaveData {
   version: number;
@@ -73,6 +75,7 @@ export interface SaveData {
   arena: import('./arena').ArenaState;
   arenaSeason: import('./arena-season').ArenaSeasonProgress | null;
   spending: import('./spending').SpendingProgress;
+  affinity: import('./affinity').AffinityProgress;
   codex: import('./codex').CodexState;
   friends: import('./friends').FriendsState | null;
   expedition: import('./expedition').ExpeditionState;

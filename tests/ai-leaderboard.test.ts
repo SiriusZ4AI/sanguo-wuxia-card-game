@@ -99,7 +99,7 @@ it('v20 迁移只增加空日期水位，不重置开档时间、积分或塔层
   const old = { ...newSave(time(0)), version: 20, leaderboardDate: undefined, towerCleared: 16 };
   old.arena.points = 730;
   const next = migrateSave(old);
-  expect(next).toMatchObject({ version: 26, createdAt: old.createdAt, towerCleared: 16, arena: old.arena, leaderboardDate: '' });
+  expect(next).toMatchObject({ version: 27, createdAt: old.createdAt, towerCleared: 16, arena: old.arena, leaderboardDate: '' });
   expect(aiLeaderboardStatus(next, time(16)).day).toBe(16);
   expect(() => migrateSave({ ...next, leaderboardDate: '2026-02-30' })).toThrow('江湖榜存档日期无效');
 });

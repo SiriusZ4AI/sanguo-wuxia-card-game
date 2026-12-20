@@ -57,9 +57,9 @@ playerTeam: Combatant[];
 enemyTeam: Combatant[];
 }
 
-export function makeCombatant(id: string, level: number, side: 'player' | 'enemy', slot: number, star?: number, equip?: Record<string, import('./equipment').EquipPiece>, talent?: TalentBranch): Combatant {
+export function makeCombatant(id: string, level: number, side: 'player' | 'enemy', slot: number, star?: number, equip?: Record<string, import('./equipment').EquipPiece>, talent?: TalentBranch, affinityXp?: number): Combatant {
 const def = heroDef(id);
-const s = statsAt(id, level, star, equip, side === 'player' ? talent : undefined);
+const s = statsAt(id, level, star, equip, side === 'player' ? talent : undefined, side === 'player' ? affinityXp : undefined);
 return {
 id, name: def.name, side, slot, level,
 atk: s.atk, def: s.def, speed: s.speed, maxHp: s.hp, hp: s.hp,
@@ -82,7 +82,7 @@ export function playerFormation(save: Pick<SaveData, 'formation' | 'heroes' | 'a
   return ids.flatMap((id, slot) => {
     if (!id) return [];
     const hero = save.heroes[id];
-    const fighter = makeCombatant(id, hero.level, 'player', slot, starOf(hero), hero.equip, hero.talent);
+    const fighter = makeCombatant(id, hero.level, 'player', slot, starOf(hero), hero.equip, hero.talent, hero.affinityXp);
     const boosted = applyArtifactAndAwakening(
       { atk: fighter.atk, hp: fighter.maxHp, def: fighter.def, speed: fighter.speed },
       awakeningBonuses(hero).stats, artifactBonuses(save.artifacts, id));

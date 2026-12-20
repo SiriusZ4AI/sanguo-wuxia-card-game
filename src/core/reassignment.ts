@@ -18,11 +18,11 @@ export function previewReassignment(save: SaveData, fromId: string, toId: string
     && within(skillLevelOf(h), 1, MAX_SKILL_LEVEL);
   if (!valid(a) || !valid(b)) return null;
   const before = { from: advancement(a), to: advancement(b) };
-  return { fromId, toId, before, retainedTalents: { from: a.talent ?? null, to: b.talent ?? null }, after: { from: before.to, to: before.from } };
+  return { fromId, toId, before, retainedAffinityXp: { from: a.affinityXp ?? 0, to: b.affinityXp ?? 0 }, retainedTalents: { from: a.talent ?? null, to: b.talent ?? null }, after: { from: before.to, to: before.from } };
 }
 
 /** Both sides exchange the same investment bundle. No coins, shards, or loot are minted.
- *  Owned shards, identity, talents and independent artifacts are never transferred. */
+ *  Owned shards, identity, affinity, talents and independent artifacts are never transferred. */
 export function reassignHero(save: SaveData, fromId: string, toId: string) {
   const preview = previewReassignment(save, fromId, toId);
   if (!preview) return null;

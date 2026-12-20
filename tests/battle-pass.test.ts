@@ -83,7 +83,7 @@ it('v16 仅接上当前日已记录活跃，不补造过去日期；刷新和导
   old.daily = { date: todayKey(now), stages: 3, pulls: 1, levelups: 3, claimed: [] };
   old.signIn.lastDate = todayKey(now - 86_400_000);
   const save = migrateSave({ ...old, version: 16, battlePass: undefined });
-  expect(save.version).toBe(26);
+  expect(save.version).toBe(27);
   expect(save.battlePass).toBeNull();
   expect(battlePassStatus(save, now)).toMatchObject({ xp: 34, level: 0 });
   expect(save.battlePass).toBeNull();

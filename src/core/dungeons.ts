@@ -1,3 +1,4 @@
+import { affinityGiftOffer, awardDungeonGift } from './affinity';
 import config from '../../config/dungeons.json';
 import { getHighestClearedChapter, recordAchievementBattle } from './achievements';
 import { enemyFormation, playerFormation, runBattle } from './battle';
@@ -36,6 +37,7 @@ export function dungeonState(save: SaveData, now = Date.now()) {
   const { dailyLimit, sweepBonusPct } = dungeonVipBenefits(save);
   return { date, locked, chapter, trainingCredits: progress.trainingCredits, dungeons: config.dungeons.map(d => ({
     id: d.id, name: d.name, description: d.description, staminaCost: config.staminaCost,
+    giftOffer: locked ? null : affinityGiftOffer(save, d.id, now),
     dailyLimit, sweepBonusPct, used: progress.used[d.id] ?? 0, remaining: locked ? 0 : Math.max(0, dailyLimit - (progress.used[d.id] ?? 0)),
     tiers: d.tiers.map(t => {
       const cleared = (progress.cleared[d.id] ?? []).includes(t.id);
@@ -74,13 +76,14 @@ export function challengeDungeon(save: SaveData, request: DungeonRequest, now = 
   const dungeon = config.dungeons.find(d => d.id === entry.id)!;
   const battle = mode === 'fight' ? runBattle(party, enemyFormation(tier.enemies, tier.enemyLevel),
     mulberry32(seedFor(view.date, dungeon, tier.id, entry.used))) : undefined;
-  if (battle && !battle.win) return { ok: true, won: false, save: recordAchievementBattle(next, battle), battle, reward: null } as const;
+  if (battle && !battle.win) return { ok: true, won: false, save: recordAchievementBattle(next, battle), battle, reward: null, gift: null } as const;
   const reward = { ...tier.reward, coins: Math.round(tier.reward.coins * (1 + (mode === 'sweep' ? entry.sweepBonusPct : 0))) };
   next.expedition = { ...save.expedition };
   applyReward(next, reward);
   next.dungeons.trainingCredits += reward.trainingCredits;
   if (!tier.cleared) next.dungeons.cleared = { ...progress.cleared, [entry.id]: [...(progress.cleared[entry.id] ?? []), tier.id] };
-  return { ok: true, won: true, save: battle ? recordAchievementBattle(next, battle) : next, battle, reward } as const;
+  const gift = awardDungeonGift(next, entry.id, now);
+  return { ok: true, won: true, save: battle ? recordAchievementBattle(next, battle) : next, battle, reward, gift } as const;
 }
 
 /** Spend earned manuals on exactly one ordinary level; cannot produce spare copper. */

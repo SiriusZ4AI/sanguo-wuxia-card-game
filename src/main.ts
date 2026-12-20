@@ -24,6 +24,7 @@ import { battlePassStatus, claimAllBattlePass, claimBattlePass, unlockPaidBattle
 import { buyMysteryShop, mysteryShopStatus, visitMysteryShop } from './core/mystery-shop';
 import { staminaPurchaseStatus, staminaStatus } from './core/stamina';
 import { claimSpending, spendingStatus } from './core/spending';
+import { affinityStatus, giveAffinityGift } from './core/affinity';
 import { challengeWeekendDungeon, visitWeekendDungeon, weekendDungeonStatus } from './core/weekend-dungeon';
 import { aiLeaderboardStatus, visitAiLeaderboard, type AiBoard } from './core/ai-leaderboard';
 import { addFriend, claimFriendStamina, friendStatus, previewFriendAssist, sendFriendStamina, startFriendlyExpedition, visitFriends } from './core/friends';
@@ -52,7 +53,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.6.6';
+export const GAME_VERSION = '1.6.7';
 let vibrateOn = localStorage.getItem('sanguo-vibrate') !== '0';
 function buzz(pattern: number | number[]) {
   if (vibrateOn && 'vibrate' in navigator) { try { navigator.vibrate(pattern); } catch { /* 不支持则忽略 */ } }
@@ -94,6 +95,7 @@ let friendAssistPick: { id: string; slot: number | null } | null = null;
 function navigate(t: Tab, s: string | null = null) { tab = t; sub = s; detailHero = null; equipView = null; codexView = null; }
 let selectedSlot = 0;
 let detailHero: string | null = null;
+let affinityStoryOpen: string | null = null;
 let heroFilter = '全部';
 let battleSpeed = Number(localStorage.getItem('sanguo-battle-speed') ?? 1) || 1;
 let autoSkipBattle = localStorage.getItem('sanguo-auto-skip') === '1';
@@ -1270,7 +1272,7 @@ function dungeonRewardText(r: { coins: number; trainingCredits: number; shardCho
 function viewDungeons(): string {
   const state = dungeonState(save);
   let html = `<h2 id="dungeon-section">材料副本</h2>
-  <p class="muted">四本各打各的：每本每日 ${state.dungeons[0]?.dailyLimit ?? 2} 次、每次 ${curIcon('stamina', 14)}${state.dungeons[0]?.staminaCost ?? 6} 体力，输了也扣次数。实战首胜后该档可扫荡（扫荡铜钱吃 VIP 加成）。通关章节越高，档位越好。</p>`;
+  <p class="muted">四本各打各的：每本每日 ${state.dungeons[0]?.dailyLimit ?? 2} 次、每次 ${curIcon('stamina', 14)}${state.dungeons[0]?.staminaCost ?? 6} 体力，输了也扣次数。实战首胜后该档可扫荡（扫荡铜钱吃 VIP 加成）。通关章节越高，档位越好。${save.clearedStages.includes('3-8') ? '通关 3-8 已开放好感礼物：每天首次实战胜利或扫荡成功任一材料本，附赠该本礼物 1 份（四本共享一份，可囤积，在武将详情赠礼）。' : '通关 3-8 后，材料本每日首次成功还会附赠好感礼物。'}</p>`;
   for (const d of state.dungeons) {
     const meta = DUNGEON_META[d.id] ?? { icon: 'coin', loot: '' };
     const selId = dungeonTierSel[d.id];
@@ -1284,7 +1286,7 @@ function viewDungeons(): string {
       <div class="row wrap" style="margin:10px 0 6px">${d.tiers.map((t) =>
         `<button class="btn small ${t.id === tier.id ? '' : 'ghost'}" data-action="dungeon-tier" data-id="${d.id}:${t.id}" ${t.unlocked ? '' : 'disabled'}>${t.name}${t.cleared ? ' ✓' : ''}${t.unlocked ? '' : `（通关第${t.unlockChapter}章）`}</button>`).join('')}
       </div>
-      <div class="muted">敌军 Lv.${tier.enemyLevel}：${tier.enemies.map((id) => heroDef(id).name).join('、')}<br/>奖励 ${dungeonRewardText(tier.reward)}</div>
+      <div class="muted">敌军 Lv.${tier.enemyLevel}：${tier.enemies.map((id) => heroDef(id).name).join('、')}<br/>奖励 ${dungeonRewardText(tier.reward)}${d.giftOffer ? `<br/><span style="color:var(--gold)">今日好感礼物：首次胜利/扫荡成功附赠「${esc(d.giftOffer.label)}」×1（四本共享一份）</span>` : ''}</div>
       <div class="row" style="margin-top:10px">
         <button class="btn small" data-action="dungeon-fight" data-id="${d.id}:${tier.id}" ${d.remaining > 0 && tier.unlocked ? '' : 'disabled'}>实战 ${curIcon('stamina', 14)}${d.staminaCost}</button>
         <button class="btn ghost small" data-action="dungeon-sweep" data-id="${d.id}:${tier.id}" ${d.remaining > 0 && tier.sweepable ? '' : 'disabled'}>${tier.sweepable ? `扫荡 ${curIcon('stamina', 14)}${d.staminaCost}` : '实战首胜后可扫荡'}</button>
@@ -1526,7 +1528,9 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
-<b>v${GAME_VERSION} 累消里程碑</b>：商城新增与累充分开的「累消里程碑」——累计实付游戏内元宝达 6,000 / 15,000 / 30,000 / 60,000 / 120,000 / 240,000 / 480,000 / 960,000 八档，逐档返还招募券/自选碎片/神兵碎片/技能书（全领合计 20 券/25 自选/25 神兵碎片/37 技能书），花出去的元宝也有可见回报。只统计更新后实付：元宝招募、元宝装备匣、买体力、神秘商店元宝货架（折后价）计入；招募券/铜钱消费、货币兑换回收、模拟 ¥ 充值、失败扣款都不计，老存档从 0 起算（历史消费无法区分券/元宝，不推算误发）。八档一次性、长期有效、不重置、无倒计时，可领时商城与招募页签亮红点并进一键领取；商城卡明示已累计、下一档还差多少与计入口径。存档升 v26。<br/>
+<b>v${GAME_VERSION} 武将好感度</b>：通关 3-8 后开放——每天首次实战胜利或扫荡成功任一材料本，附赠该本礼物 1 份（照夜金山行旅茶/演武场砺刃石/拓影谷江灯笺/铁雨坞旧谱签，四本共享一份、可囤积、不额外耗体力）。在武将详情赠礼：全队每天共赠 2 份，普通礼 +8 好感、阵营偏好礼 +12（魏砺刃石/蜀行旅茶/吴江灯笺/群旧谱签，任何礼都能送，不必为偏好多刷）。好感六级（初识→知己，满 360），24/144/360 解锁三段武将剧情可反复点阅；微属性只加生存：最高生命 +0.80%、防御 +0.60%，不改攻击/速度/技能。好感跟武将本人走，无损换将不交换、阵容预设共用；无付费礼物、无倒计时、无红点，错过不欠债。老存档从 0 好感、空礼物袋开始。存档升 v27。<br/>
+<b>v1.6.7 武将好感度</b>：通关 3-8 后开放——每天首次打赢或扫荡成功任一材料本，附赠一份礼物（照夜金山行旅茶/演武场砺刃石/拓影谷江灯笺/铁雨坞旧谱签，四本共享一份、可囤积、不补发）。在武将详情赠礼涨好感：常礼 +8、阵营偏好 +12，每天全队最多送 2 份。好感分初识/相谈/相知/相托/同心/知己六级，相谈、相托、知己各解锁一段剧情可反复点阅；相知起给微小生命/防御加成（知己最高生命 +0.80% / 防御 +0.60%，已计入面板）。没有付费礼物、没有红点，好感跟武将本人走，无损换将不交换。老存档从空礼袋、0 好感起算。存档升 v27。<br/>
+<b>v1.6.6 累消里程碑</b>：商城新增与累充分开的「累消里程碑」——累计实付游戏内元宝达 6,000 / 15,000 / 30,000 / 60,000 / 120,000 / 240,000 / 480,000 / 960,000 八档，逐档返还招募券/自选碎片/神兵碎片/技能书（全领合计 20 券/25 自选/25 神兵碎片/37 技能书），花出去的元宝也有可见回报。只统计更新后实付：元宝招募、元宝装备匣、买体力、神秘商店元宝货架（折后价）计入；招募券/铜钱消费、货币兑换回收、模拟 ¥ 充值、失败扣款都不计，老存档从 0 起算（历史消费无法区分券/元宝，不推算误发）。八档一次性、长期有效、不重置、无倒计时，可领时商城与招募页签亮红点并进一键领取；商城卡明示已累计、下一档还差多少与计入口径。存档升 v26。<br/>
 <b>v1.6.5 竞技场周赛季</b>：AI 竞技场新增每周结算——本地周一 00:00 开季、下周一同一时刻结束；每周至少打 3 场（胜负都算，0 分青铜也发招募券 1 张），按周末段位发周奖（青铜 1 券；白银加技能书/元宝；黄金再加自选碎片；白玉/宗师再加神兵碎片，宗师 1 券/2 自选/2 神兵碎片/3 技能书/45 元宝）。结算在紧接的一周内领取，过期不补；可领时战役页签与竞技入口亮红点，也进一键领取。换季积分保留：300 分及以下原值，300 分以上部分保留 80%（最多掉一段），没打的空周不扣、离线多周只降一次。日常 5 次、胜 +24/负 −12、日常奖励与终生战绩不变；竞技页明示本周场次/门槛、当前段位周奖预览与下周开局分。老存档从首次进竞技页或打完一场开始记当周，不回算旧局、不补发旧季。存档升 v25。<br/>
 <b>v1.6.4 好友模拟</b>：通关 4-8 后开放——与风云榜同一批 36 位江湖人物交友（初始 3 位，每日最多加 2 位、上限 12 位，加了不能删，挑招牌将合用的）。每天至少一位好友送 2 体力，昨天赠过的人可能回赠一封（最多 2 封/4 体力，未领不累积，一键领取，溢出进储备）；你每天可免费赠 2 位好友（不扣你的体力）。历练开局前可借好友招牌将助战（每日 1 次，替换一名已上阵武将、最高 2 星，敌军按借前原阵缩放；客将不参加缘分/合击、不进图鉴，助战局不记历练与合击成就，碎片只给自己的武将）——缺治疗或前排时再借，完整阵容硬借未必划算，不借完全一样。固定标注「单机模拟 · 非真实玩家」：不联网、不聊天、不亮红点。大厅「江湖新事」与「更多」有入口。老存档默认无好友状态。存档升 v24。<br/>
 <b>v1.6.3 天赋命格</b>：通关 6-6 后开放——每名武将可在详情里三选一命格，也可以不选：攻·破阵（攻击 +2%、生命 −2.5%）、防·守势（生命 +3.5%、防御 +1%、攻击 −2%）、技（速度 +2%、攻击 −2%，再按技能类型给单点/范围/治疗技能系数 +4.5%~5%，名字随技能变点破/连策/回春）。首次免费选，换想法花 2,400 铜钱重置再选（会先确认，不重复扣费）；没有默认必选，按阵容里的活儿选。命格跟武将本人走，无损换将不交换、阵容预设共用当前命格。老存档默认未选。存档升 v23。<br/>
@@ -1752,11 +1756,46 @@ function talentCardHtml(id: string): string {
   return `${head}<div class="muted" style="margin-bottom:8px">三选一，没有默认必选——按这名武将在阵容里的活儿选，也可以先不选。命格跟武将本人走，无损换将不交换、不收费。</div>${cards}${reset}`;
 }
 
+const AFFINITY_STORY_TITLE: Record<string, string> = { meet: '初见江湖', trust: '托付后背', promise: '知己之约' };
+function affinityStoryText(id: string, key: string): string {
+  const d = heroDef(id);
+  const tag = d.tags[0] ?? '江湖';
+  if (key === 'meet') return `营火边，${d.name}把「${d.skill.name}」的来历讲了一半便停住，只说${d.faction}营中旧事不值一提。你没有追问，添了块柴。对方看着火苗，低声道：下回打完这一仗，再讲完。`;
+  if (key === 'trust') return `夜袭那晚，${d.name}把最薄弱的一侧交给了你守，自己迎着敌锋站到最前。战后拍了拍你的肩：「${tag}这条路上，能托付后背的人不多，你算一个。」`;
+  return `临行前，${d.name}留下一句不像承诺的承诺：「他日江湖再见，无论你站在哪一营，先与我喝一杯，再谈刀兵。」说完转身，身影没入晨雾——知己二字，大抵如此。`;
+}
+function affinityCardHtml(id: string): string {
+  const st = affinityStatus(save, id);
+  const head = `<h2>好感度</h2>`;
+  if (!st.unlocked) return `${head}<div class="stage"><div class="grow"><div class="nm">通关 ${st.unlockStage} 后开放</div>
+    <div class="muted">之后每天首次打赢或扫荡成功任一材料本，附赠一份礼物（四本共享、可囤积）；在武将详情赠礼涨好感，解锁剧情与微小生命/防御加成。无付费礼物、无红点。</div></div></div>`;
+  const bonusText = (st.bonuses.hp || st.bonuses.def)
+    ? `当前加成：生命 +${(st.bonuses.hp * 100).toFixed(2)}% · 防御 +${(st.bonuses.def * 100).toFixed(2)}%（已计入面板）`
+    : '当前加成：暂无（相知起生命 +0.20%，知己最高生命 +0.80% / 防御 +0.60%）';
+  const progress = st.next
+    ? `${progressBar(st.xp, st.next.xp)}<div class="muted">距「${esc(st.next.name)}」还差 ${st.next.remaining} 好感（${st.xp}/${st.next.xp}）</div>`
+    : `<div class="muted">已满级 · 知己</div>`;
+  const gifts = st.gifts.map((g) => `<div class="stage"><div class="grow">
+      <div class="nm">${esc(g.label)}${g.preferred ? ' <span style="color:var(--gold)">偏好</span>' : ''} <span class="badge">持有 ${g.count}</span></div>
+      <div class="muted">赠予 +${g.xp} 好感${g.preferred ? '（阵营偏好）' : ''}</div></div>
+      <button class="btn small" data-action="affinity-give" data-id="${g.id}|${st.date}|${st.used}" ${g.count > 0 && !st.maxed && !st.clockBlocked && st.used < st.dailyLimit ? '' : 'disabled'}>赠礼</button></div>`).join('');
+  const stories = st.stories.map((story) => {
+    const open = affinityStoryOpen === story.id;
+    return `<div class="stage"><div class="grow"><div class="nm">${story.unlocked ? '✓' : '○'} ${AFFINITY_STORY_TITLE[story.key] ?? story.key}${story.unlocked ? '' : ` <span class="muted">好感 ${story.level} 级解锁</span>`}</div>
+      ${story.unlocked && open ? `<div class="muted" style="margin-top:6px;line-height:1.7">${esc(affinityStoryText(id, story.key))}</div>` : ''}</div>
+      ${story.unlocked ? `<button class="btn ghost small" data-action="affinity-story" data-id="${story.id}">${open ? '收起' : '点阅'}</button>` : ''}</div>`;
+  }).join('');
+  return `${head}<div class="stage"><div class="grow">
+    <div class="nm">${esc(heroDef(id).name)} · ${esc(st.title)}（${st.level} 级） <span class="badge">好感 ${st.xp}</span></div>
+    ${progress}<div class="muted">${bonusText}<br/>今日已赠 ${st.used}/${st.dailyLimit} 份（全队共享）${st.clockBlocked ? ' · <span style="color:var(--red,#e66)">日期回拨中，赠礼暂停</span>' : ''}；礼物来自材料本每日首次成功，可囤积，好感跟武将本人走、无损换将不交换。</div>
+    </div></div>${gifts}${stories}`;
+}
+
 function viewDetail(id: string): string {
 const d = heroDef(id);
 const owned = save.heroes[id];
 if (!owned) return '';
-const sBase = statsAt(id, owned.level, starOf(owned), owned.equip, owned.talent);
+const sBase = statsAt(id, owned.level, starOf(owned), owned.equip, owned.talent, owned.affinityXp);
 const s = applyStats(sBase, owned);
 const maxed = owned.level >= BALANCE.maxLevel;
 const cost1 = maxed? 0: levelUpCost(owned.level);
@@ -1770,7 +1809,7 @@ return `<div class="detail-page">
 <div class="grow"><div style="font-size:20px;font-weight:800" class="${awakeningRank(owned) >= MAX_AWAKENING ? 'nm-gold' : ''}">${esc(d.name)} <span class="badge">${d.faction}</span><span class="badge">${d.rarity}</span><span class="badge">${d.role}</span>${awakeningRank(owned) >= 1 ? '<span class="badge awk-badge-inline">觉醒立绘已解锁</span>' : ''}</div>
 <div class="muted">Lv.${owned.level}/${BALANCE.maxLevel} · ${'★'.repeat(starOf(owned))}${'☆'.repeat(MAX_STAR - starOf(owned))} · 战力 ${fmt(heroPower(owned))} · 碎片 ${owned.shards}<br/>
 攻击 ${s.atk} · 生命 ${s.hp} · 防御 ${s.def} · 速度 ${s.speed}<br/>
-技能「${esc(d.skill.name)}」${d.skill.kind === 'heal' ? '治疗' : '伤害'} ×${d.skill.multiplier} · ${d.skill.target === 'all' ? '全体' : d.skill.target === 'front' ? '前排' : d.skill.target === 'back' ? '后排' : '单体'}（每 3 回合释放）${d.tags.length ? `<br/>${d.tags.map(esc).join(' · ')}` : ''}${maxed ? '' : `<br/>升到 Lv.${owned.level + 1}：攻击 ${applyStats(statsAt(id, owned.level + 1, starOf(owned), owned.equip, owned.talent), owned).atk} · 生命 ${applyStats(statsAt(id, owned.level + 1, starOf(owned), owned.equip, owned.talent), owned).hp}`}</div></div></div>
+技能「${esc(d.skill.name)}」${d.skill.kind === 'heal' ? '治疗' : '伤害'} ×${d.skill.multiplier} · ${d.skill.target === 'all' ? '全体' : d.skill.target === 'front' ? '前排' : d.skill.target === 'back' ? '后排' : '单体'}（每 3 回合释放）${d.tags.length ? `<br/>${d.tags.map(esc).join(' · ')}` : ''}${maxed ? '' : `<br/>升到 Lv.${owned.level + 1}：攻击 ${applyStats(statsAt(id, owned.level + 1, starOf(owned), owned.equip, owned.talent, owned.affinityXp), owned).atk} · 生命 ${applyStats(statsAt(id, owned.level + 1, starOf(owned), owned.equip, owned.talent, owned.affinityXp), owned).hp}`}</div></div></div>
 ${(() => { const myBonds = BONDS.filter((b) => d.tags.includes(b.tag)); return myBonds.length ? `<h2>缘分</h2>${myBonds.map((b) => { const prog = bondProgress(save.formation).find((x) => x.id === b.id)!; const mates = HEROES.filter((h) => h.tags.includes(b.tag) && h.id !== id).map((h) => `${esc(h.name)}${save.heroes[h.id] ? '' : '（未拥有）'}`).join('、'); return `<div class="stage"><div class="grow"><div class="nm">${b.name} ${prog.active ? '<span style="color:var(--gold)">已激活</span>' : `<span class="muted">上阵 ${prog.members.length}/${b.minMembers}</span>`}</div><div class="muted">同缘：${mates} · ${Object.entries(b.bonus).map(([k, v]) => `${k === 'atk' ? '攻击' : k === 'hp' ? '生命' : '防御'} +${Math.round((v ?? 0) * 100)}%`).join(' ')}</div></div></div>`; }).join('')}` : ''; })()}
 <div class="row wrap" style="margin-top:16px">
 <button class="btn" data-action="levelup" data-id="1" ${maxed || save.coins < cost1? 'disabled': ''}>${maxed? '已满级': `升 1 级 ${curIcon('coin',14)}${fmt(cost1)}`}</button>
@@ -1803,7 +1842,7 @@ ${(() => {
   ${(() => { const sig = signatureSkillStatus(owned); return sig ? `<div class="stage"><div class="grow">
     <div class="nm">专属技能质变${sig.currentTier ? ` · 已解锁 ${sig.currentTier} 星档` : ''}</div>
     <div class="muted">${sig.tiers.map((t) => `${t.unlocked ? '✓' : '○'} ${t.star} 星：${esc(t.text)}${t.unlocked ? '' : `（还差 ${t.star - sig.star} 星）`}`).join('<br/>')}</div></div></div>` : ''; })()}
-  ${talentCardHtml(id)}`;
+  ${talentCardHtml(id)}${affinityCardHtml(id)}`;
 })()}
 <h2>专属神兵（额外槽）</h2>
 <p class="muted">神兵不再随武将自动到手：集齐${curIcon('artifactShard',14)}神兵碎片 + ${curIcon('artifactMaterial',14)}神兵材料锻造获得；升星解锁专属技能倍率阶梯，升格（凡品→灵品→仙品→神品）整体放大。碎片产出：推图掉落、精英关、历练结算、商城礼包/累充。当前持有 ${curAmount('artifactShard', String(save.artifactShards ?? 0))} · ${curAmount('artifactMaterial', String(save.expedition.materials))}</p>
@@ -1854,7 +1893,7 @@ ${(() => {
   ${preview && pick ? `<div class="card" style="margin-top:10px"><b>互换预览</b>
     <div class="muted">现在：${line(id, preview.before.from)}<br/>现在：${line(pick, preview.before.to)}<br/>
     互换后：${line(id, preview.after.from)}<br/>互换后：${line(pick, preview.after.to)}<br/>
-    装备整套随养成互换${save.formation.includes(id) || save.formation.includes(pick) ? '，上阵位置随主力交换' : ''}；天赋命格跟武将本人走不交换（${esc(heroDef(id).name)}保持「${talentNameOf(id, preview.retainedTalents.from)}」、${esc(heroDef(pick).name)}保持「${talentNameOf(pick, preview.retainedTalents.to)}」）；碎片、神兵、铜钱元宝都不动。</div>
+    装备整套随养成互换${save.formation.includes(id) || save.formation.includes(pick) ? '，上阵位置随主力交换' : ''}；天赋命格与好感跟武将本人走不交换（${esc(heroDef(id).name)}保持「${talentNameOf(id, preview.retainedTalents.from)}」· 好感 ${preview.retainedAffinityXp.from}、${esc(heroDef(pick).name)}保持「${talentNameOf(pick, preview.retainedTalents.to)}」· 好感 ${preview.retainedAffinityXp.to}）；碎片、神兵、铜钱元宝都不动。</div>
     <div class="row wrap" style="margin-top:8px"><button class="btn" data-action="reassign-confirm" data-id="${pick}">确认互换</button>
     <button class="btn ghost" data-action="reassign-cancel">取消</button></div></div>` : ''}`;
 })()}
@@ -2125,7 +2164,7 @@ function autoFormation() {
   toast('已按战力布阵，前排优先坦克/猛将');
 }
 
-const POWER_ACTIONS = new Set(['upgrade-skill', 'train-hero', 'levelup', 'star-up', 'awaken', 'enhance', 'enhance-all', 'equip-best', 'equip-from-bag', 'unequip', 'upgrade-artifact', 'equip-artifact', 'forge-artifact', 'star-artifact', 'grade-artifact', 'reassign-confirm', 'talent-select', 'talent-reset']);
+const POWER_ACTIONS = new Set(['upgrade-skill', 'train-hero', 'levelup', 'star-up', 'awaken', 'enhance', 'enhance-all', 'equip-best', 'equip-from-bag', 'unequip', 'upgrade-artifact', 'equip-artifact', 'forge-artifact', 'star-artifact', 'grade-artifact', 'reassign-confirm', 'talent-select', 'talent-reset', 'affinity-give']);
 const OWN_SOUND_ACTIONS = new Set(['pull', 'buy-offer', 'topup-tier', 'topup-custom', 'claim-cumulative', 'buy-equip-box', 'claim-all', 'exp-settle', 'summon-next', 'close-star', 'close-awaken']);
 function showPowerFx(delta: number) {
   document.getElementById('power-fx')?.remove();
@@ -2312,6 +2351,30 @@ app.addEventListener('click', (e) => {
       if (!r.ok) { toast(r.reason === 'insufficient_coins' ? `铜钱不够重置，还差 ${fmt(st.resetCoins - st.coins)}` : r.reason === 'stale' ? '命格已变化，请刷新后重试' : '重置失败，请刷新后重试'); break; }
       persist(); render();
       toast(`${heroDef(detailHero).name} 命格已清空，可免费再选`);
+      break;
+    }
+    case 'affinity-story': {
+      affinityStoryOpen = affinityStoryOpen === id ? null : id; render(); break;
+    }
+    case 'affinity-give': {
+      if (!detailHero) break;
+      const [giftId, expectedDate, expectedUsed] = id.split('|');
+      const r = giveAffinityGift(save, { heroId: detailHero, giftId, expectedDate, expectedUsed: Number(expectedUsed) });
+      if (!r.ok) {
+        toast(r.reason === 'clock' ? '日期回拨中，赠礼暂停'
+          : r.reason === 'locked' ? '通关 3-8 后才开放好感度'
+          : r.reason === 'stale' ? '状态已变化，请刷新后重试'
+          : r.reason === 'daily_limit' ? '今日全队赠礼已满 2 份，明天再来'
+          : r.reason === 'maxed' ? '已是知己满级，不再吃礼'
+          : r.reason === 'no_gift' ? '这份礼物没有库存——去材料本每日首次成功获取'
+          : '赠礼失败，请刷新后重试');
+        break;
+      }
+      save = r.save; persist(); render(); playSound('levelup'); buzz([20, 40, 20]);
+      const st = affinityStatus(save, detailHero);
+      toast(r.level > r.previousLevel
+        ? `${heroDef(detailHero).name} 好感 +${r.xpGained}，升为「${st.title}」${st.stories.some((x) => x.unlocked && x.level === r.level) ? '，新剧情已解锁可点阅' : ''}`
+        : `${heroDef(detailHero).name} 好感 +${r.xpGained}（现 ${st.xp} · ${st.title}）`);
       break;
     }
     case 'dismantle-low': {
@@ -2904,10 +2967,10 @@ app.addEventListener('click', (e) => {
       const dungeonName = dungeonState(save).dungeons.find((d) => d.id === dungeonId)?.name ?? '材料副本';
       if (out.battle) {
         showCommittedBattle(dungeonName, mode === 'fight' ? '材料副本 · 实战' : '材料副本', out.battle,
-          out.won && out.reward ? `胜利！奖励 ${dungeonRewardText(out.reward)}` : '败北：次数与体力已扣，无奖励。升战力或换低一档再来。');
+          out.won && out.reward ? `胜利！奖励 ${dungeonRewardText(out.reward)}${out.gift ? ` · 好感礼物「${out.gift.label}」×1 已入袋` : ''}` : '败北：次数与体力已扣，无奖励。升战力或换低一档再来。');
       } else {
         render(); playSound('buy');
-        toast(`扫荡 ${dungeonName}：${out.reward ? dungeonRewardText(out.reward) : ''}`);
+        toast(`扫荡 ${dungeonName}：${out.reward ? dungeonRewardText(out.reward) : ''}${out.gift ? ` · 好感礼物「${out.gift.label}」×1 已入袋` : ''}`);
       }
       break;
     }

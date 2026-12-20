@@ -1,0 +1,21 @@
+{
+  "unlockStage": "3-8",
+  "dailyGiftLimit": 2,
+  "baseXp": 8,
+  "preferredXp": 12,
+  "gifts": {
+    "travel-tea": { "label": "行旅茶", "dungeonId": "gold" },
+    "whetstone": { "label": "砺刃石", "dungeonId": "training" },
+    "river-note": { "label": "江灯笺", "dungeonId": "shards" },
+    "old-score": { "label": "旧谱签", "dungeonId": "artifact" }
+  },
+  "preferences": { "魏": "whetstone", "蜀": "travel-tea", "吴": "river-note", "群": "old-score" },
+  "levels": [
+    { "xp": 0, "name": "初识", "hpBp": 0, "defBp": 0, "story": null },
+    { "xp": 24, "name": "相谈", "hpBp": 0, "defBp": 0, "story": "meet" },
+    { "xp": 72, "name": "相知", "hpBp": 20, "defBp": 0, "story": null },
+    { "xp": 144, "name": "相托", "hpBp": 40, "defBp": 20, "story": "trust" },
+    { "xp": 240, "name": "同心", "hpBp": 60, "defBp": 40, "story": null },
+    { "xp": 360, "name": "知己", "hpBp": 80, "defBp": 60, "story": "promise" }
+  ]
+}
