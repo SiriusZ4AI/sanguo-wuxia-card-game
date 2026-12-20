@@ -62,6 +62,7 @@ export function migrateSave(raw: unknown): SaveData {
   const data = raw as Partial<SaveData> & { version?: number };
   if (typeof data.version !== 'number') throw new Error('存档缺少版本号');
   if (data.version > SAVE_VERSION) throw new Error(`存档版本 ${data.version} 高于游戏版本 ${SAVE_VERSION}，请先更新游戏`);
+  // v12->v13 装备锁可选；旧档没有此字段时视为未锁。
   // v1->v2 体力/签到/每日；v5->v6 装备件化（旧强化等级映射品质，见 equipment.migrateHeroEquip）+ 商城扩充字段
   const base = newSave(data.createdAt ?? Date.now());
   return {

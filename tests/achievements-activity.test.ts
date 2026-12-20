@@ -65,7 +65,7 @@ it('v7/v8 迁移只补新字段，保存并往返当日进度', () => {
   live.event = {startedAt:now,cleared:['a'],claimedTasks:[],tokens:12,exchanged:{},dailyClaims:0,mainBattles:0};
   const {achievements,activity,boss,...old} = live;
   const v7 = migrateSave({...old,version:7});
-  expect(v7).toMatchObject({...old,version:12,achievements:newAchievementState(),activity:newActivityState()});
+  expect(v7).toMatchObject({...old,version: 13,achievements:newAchievementState(),activity:newActivityState()});
   const v8 = migrateSave({...old,boss,expedition:{...old.expedition,materials:5},version:8});
   const next = recordActivity(v8,'arena',now);
   expect(next.expedition.materials).toBe(5);
