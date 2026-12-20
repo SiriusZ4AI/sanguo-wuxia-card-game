@@ -16,7 +16,9 @@
       "hpFactor": 0.95,
       "speed": 62,
       "tags": [
-        "君主"
+        "君主",
+        "魏营铁壁",
+        "魏庭筹略"
       ]
     },
     {
@@ -34,7 +36,9 @@
       "atkFactor": 1.12,
       "hpFactor": 0.9,
       "speed": 58,
-      "tags": []
+      "tags": [
+        "魏庭筹略"
+      ]
     },
     {
       "id": "guanyu",
@@ -72,7 +76,7 @@
       "hpFactor": 0.9,
       "speed": 64,
       "tags": [
-        "卧龙凤雏"
+        "汉中星火"
       ]
     },
     {
@@ -92,7 +96,8 @@
       "speed": 68,
       "tags": [
         "江东双璧",
-        "江东三都督"
+        "江东三都督",
+        "江左音书"
       ]
     },
     {
@@ -129,7 +134,9 @@
       "atkFactor": 1.18,
       "hpFactor": 1.02,
       "speed": 70,
-      "tags": []
+      "tags": [
+        "乱世锋影"
+      ]
     },
     {
       "id": "diaochan",
@@ -146,7 +153,9 @@
       "atkFactor": 0.85,
       "hpFactor": 0.95,
       "speed": 72,
-      "tags": []
+      "tags": [
+        "乱世锋影"
+      ]
     },
     {
       "id": "shentinglan",
@@ -186,7 +195,8 @@
       "speed": 82,
       "tags": [
         "江湖",
-        "原创"
+        "原创",
+        "青崖行旅"
       ]
     },
     {
@@ -223,7 +233,9 @@
       "atkFactor": 0.95,
       "hpFactor": 1.25,
       "speed": 52,
-      "tags": []
+      "tags": [
+        "魏营铁壁"
+      ]
     },
     {
       "id": "zhaoyun",
@@ -298,7 +310,9 @@
       "atkFactor": 1.1,
       "hpFactor": 0.9,
       "speed": 72,
-      "tags": []
+      "tags": [
+        "吴郡飞羽"
+      ]
     },
     {
       "id": "ganning",
@@ -315,7 +329,9 @@
       "atkFactor": 1.12,
       "hpFactor": 0.9,
       "speed": 78,
-      "tags": []
+      "tags": [
+        "吴郡飞羽"
+      ]
     },
     {
       "id": "luxun",
@@ -351,7 +367,9 @@
       "atkFactor": 0.8,
       "hpFactor": 0.95,
       "speed": 59,
-      "tags": []
+      "tags": [
+        "济世问方"
+      ]
     },
     {
       "id": "luqingshan",
@@ -370,7 +388,8 @@
       "speed": 84,
       "tags": [
         "江湖",
-        "原创"
+        "原创",
+        "青崖行旅"
       ]
     },
     {
@@ -390,7 +409,8 @@
       "speed": 76,
       "tags": [
         "江湖",
-        "原创"
+        "原创",
+        "青崖行旅"
       ]
     },
     {
@@ -408,7 +428,9 @@
       "atkFactor": 0.85,
       "hpFactor": 1.3,
       "speed": 46,
-      "tags": []
+      "tags": [
+        "魏营铁壁"
+      ]
     },
     {
       "id": "xuchu",
@@ -425,7 +447,9 @@
       "atkFactor": 0.95,
       "hpFactor": 1.25,
       "speed": 48,
-      "tags": []
+      "tags": [
+        "魏营铁壁"
+      ]
     },
     {
       "id": "weiyan",
@@ -442,7 +466,9 @@
       "atkFactor": 1.05,
       "hpFactor": 0.95,
       "speed": 65,
-      "tags": []
+      "tags": [
+        "汉中星火"
+      ]
     },
     {
       "id": "sunshangxiang",
@@ -459,7 +485,10 @@
       "atkFactor": 1.05,
       "hpFactor": 0.85,
       "speed": 73,
-      "tags": []
+      "tags": [
+        "吴郡飞羽",
+        "江左音书"
+      ]
     },
     {
       "id": "xiaoqiao",
@@ -476,7 +505,9 @@
       "atkFactor": 0.8,
       "hpFactor": 0.9,
       "speed": 67,
-      "tags": []
+      "tags": [
+        "江左音书"
+      ]
     },
     {
       "id": "yuanshao",
@@ -493,7 +524,9 @@
       "atkFactor": 0.95,
       "hpFactor": 0.95,
       "speed": 55,
-      "tags": []
+      "tags": [
+        "乱世锋影"
+      ]
     },
     {
       "id": "tangxiaoman",
@@ -512,7 +545,8 @@
       "speed": 77,
       "tags": [
         "江湖",
-        "原创"
+        "原创",
+        "青崖行旅"
       ]
     },
     {
@@ -550,7 +584,8 @@
       "hpFactor": 1.06,
       "speed": 64,
       "tags": [
-        "五子良将"
+        "五子良将",
+        "魏庭筹略"
       ]
     },
     {
@@ -607,7 +642,9 @@
       "atkFactor": 1.08,
       "hpFactor": 0.92,
       "speed": 66,
-      "tags": []
+      "tags": [
+        "济世问方"
+      ]
     },
     {
       "id": "huaxiong",
@@ -624,7 +661,9 @@
       "atkFactor": 1.18,
       "hpFactor": 1.03,
       "speed": 55,
-      "tags": []
+      "tags": [
+        "乱世锋影"
+      ]
     },
     {
       "id": "xiaozhaoye",
