@@ -53,7 +53,8 @@ describe('任意金额充值', () => {
     expect(vip.perks.sweepBonusPct).toBeGreaterThan(0);
     const staminaBefore = save.stamina;
     expect(claimVipDaily(save, 0)).toBe(vip.perks.dailyExtraStamina);
-    expect(save.stamina).toBe(staminaBefore + vip.perks.dailyExtraStamina);
+    expect(save.stamina).toBe(staminaBefore);
+    expect(save.staminaReserve).toBe(vip.perks.dailyExtraStamina);
     expect(claimVipDaily(save, 0)).toBeNull();
     const bought = buyOffer(save, 'daily_recruit', 0);
     expect(bought).toMatchObject({ paid: Math.round(12 * (1 - vip.perks.shopDiscountPct)) });
@@ -63,7 +64,8 @@ describe('任意金额充值', () => {
     const save = newSave(0);
     const stamina = save.stamina;
     buyOffer(save, 'daily_stamina', 0, mulberry32(3));
-    expect(save.stamina).toBe(stamina + 120);
+    expect(save.stamina).toBe(stamina);
+    expect(save.staminaReserve).toBe(120);
     buyOffer(save, 'daily_shards', 0, mulberry32(3));
     expect(save.shardChoice).toBe(8);
     buyOffer(save, 'daily_artifact', 0, mulberry32(3));
@@ -164,7 +166,7 @@ describe('v5 -> v6 存档迁移', () => {
     old.shop = { totalSpent: 500, purchases: { 'first_topup@save': 1 }, monthlyCardUntil: 0, monthlyCardLastClaim: '', growthFundClaimed: [1] };
     delete old.tickets; delete old.shardChoice; delete old.equipment;
     const migrated = migrateSave(old);
-    expect(migrated.version).toBe(18);
+    expect(migrated.version).toBe(19);
     expect(migrated.heroes.zhaoyun.equip?.weapon).toMatchObject({ level: 13, quality: 'red' });
     expect(migrated.heroes.zhaoyun.equip?.armor).toMatchObject({ level: 8, quality: 'orange' });
     expect(migrated.heroes.zhaoyun.equip?.accessory).toMatchObject({ level: 4, quality: 'purple' });

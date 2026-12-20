@@ -5,43 +5,8 @@ import { todayKey } from './day-key';
 export { todayKey } from './day-key';
 import { syncBattlePass } from './battle-pass-progress';
 
-/** 按时间恢复体力（上限内），返回当前体力。 */
-export function refreshStamina(save: SaveData, now = Date.now()): number {
-  const { max, regenMinutesPerPoint } = DAILY.stamina;
-  if (save.stamina >= max) {
-    save.stamina = max;
-    save.staminaUpdatedAt = now;
-    return save.stamina;
-  }
-  const gained = Math.floor((now - save.staminaUpdatedAt) / (regenMinutesPerPoint * 60_000));
-  if (gained > 0) {
-    save.stamina = Math.min(max, save.stamina + gained);
-    save.staminaUpdatedAt = save.stamina >= max ? now : save.staminaUpdatedAt + gained * regenMinutesPerPoint * 60_000;
-  }
-  return save.stamina;
-}
-
-export function spendStamina(save: SaveData, cost: number, now = Date.now()): boolean {
-  refreshStamina(save, now);
-  if (save.stamina < cost) return false;
-  if (save.stamina >= DAILY.stamina.max) save.staminaUpdatedAt = now;
-  save.stamina -= cost;
-  return true;
-}
-
-export function buyStamina(save: SaveData, now = Date.now(), extraLimit = 0): string | null {
-  const { cost, amount } = DAILY.stamina.buyWithIngots;
-  const dailyLimit = DAILY.stamina.buyWithIngots.dailyLimit + extraLimit;
-  const today = todayKey(now);
-  if (save.staminaBuys.date !== today) save.staminaBuys = { date: today, count: 0 };
-  if (save.staminaBuys.count >= dailyLimit) return `今日购买体力已达上限（${dailyLimit} 次）`;
-  if (save.ingots < cost) return '元宝不够';
-  save.ingots -= cost;
-  refreshStamina(save, now);
-  save.stamina += amount;
-  save.staminaBuys.count++;
-  return null;
-}
+import { grantStamina } from './stamina';
+export { refreshStamina, spendStamina, buyStamina } from './stamina';
 
 function ensureDaily(save: SaveData, now = Date.now()) {
   const today = todayKey(now);
@@ -67,10 +32,10 @@ export interface Reward {
 }
 
 /** 货币类奖励直接到账；装备/称号/头像框由 shop.grantReward 处理。 */
-export function applyReward(save: SaveData, reward: Reward) {
+export function applyReward(save: SaveData, reward: Reward, now = Date.now()) {
+  if (reward.stamina) grantStamina(save, reward.stamina, now);
   if (reward.ingots) save.ingots += reward.ingots;
   if (reward.coins) save.coins += reward.coins;
-  if (reward.stamina) save.stamina += reward.stamina;
   if (reward.tickets) save.tickets = (save.tickets ?? 0) + reward.tickets;
   if (reward.shardChoice) save.shardChoice = (save.shardChoice ?? 0) + reward.shardChoice;
   if (reward.artifactMaterials && save.expedition) save.expedition.materials += reward.artifactMaterials;
@@ -86,7 +51,7 @@ export function signIn(save: SaveData, now = Date.now()): Reward | null {
   save.signIn.lastDate = today;
   save.signIn.totalDays++;
   syncBattlePass(save, now);
-  applyReward(save, reward);
+  applyReward(save, reward, now);
   return reward;
 }
 
@@ -105,6 +70,6 @@ export function claimTask(save: SaveData, taskId: string, now = Date.now()): Rew
   if (taskProgress(save, taskId, now) < task.target) return null;
   save.daily.claimed.push(taskId);
   syncBattlePass(save, now);
-  applyReward(save, task.reward as Reward);
+  applyReward(save, task.reward as Reward, now);
   return task.reward as Reward;
 }

@@ -38,7 +38,7 @@ export interface StageDef {
   firstClear: { coins: number; ingots: number };
 }
 
-export const SAVE_VERSION = 18;
+export const SAVE_VERSION = 19;
 
 export interface SaveData {
   version: number;
@@ -55,6 +55,7 @@ export interface SaveData {
   gachaHistory: import('./gacha-history').GachaHistoryEntry[];
   createdAt: number;
   stamina: number;
+  staminaReserve: number;
   staminaUpdatedAt: number;
   staminaBuys: { date: string; count: number };
   signIn: { lastDate: string; totalDays: number };

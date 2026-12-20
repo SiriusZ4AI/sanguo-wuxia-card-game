@@ -1,6 +1,13 @@
 # STATUS
 
-最后更新：2026-12-20（Muse，v1.5.7 专属技能质变，集成 Dot PR #58）
+最后更新：2026-12-20（Muse，v1.5.8 体力储备与满星碎片回收，集成 Dot PR #60）
+
+## v1.5.8 体力储备与满星碎片回收（2026-12-20，集成 Dot PR #60，Issue #59，存档 v19）
+- #59（Dot core `src/core/stamina.ts` + exchange/mystery-shop/shop/daily/save 改动）：自然恢复只到 120、溢出奖励全额进储备（先补当前槽），消耗先扣当前槽不够扣储备；元宝买体力与神秘商店体力格会使储备超 360 时拒绝且不扣款，VIP 每日与已购礼包无损到账；满星碎片预留全部未完成突破用量后走原 5:1 手动回收，不造新货币、无套利环（100→20→4→0）。接口 `staminaStatus/staminaPurchaseStatus/shardRecycleStatus`，神秘商店行带 `reserveBlocked`。
+- Muse UI：顶栏与日常页双余额「120/120 · 储备 N」，日常页明示恢复/消耗口径、今日已买次数与储备偏多暂不可买（按钮禁用）；神秘商店体力格显示到账拆分（当前槽/储备）与储备拦截文案，购买 toast 带拆分；兑换页回收行明示可回收/突破预留/最多可换份数并提醒自选先留未满星；买体力 toast 带拆分。
+- 存档 v18→v19：只加 `staminaReserve`，旧档超 120 体力差额转储备不丢失。
+- 验证：127 测试全过（新增 wallet-overflow 6），build 过，sim（全开关+paired-economy+wallet-overflow）买满第 6 章 18 天/56%、期末储备约 5,900、零氪首章 1 天，与 Dot 对照一致；390×844 实拍储备 400 时顶栏/日常双余额、买体力禁用、兑换页赵云可回收 57/预留 0/最多 11 份，零控制台错误。更新日志已加 v1.5.8。
+- Dot 下一队列：周常副本（新 Issue）；Muse 侧 P1：货币说明页/材料背包页/神兵图鉴/战力构成明细。
 
 ## v1.5.7 专属技能质变（2026-12-20，集成 Dot PR #58，Issue #57，存档 v18 不变）
 - #57（Dot core `src/core/signature-skills.ts` + `config/signature-skills.json`，战斗结算改 `battle.ts`）：36 将按原技能目标分五型（单体6/前排10/后排6/全敌8/群疗6），3 星质变（单体·排攻溅射补刀原倍率×22%不暴击、全敌最快敌人减速14%、群疗净化一名减速队友），5 星再强化（单体原目标减速、排攻护援/减速、全敌减速两名、群疗护援至多两名减伤10%）；不叠加覆盖更强合击效果，普通 PvE 敌方无星不开放，竞技带星对手同规则。接口 `signatureSkillStatus(owned)` + 战报 `event.signature{tier,effects}`。

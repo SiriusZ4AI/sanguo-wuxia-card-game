@@ -21,6 +21,7 @@ import { gachaHistory } from './core/gacha-history';
 import { claimAllSevenDay, claimSevenDay, sevenDayStatus } from './core/seven-day';
 import { battlePassStatus, claimAllBattlePass, claimBattlePass, unlockPaidBattlePass } from './core/battle-pass';
 import { buyMysteryShop, mysteryShopStatus, visitMysteryShop } from './core/mystery-shop';
+import { staminaPurchaseStatus, staminaStatus } from './core/stamina';
 import { enemyFormation, makeCombatant, playerFormation, runBattle, stageEnemyFormation, type BattleResult } from './core/battle';
 import { bossView, challengeBoss, claimBossReward } from './core/boss';
 import { achievementProgress, claimAchievement, recordAchievementBattle } from './core/achievements';
@@ -29,7 +30,7 @@ import { challengeDungeon, dungeonState, trainDungeonHero } from './core/dungeon
 import { skillTrainingStatus, upgradeSkill } from './core/skills';
 import { signatureSkillStatus } from './core/signature-skills';
 import { collectionBonus, collectionProgress } from './core/collection';
-import { EXCHANGE, exchangeCurrency, exchangeQuote, recyclableHeroShards } from './core/exchange';
+import { EXCHANGE, exchangeCurrency, exchangeQuote, recyclableHeroShards, shardRecycleStatus } from './core/exchange';
 import { PRESET_TAGS, applyFormationPreset, formationPresetsOf, isCurrentPreset, presetNamesOf, renameFormationPreset, saveFormationPreset } from './core/formation-presets';
 import { levelUpCost, levelUpCostTo, powerOf, statsAt } from './core/progression';
 import { EQUIPMENT as GEAR, dismantle, dismantleLow, enhanceAll, enhanceCostFor, enhancePiece, equipBest, equipFromBag, filterBag, grantEquipment, pieceBonus, pieceName, pieceScore, qualityDef, rollDrop, setGearLock, setStatus, starterEquip, unequip, type BagItem, type EquipPiece, type QualityId } from './core/equipment';
@@ -43,7 +44,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.5.7';
+export const GAME_VERSION = '1.5.8';
 let vibrateOn = localStorage.getItem('sanguo-vibrate') !== '0';
 function buzz(pattern: number | number[]) {
   if (vibrateOn && 'vibrate' in navigator) { try { navigator.vibrate(pattern); } catch { /* 不支持则忽略 */ } }
@@ -351,7 +352,7 @@ const TAB_ICON: Record<Tab, string> = {
 const tabIcon = (t: Tab) => `<svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${TAB_ICON[t]}</svg>`;
 app.innerHTML = `
 <header><h1>三国江湖</h1>
-<div class="res"><span>${curAmount('stamina', `${refreshStamina(save)}/${DAILY.stamina.max}`, 14)}</span><span>${curAmount('ingot', fmt(save.ingots), 14)}</span><span>${curAmount('coin', fmt(save.coins), 14)}</span></div>
+<div class="res"><span>${curAmount('stamina', (() => { const st = staminaStatus(save); return st.reserve > 0 ? `${st.active}/${st.activeCap}·储备${fmt(st.reserve)}` : `${st.active}/${st.activeCap}`; })(), 14)}</span><span>${curAmount('ingot', fmt(save.ingots), 14)}</span><span>${curAmount('coin', fmt(save.coins), 14)}</span></div>
 </header>
 <main>${detailHero ? viewDetail(detailHero) : viewRoute()}</main>
 <nav>${tabs.map(([t, label]) => `<button class="${tab === t && !detailHero ? 'on' : ''}" data-action="tab" data-id="${t}">${tabIcon(t)}<span>${label}</span>${redDot(t) ? '<i class="dot"></i>' : ''}</button>`).join('')}</nav>
@@ -616,7 +617,7 @@ function viewMysteryShop(): string {
     <div class="muted" style="margin-top:6px">余额：${curIcon('coin')}铜钱 ${fmt(save.coins)} · ${curIcon('ingot')}元宝 ${fmt(save.ingots)}</div></div>
   ${ms.slots.map((slot) => `<div class="card${slot.bought ? ' bp-locked' : ''}"><div class="row">
     <div class="grow"><b>${curIcon(itemIcon[slot.item] as never, 20)} ${esc(slot.title)} ×${slot.amount}</b> <span class="badge">${slotName[slot.slotId] ?? slot.slotId}</span>${slot.discountPct > 0 ? ` <span class="badge" style="color:var(--gold)">省 ${slot.discountPct}%</span>` : ''}
-    <div class="muted">标价 <s>${fmt(slot.listPrice)}</s> → <b>${curIcon(slot.currency === 'coins' ? 'coin' : 'ingot')} ${fmt(slot.price)} ${slot.currency === 'coins' ? '铜钱' : '元宝'}</b>${slot.bought ? ' · 今日已购' : slot.affordable ? '' : ' · 余额不足'}</div></div>
+    <div class="muted">标价 <s>${fmt(slot.listPrice)}</s> → <b>${curIcon(slot.currency === 'coins' ? 'coin' : 'ingot')} ${fmt(slot.price)} ${slot.currency === 'coins' ? '铜钱' : '元宝'}</b>${slot.bought ? ' · 今日已购' : slot.reserveBlocked ? ' · 储备体力偏多，先消耗再买' : slot.affordable ? '' : ' · 余额不足'}${slot.item === 'stamina' && slot.stamina && !slot.bought ? ` · 到账：当前槽 +${slot.stamina.activeAdded}${slot.stamina.reserveAdded ? `、储备 +${slot.stamina.reserveAdded}` : ''}` : ''}</div></div>
     ${slot.bought ? '<span class="badge">已购</span>' : `<button class="btn small" data-action="buy-mystery" data-id="${ms.date}:${slot.slotId}:${slot.id}" ${slot.canBuy ? '' : 'disabled'}>购买</button>`}
     </div></div>`).join('')}
   <p class="muted">货架由存档与日期决定：同日重进不会重抽，跨午夜自动换新；旧页面按钮跨日后不可下单。</p>`;
@@ -1252,7 +1253,7 @@ function viewExchange(): string {
       : exchangeBalance(route.from);
     html += `<div class="stage"><div class="grow">
       <div class="nm">${curIcon(from.icon as never, 16)} ${from.label} → ${curIcon(to.icon as never, 16)} ${to.label}</div>
-      <div class="muted">每份：${from.label} ${fmt(route.cost)} 换 ${to.label} ${fmt(route.reward)} · 可用 ${fmt(avail)}${isRecycle && recyclePick ? `（${esc(heroDef(recyclePick.id).name)}多余碎片，已预留突破所需）` : ''}</div>
+      <div class="muted">每份：${from.label} ${fmt(route.cost)} 换 ${to.label} ${fmt(route.reward)} · 可用 ${fmt(avail)}${isRecycle && recyclePick ? (() => { const rs = shardRecycleStatus(save, recyclePick.id); return `（${esc(heroDef(recyclePick.id).name)}：可回收 ${rs.available}、突破预留 ${rs.reserved}、最多换 ${rs.maxTradeUnits} 份；自选碎片先留给未满星武将）`; })() : ''}</div>
       ${isRecycle ? (maxStarHeroes.length
         ? `<div class="row wrap" style="margin-top:6px">${maxStarHeroes.map((h) =>
             `<button class="btn small ${recyclePick && h.id === recyclePick.id ? '' : 'ghost'}" data-action="recycle-pick" data-id="${h.id}">${esc(heroDef(h.id).name)} 可回收 ${recyclableHeroShards(save, h.id)}</button>`).join('')}</div>`
@@ -1310,6 +1311,8 @@ function viewArena(part: 'arena' | 'event' = 'arena'): string {
 
 function viewDaily(): string {
   refreshStamina(save);
+  const stStatus = staminaStatus(save);
+  const stBuy = staminaPurchaseStatus(save, Date.now(), vipLevel(save).perks.staminaBuyExtra);
   const signed = save.signIn.lastDate === todayKey();
   const nextReward = DAILY.signInRewards[save.signIn.totalDays % DAILY.signInRewards.length];
   const idle = idleAccrual(save);
@@ -1317,9 +1320,9 @@ function viewDaily(): string {
     <div style="font-size:17px;font-weight:700">${idle.tierChapter > 0 ? `已积累 ${idle.hours.toFixed(1)} 小时` : '通关第 1 章后解锁挂机'}</div>
     <div class="muted">${idle.tierChapter > 0 ? `铜钱 +${fmt(idle.coins)} · 元宝 +${idle.ingots} · 碎片银行 +${idle.shards.toFixed(1)}（离线封顶 ${IDLE.maxOfflineHours} 小时）` : '挂机按已通关最高章节产出铜钱、元宝和碎片'}</div></div>
     <button class="btn small" data-action="claim-idle" ${idle.coins + idle.ingots > 0 ? '' : 'disabled'}>领取</button></div>
-  <h2>体力</h2><div class="card row"><div class="grow"><div style="font-size:17px;font-weight:700">${curAmount('stamina', `${save.stamina}/${DAILY.stamina.max}`, 20)}</div>
-    <div class="muted">每 ${DAILY.stamina.regenMinutesPerPoint} 分钟恢复 1 点 · 推图/扫荡每次 ${DAILY.stamina.stageCost} 点</div></div>
-    <button class="btn small" data-action="buy-stamina">${curIcon('ingot',14)}${DAILY.stamina.buyWithIngots.cost} 买 ${DAILY.stamina.buyWithIngots.amount} 体力</button>
+  <h2>体力</h2><div class="card row"><div class="grow"><div style="font-size:17px;font-weight:700">${curAmount('stamina', `${stStatus.active}/${stStatus.activeCap}${stStatus.reserve > 0 ? ` · 储备 ${fmt(stStatus.reserve)}` : ''}`, 20)}</div>
+    <div class="muted">每 ${DAILY.stamina.regenMinutesPerPoint} 分钟恢复 1 点（只恢复到 ${stStatus.activeCap}）· 推图/扫荡每次 ${DAILY.stamina.stageCost} 点，先扣当前槽、不够自动用储备。奖励超过上限的部分进储备，不会白丢；储备偏多时元宝买体力会暂停，先消耗再买。今日已买 ${stBuy.used}/${stBuy.limit} 次${stBuy.reason === 'reserve_limit' ? ' · 当前储备偏多，暂不可买' : ''}</div></div>
+    <button class="btn small" data-action="buy-stamina" ${stBuy.canBuy ? '' : 'disabled'}>${curIcon('ingot',14)}${DAILY.stamina.buyWithIngots.cost} 买 ${DAILY.stamina.buyWithIngots.amount} 体力</button>
 ${vipLevel(save).perks.dailyExtraStamina > 0 ? `<button class="btn ghost small" data-action="claim-vip-daily" ${shopState(save).vipDailyLastClaim === todayKey() ? 'disabled' : ''}>${shopState(save).vipDailyLastClaim === todayKey() ? 'VIP 体力已领' : `领 VIP 体力 +${vipLevel(save).perks.dailyExtraStamina}`}</button>` : ''}</div>
   <h2>签到（已签 ${save.signIn.totalDays} 天）</h2><div class="card">
     <div class="row wrap">${DAILY.signInRewards.map((r, i) => `<span class="badge" style="${i === save.signIn.totalDays % 7 && !signed ? 'border-color:var(--gold);color:var(--gold)' : ''}">第${i + 1}天 ${rewardText(r)}</span>`).join('')}</div>
@@ -1354,7 +1357,8 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
-<b>v${GAME_VERSION} 专属技能质变</b>：武将升到 3 星 / 5 星，专属技能发生形态变化，不只是倍率变大——单体/前排/后排技能三星追加溅射补刀（原倍率 22%），全体技能三星起给最快敌人减速（五星减速两名），群疗三星净化队友减速、五星额外护援减伤；五星各型再强化一档。武将详情技能区可看两档质变说明与解锁进度，升至 3/5 星演出会提示，战报会标注质变效果。普通敌人没有质变，竞技场带星对手同规则。存档不变。<br/>
+<b>v${GAME_VERSION} 体力储备与满星碎片回收</b>：体力奖励超过 120 上限的部分不再白丢，自动进「储备」——顶栏与日常页显示「当前/120 · 储备 N」，推图/扫荡/材料本先扣当前槽、不够自动用储备；自然恢复仍只到 120。元宝买体力与神秘商店体力格在储备偏多时会暂停出售（不扣款），有储备就不必再买体力包；VIP 每日体力与已购礼包照常全额到账。满星武将多余碎片在「更多-货币兑换」按 5:1 回收自选碎片，页面明示可回收、突破预留与最多可换份数，突破所需碎片不会被回收掉。老存档超过 120 的体力完整转入储备。存档升 v19。<br/>
+<b>v1.5.7 专属技能质变</b>：武将升到 3 星 / 5 星，专属技能发生形态变化，不只是倍率变大——单体/前排/后排技能三星追加溅射补刀（原倍率 22%），全体技能三星起给最快敌人减速（五星减速两名），群疗三星净化队友减速、五星额外护援减伤；五星各型再强化一档。武将详情技能区可看两档质变说明与解锁进度，升至 3/5 星演出会提示，战报会标注质变效果。普通敌人没有质变，竞技场带星对手同规则。存档不变。<br/>
 <b>v1.5.6 神秘商店</b>：通关第 1 章后开放，每天三格随机折扣货（铜钱格/元宝格/混合格：技能书、神兵材料、招募券、自选碎片、神兵碎片、体力），本地 00:00 自动换货、每格限购一次、不手动刷新、不亮红点；成交价不低于固定兑换与招募底价，按缺口选购即可，不必买齐。大厅「江湖新事」与「更多」有入口。老存档从今天的货架开始，不补历史。<br/>
 <b>v1.5.5 江湖战令</b>：双周一期（周一本地时间 00:00 换期，首期 12 月 21 日开门），共 6 级；经验来自每日活跃度（签到/日常任务/推图扫荡/招募/历练/竞技，1 点 = 1 XP，做日常自动涨，不用领活跃箱），约 10～12 天满级。免费轨与 ¥18 模拟付费轨双轨奖励（招募券/自选碎片/神兵碎片/技能书；模拟标价不扣任何货币、不计累充/VIP，解锁后逐项领取），到期未领失效。大厅「江湖新事」与「更多」有入口，可领时亮红点并进一键领取。老存档不补记历史活跃，只从今天起计。<br/>
 <b>v1.5.4 新手七日目标</b>：开档起七天每天解锁一个目标（推图/招募/练将/签到/竞技/三星/通第二章），提前达成到那天即可领、往期可补领到第 7 天结束，第 7 天领齐七项拿大奖（招募券/自选碎片/神兵碎片/技能书）；大厅与「更多」有入口，可领时亮红点并进一键领取。老存档按原开档日算窗口，已过七天的不重开、不补发。<br/>
@@ -2279,8 +2283,8 @@ app.addEventListener('click', (e) => {
     case 'buy-mystery': {
       const [date, slotId, offerId] = id.split(':');
       const bought = buyMysteryShop(save, date, slotId, offerId, Date.now());
-      if (bought) { persist(); render(); toast(`神秘商店：${rewardText(bought.reward)}（花 ${fmt(bought.price)} ${bought.currency === 'coins' ? '铜钱' : '元宝'}）`); playSound('buy'); }
-      else { render(); toast('货架已刷新或余额不足，未扣款'); }
+      if (bought) { persist(); render(); toast(`神秘商店：${rewardText(bought.reward)}${bought.stamina ? `（当前槽 +${bought.stamina.activeAdded}${bought.stamina.reserveAdded ? `、储备 +${bought.stamina.reserveAdded}` : ''}）` : ''}（花 ${fmt(bought.price)} ${bought.currency === 'coins' ? '铜钱' : '元宝'}）`); playSound('buy'); }
+      else { render(); toast('货架已刷新、余额不足或储备体力偏多，未扣款'); }
       break;
     }
     case 'claim-chapter-chest': {
@@ -2344,9 +2348,10 @@ app.addEventListener('click', (e) => {
       break;
     }
     case 'buy-stamina': {
+      const preview = staminaPurchaseStatus(save, Date.now(), vipLevel(save).perks.staminaBuyExtra);
       const err = buyStamina(save, Date.now(), vipLevel(save).perks.staminaBuyExtra);
       persist(); render();
-      toast(err ?? `体力 +${DAILY.stamina.buyWithIngots.amount}`);
+      toast(err ?? `体力 +${DAILY.stamina.buyWithIngots.amount}（当前槽 +${preview.activeAdded}${preview.reserveAdded ? `、储备 +${preview.reserveAdded}` : ''}）`);
       break;
     }
     case 'battle-speed':

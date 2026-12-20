@@ -48,3 +48,19 @@ export function exchangeCurrency(save:SaveData,id:string,units=1,heroId?:string)
   else next[to]+=received;
   return {...quote,save:next};
 }
+
+/** Existing 5:1 route is the only exit. Never consume future awakening costs. */
+export function shardRecycleStatus(save: SaveData, heroId: string) {
+  const route = config.routes.find(r => r.id === 'recycle-hero-shard')!;
+  const hero = Object.hasOwn(save.heroes, heroId) ? save.heroes[heroId] : undefined;
+  const maxStar = !!hero && starOf(hero) >= MAX_STAR;
+  const available = recyclableHeroShards(save, heroId);
+  const maxTradeUnits = Math.min(Math.floor(available / route.cost), config.maxUnitsPerTrade);
+  return { maxStar, available, reserved: maxStar ? hero.shards - available : 0,
+    cost: route.cost, reward: route.reward, maxTradeUnits, canRecycle: maxTradeUnits > 0 };
+}
+
+export function recycleFullStarShards(save: SaveData, heroId: string, units: number, expectedAvailable: number) {
+  if (shardRecycleStatus(save, heroId).available !== expectedAvailable) return { ok: false, reason: 'stale' } as const;
+  return exchangeCurrency(save, 'recycle-hero-shard', units, heroId);
+}
