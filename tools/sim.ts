@@ -1,3 +1,6 @@
+import { getHighestClearedChapter } from '../src/core/achievements';
+import { DUNGEONS, dungeonVipBenefits } from '../src/core/dungeons';
+import { EXPEDITION } from '../src/core/expedition';
 import { achievementProgress, claimAchievement, recordAchievementBattle } from '../src/core/achievements';
 import { ACTIVITY } from '../src/core/activity';
 import IDLE from '../config/idle.json';
@@ -15,7 +18,9 @@ import { equipBest, enhanceCostFor, enhancePiece, rollDrop } from '../src/core/e
 import { claimCumulative, cumulativeStatus, grantReward, shopState, vipLevel } from '../src/core/shop';
 
 declare const process: { argv: string[] };
-const WITH_DAILIES = process.argv.includes('--with-dailies');
+const WITH_DUNGEONS = process.argv.includes('--with-dungeons');
+const DUNGEON_CEILING = process.argv.includes('--dungeon-ceiling');
+const WITH_DAILIES = WITH_DUNGEONS || process.argv.includes('--with-dailies');
 const PAIRED_ECONOMY = process.argv.includes('--paired-economy');
 const { players: PLAYERS, days: DAYS, enhancementMinLevel: ENHANCE_AT, enhancementTarget: ENHANCE_TARGET, seedBase: SEED_BASE } = BALANCE.simAssumptions;
 
@@ -172,6 +177,20 @@ function simulate(buyMax: boolean) {
         }
         spend(save, rng, dropRng);
       }
+      if (WITH_DUNGEONS && (DUNGEON_CEILING || runs > 0)) {
+        const chapter = getHighestClearedChapter(save.clearedStages);
+        const vip = dungeonVipBenefits(save);
+        const selected = DUNGEON_CEILING ? DUNGEONS.dungeons : [DUNGEONS.dungeons[(day - 1) % DUNGEONS.dungeons.length]];
+        if (!DUNGEON_CEILING) runs--;
+        for (const dungeon of selected) {
+          const tier = [...dungeon.tiers].reverse().find(t => chapter >= t.unlockChapter)!;
+          const r = tier.reward;
+          // Stress case treats bound manuals/materials as liquid copper. Shards remain excluded.
+          const coins = Math.round(r.coins * (1 + vip.sweepBonusPct)) + r.trainingCredits * DUNGEONS.trainingCreditCopperValue +
+            r.artifactMaterials * EXPEDITION.settlement.materialCopperValue;
+          grant(save,{coins,ingots:0},DUNGEON_CEILING ? vip.dailyLimit : 1);
+        }
+      }
       if (runs > 0 && nextStage > 0) {
         // 已通关扫荡必定发放重复奖励，不能用重新模拟战斗代替。VIP 扫荡加成与扫荡掉装入模。
         const bonus = 1 + (buyMax ? vipLevel(save).perks.sweepBonusPct : 0);
@@ -211,6 +230,7 @@ function simulate(buyMax: boolean) {
   };
 }
 
+if (WITH_DUNGEONS) console.log(DUNGEON_CEILING ? '[材料本经济压力] 每日全胜打满、不扣体力。' : '[材料本替代] 有空余扫荡时换一场材料本。');
 if (WITH_DAILIES) console.log('[活跃奖励压力测试] 每天领满宝箱，另外领取达成的成就。');
 for (const buyMax of [false, true]) {
   const r = simulate(buyMax);
