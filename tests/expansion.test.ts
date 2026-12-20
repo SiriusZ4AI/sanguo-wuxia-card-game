@@ -32,9 +32,10 @@ it('扩充可读旧 v4 存档、不自动塞入新武将、不丢进度', () => 
   const old = newSave(0);
   old.clearedStages = ['1-1', '1-2', '3-8'];
   old.coins = 5432;
-  const restored = migrateSave(JSON.parse(JSON.stringify(old)));
-  // v6 迁移会补齐商城状态字段，其余进度原样保留
+  const restored = migrateSave(JSON.parse(JSON.stringify({ ...old, version: 4, stageStars: undefined })));
+  // 迁移补齐商城状态和已通关主线的一星基线，其余进度原样保留
   expect(restored.shop).toBeTruthy();
-  expect({ ...restored, shop: undefined }).toEqual({ ...old, shop: undefined });
+  expect(restored.stageStars.best).toEqual({ '1-1': 1, '1-2': 1, '3-8': 1 });
+  expect({ ...restored, shop: undefined, stageStars: undefined }).toEqual({ ...old, shop: undefined, stageStars: undefined });
   expect(restored.heroes).not.toHaveProperty('liubei');
 });

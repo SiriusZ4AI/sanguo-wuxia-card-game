@@ -29,6 +29,7 @@ import { levelUpCost, levelUpCostTo, powerOf, statsAt } from './core/progression
 import { EQUIPMENT as GEAR, dismantle, dismantleLow, enhanceAll, enhanceCostFor, enhancePiece, equipBest, equipFromBag, filterBag, grantEquipment, pieceBonus, pieceName, pieceScore, qualityDef, rollDrop, setGearLock, setStatus, starterEquip, unequip, type BagItem, type EquipPiece, type QualityId } from './core/equipment';
 import { previewReassignment, reassignHero } from './core/reassignment';
 import { awardStageLoot } from './core/loot';
+import { recordStageStars } from './core/stage-stars';
 import { actionRng, mulberry32, type Rng } from './core/rng';
 import { SAVE_KEY, exportSaveCode, importSaveCode, migrateSave, newSave} from './core/save';
 import type { SaveData, StageDef} from './core/types';
@@ -1624,14 +1625,14 @@ function viewBattle(): string {
     </div></div></div>`;
 }
 
-function startBattle(title: string, subtitle: string, enemies: string[], enemyLevel: number, onWin: (lootRng: Rng) => string, onLose?: () => string, enemyTeam?: ReturnType<typeof enemyFormation>, nextStageId?: string): BattleResult | null {
+function startBattle(title: string, subtitle: string, enemies: string[], enemyLevel: number, onWin: (lootRng: Rng, result: BattleResult) => string, onLose?: () => string, enemyTeam?: ReturnType<typeof enemyFormation>, nextStageId?: string): BattleResult | null {
   const ids = save.formation.filter((id): id is string => !!id && !!save.heroes[id]);
   if (!ids.length) { toast('先布阵上阵武将'); navigate('heroes', 'formation'); render(); return null; }
   const player = playerFormation(save);
   const enemy = enemyTeam ?? enemyFormation(enemies, enemyLevel);
   const seed = (Date.now() % 2147483647) ^ (title.charCodeAt(0) * 1000 + enemyLevel);
   const result = runBattle(player, enemy, mulberry32(seed));
-  const rewardText = result.win ? onWin(actionRng(seed, 'loot')) : (onLose ? onLose() : '');
+  const rewardText = result.win ? onWin(actionRng(seed, 'loot'), result) : (onLose ? onLose() : '');
   persist();
   battleView = { title, subtitle, result, step: autoSkipBattle ? result.events.length : 0, rewardText, nextStageId: result.win ? nextStageId : undefined };
   render();
@@ -1679,13 +1680,14 @@ function challenge(stage: StageDef) {
   if (!spendStamina(save, DAILY.stamina.stageCost)) { toast('体力不够，去「更多-日常」买体力或等恢复'); navigate('more', 'daily'); render(); return; }
   recordDaily(save, 'stages');
   eventState(save).mainBattles++;
-  const result = startBattle(stage.name, stage.chapterName, stage.enemies, stage.enemyLevel, (lootRng) => {
+  const result = startBattle(stage.name, stage.chapterName, stage.enemies, stage.enemyLevel, (lootRng, result) => {
     const first = !save.clearedStages.includes(stage.id);
     const coins = stage.rewards.coins + (first ? stage.firstClear.coins : 0);
     const ingots = stage.rewards.ingots + (first ? stage.firstClear.ingots : 0);
     save.coins += coins;
     save.ingots += ingots;
     if (first) save.clearedStages.push(stage.id);
+    recordStageStars(save, stage.id, result);
     const { drop, aShards } = awardStageLoot(save, stage.chapter, first, lootRng);
     return `${first ? '首通！' : ''}获得 铜钱 +${fmt(coins)} · 元宝 +${ingots}${aShards ? ` · 神兵碎片 +${aShards}` : ''}${drop ? ` · 掉落装备「${pieceName(drop.slot, drop)}」(${qualityDef(drop.quality).name}装，进背包)` : ''}`;
   }, undefined, stageEnemyFormation(stage), STAGES[STAGES.findIndex((s) => s.id === stage.id) + 1]?.id);

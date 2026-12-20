@@ -15,6 +15,7 @@ import { stageEnemyFormation, playerFormation, runBattle, makeCombatant} from '.
 import { levelUpCost, powerOf} from '../src/core/progression';
 import { mulberry32, type Rng} from '../src/core/rng';
 import { newSave} from '../src/core/save';
+import { chapterStarProgress, claimChapterStarChest, recordStageStars } from '../src/core/stage-stars';
 import type { SaveData} from '../src/core/types';
 
 import SHOP from '../config/shop.json';
@@ -28,6 +29,7 @@ const WITH_TRAINING = !process.argv.includes('--legacy-economy');
 const WITH_DUNGEONS = process.argv.includes('--with-dungeons');
 const DUNGEON_CEILING = process.argv.includes('--dungeon-ceiling');
 const WITH_DAILIES = WITH_DUNGEONS || process.argv.includes('--with-dailies');
+const WITH_STAGE_STARS = process.argv.includes('--with-stage-stars');
 const PAIRED_ECONOMY = process.argv.includes('--paired-economy');
 const { players: PLAYERS, days: DAYS, enhancementMinLevel: ENHANCE_AT, enhancementTarget: ENHANCE_TARGET, seedBase: SEED_BASE } = BALANCE.simAssumptions;
 
@@ -78,6 +80,11 @@ const first =!save.clearedStages.includes(stage.id);
 save.coins += stage.rewards.coins + (first? stage.firstClear.coins: 0);
 save.ingots += stage.rewards.ingots + (first? stage.firstClear.ingots: 0);
 if (first) save.clearedStages.push(stage.id);
+if (WITH_STAGE_STARS) {
+  recordStageStars(save, stage.id, result);
+  for (const tier of chapterStarProgress(save, stage.chapter).chests)
+    if (tier.claimable) claimChapterStarChest(save, stage.chapter, tier.id);
+}
 // 装备掉落入模：掉进背包后主力一键穿戴最强（与真人操作一致）
 rollDrop(save, dropRng, 'stage', stage.chapter);
 for (const id of formation) if (id) equipBest(save, id);
