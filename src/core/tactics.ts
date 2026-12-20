@@ -1,5 +1,5 @@
 import config from '../../config/combo.json';
-import { heroDef } from './data';
+import { HERO_BY_ID, heroDef } from './data';
 
 export type Troop = '骑兵' | '步兵' | '弓兵' | '谋士' | '医师';
 export type ComboDef = typeof config.combos[number];
@@ -15,7 +15,7 @@ export function previewTroops(ids: readonly (string | null)[]) {
   return ids.flatMap((id, slot) => id ? [{ id, slot, troop: troopForHero(id) }] : []);
 }
 export function comboMembers(ids: readonly string[], combo: ComboDef): string[] {
-  return [...new Set(ids)].filter((id) => heroDef(id).tags.includes(combo.tag));
+  return [...new Set(ids)].filter((id) => HERO_BY_ID.get(id)?.tags.includes(combo.tag));
 }
 export function previewCombos(ids: readonly (string | null)[]) {
   const selected = ids.filter((id): id is string => !!id);
