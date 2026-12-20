@@ -20,6 +20,7 @@ import { currentUpPool } from './core/up-pool';
 import { gachaHistory } from './core/gacha-history';
 import { claimAllSevenDay, claimSevenDay, sevenDayStatus } from './core/seven-day';
 import { battlePassStatus, claimAllBattlePass, claimBattlePass, unlockPaidBattlePass } from './core/battle-pass';
+import { buyMysteryShop, mysteryShopStatus, visitMysteryShop } from './core/mystery-shop';
 import { enemyFormation, makeCombatant, playerFormation, runBattle, stageEnemyFormation, type BattleResult } from './core/battle';
 import { bossView, challengeBoss, claimBossReward } from './core/boss';
 import { achievementProgress, claimAchievement, recordAchievementBattle } from './core/achievements';
@@ -41,7 +42,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.5.5';
+export const GAME_VERSION = '1.5.6';
 let vibrateOn = localStorage.getItem('sanguo-vibrate') !== '0';
 function buzz(pattern: number | number[]) {
   if (vibrateOn && 'vibrate' in navigator) { try { navigator.vibrate(pattern); } catch { /* 不支持则忽略 */ } }
@@ -447,6 +448,7 @@ function viewMoreHub(): string {
   return `<h2>更多</h2><div class="hub-grid">
     ${sd.visible ? hubEntry('more:sevenday', '七', '新手七日目标', `第 ${sd.day}/7 天${sd.claimableCount ? ` · ${sd.claimableCount} 项可领取` : ''}`, 'sevenday') : ''}
     ${hubEntry('more:battlepass', '令', '江湖战令', bp.upcoming ? `${new Date(bp.startsAt).getMonth() + 1}月${new Date(bp.startsAt).getDate()}日开门 · 双周一期` : `第 ${bp.season + 1} 期 · ${bp.level}/6 级 · ${bp.xp}/${bp.xpMax} XP${bp.claimableCount ? ` · ${bp.claimableCount} 项可领取` : ''}`, 'battlepass')}
+    ${hubEntry('more:mystery', '秘', '神秘商店', mysteryShopStatus(save).unlocked ? '每日三格折扣货 · 每天换货' : '通关第 1 章开放')}
     ${hubEntry('more:daily', '日', '日常', save.signIn.lastDate === todayKey() ? '今日已签到 · 任务/挂机/体力' : '今日未签到 · 任务/挂机/体力', 'daily')}
     ${hubEntry('more:activity', '活', '每日活跃度', `${activity.points}/100 点${activity.chests.some((c) => c.claimable) ? ' · 宝箱可领' : ''}`, 'activity')}
     ${hubEntry('more:achievements', '成', '成就', achClaimable ? `${achClaimable} 项可领取` : '45 项长线目标', 'achievements')}
@@ -481,6 +483,7 @@ function viewRoute(): string {
   switch (sub) {
     case 'sevenday': return subPage('新手七日目标', viewSevenDay());
     case 'battlepass': return subPage('江湖战令', viewBattlePass());
+    case 'mystery': return subPage('神秘商店', viewMysteryShop());
     case 'daily': return subPage('日常', viewDaily());
     case 'activity': return subPage('每日活跃度', viewActivity());
     case 'achievements': return subPage('成就', viewAchievements());
@@ -542,6 +545,7 @@ function viewHome(): string {
   <div class="lobby-grid">
     ${sevenDayStatus(save).visible ? gotoEntry('more:sevenday', '七', '新手七日目标', `第 ${sevenDayStatus(save).day}/7 天${sevenDayStatus(save).claimableCount ? ` · ${sevenDayStatus(save).claimableCount} 项可领取` : ' · 领齐拿大奖'}`, 'sevenday') : ''}
     ${(() => { const bp = battlePassStatus(save); return gotoEntry('more:battlepass', '令', '江湖战令', bp.upcoming ? `${new Date(bp.startsAt).getMonth() + 1}月${new Date(bp.startsAt).getDate()}日开门` : `第 ${bp.season + 1} 期 ${bp.level}/6 级${bp.claimableCount ? ` · ${bp.claimableCount} 项可领取` : ` · ${bp.xp}/${bp.xpMax} XP`}`, 'battlepass'); })()}
+    ${gotoEntry('more:mystery', '秘', '神秘商店', mysteryShopStatus(save).unlocked ? '今日三格折扣货 · 每天换货' : '通关第 1 章开放')}
     ${gotoEntry('campaign:boss', '讨', '讨伐首领', `${boss.boss.name} · 剩 ${boss.attemptsLeft} 刀${boss.rank ? ` · 第 ${boss.rank} 名` : ''}`, 'boss')}
     ${gotoEntry('campaign:dungeons', '材', '材料副本', `今日剩 ${dungeonLeft} 次 · 教习札 ${dungeons.trainingCredits}`)}
     ${gotoEntry('more:activity', '活', '活跃度', `${activity.points}/100 点${activity.chests.some((c) => c.claimable) ? ' · 宝箱可领' : ''}`, 'activity')}
@@ -593,6 +597,28 @@ function viewBattlePass(): string {
     <div class="muted" style="margin-top:6px">付费轨为游戏内模拟标价：不扣元宝、不计累充/VIP、不自动续期；解锁只给资格，奖励仍要逐项领取。全期双轨共 3 招募券 / 14 自选碎片 / 12 神兵碎片 / 12 技能书。</div></div>
   ${bp.levels.map((row) => `<div class="card${row.reached ? '' : ' bp-locked'}"><div class="row"><b>${row.level} 级</b><span class="muted">${row.xp} XP${row.reached ? ' · 已达成' : ` · 还差 ${row.xp - bp.xp} XP`}</span></div>
     <div class="bp-grid">${trackCell(row.level, 'free', row.free)}${trackCell(row.level, 'paid', row.paid)}</div></div>`).join('')}`;
+}
+
+function viewMysteryShop(): string {
+  const now = Date.now();
+  if (visitMysteryShop(save, now)) persist();
+  const ms = mysteryShopStatus(save, now);
+  if (!ms.unlocked) return `<div class="card"><b>神秘商店 · 通关第 ${ms.unlockChapter} 章开放</b>
+    <div class="muted" style="margin-top:6px">开店后每天三格随机折扣货（铜钱格 / 元宝格 / 混合格），本地 00:00 自动换货、每格限购一次、不手动刷新。先把第 1 章打完再来逛。</div></div>`;
+  if (ms.clockBlocked) return `<div class="card"><b>神秘商店 · 今日暂不开门</b>
+    <div class="muted" style="margin-top:6px">检测到设备时间回拨，为防重复刷货今日货架锁定；把时间调回正常后重新进入即可。</div></div>`;
+  const itemIcon: Record<string, string> = { tickets: 'ticket', shardChoice: 'shardChoice', artifactShards: 'artifactShard', skillBooks: 'skillBook', artifactMaterials: 'artifactMaterial', stamina: 'stamina' };
+  const slotName: Record<string, string> = { supplies: '铜钱格', treasure: '元宝格', wildcard: '混合格' };
+  const refresh = new Date(ms.nextRefreshAt);
+  return `<div class="card"><div class="row"><div class="grow"><b>今日货架 · ${ms.date}</b>
+    <div class="muted">每天三格、每格限购一次，${refresh.getMonth() + 1}月${refresh.getDate()}日 00:00（本地时间）自动换货，不手动刷新、不亮红点。折扣价不低于固定兑换/招募底价；按缺口选购，不必买齐。</div></div></div>
+    <div class="muted" style="margin-top:6px">余额：${curIcon('coin')}铜钱 ${fmt(save.coins)} · ${curIcon('ingot')}元宝 ${fmt(save.ingots)}</div></div>
+  ${ms.slots.map((slot) => `<div class="card${slot.bought ? ' bp-locked' : ''}"><div class="row">
+    <div class="grow"><b>${curIcon(itemIcon[slot.item] as never, 20)} ${esc(slot.title)} ×${slot.amount}</b> <span class="badge">${slotName[slot.slotId] ?? slot.slotId}</span>${slot.discountPct > 0 ? ` <span class="badge" style="color:var(--gold)">省 ${slot.discountPct}%</span>` : ''}
+    <div class="muted">标价 <s>${fmt(slot.listPrice)}</s> → <b>${curIcon(slot.currency === 'coins' ? 'coin' : 'ingot')} ${fmt(slot.price)} ${slot.currency === 'coins' ? '铜钱' : '元宝'}</b>${slot.bought ? ' · 今日已购' : slot.affordable ? '' : ' · 余额不足'}</div></div>
+    ${slot.bought ? '<span class="badge">已购</span>' : `<button class="btn small" data-action="buy-mystery" data-id="${ms.date}:${slot.slotId}:${slot.id}" ${slot.canBuy ? '' : 'disabled'}>购买</button>`}
+    </div></div>`).join('')}
+  <p class="muted">货架由存档与日期决定：同日重进不会重抽，跨午夜自动换新；旧页面按钮跨日后不可下单。</p>`;
 }
 
 function viewStages(part: 'main' | 'elite' | 'tower' = 'main'): string {
@@ -1327,7 +1353,8 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
-<b>v${GAME_VERSION} 江湖战令</b>：双周一期（周一本地时间 00:00 换期，首期 12 月 21 日开门），共 6 级；经验来自每日活跃度（签到/日常任务/推图扫荡/招募/历练/竞技，1 点 = 1 XP，做日常自动涨，不用领活跃箱），约 10～12 天满级。免费轨与 ¥18 模拟付费轨双轨奖励（招募券/自选碎片/神兵碎片/技能书；模拟标价不扣任何货币、不计累充/VIP，解锁后逐项领取），到期未领失效。大厅「江湖新事」与「更多」有入口，可领时亮红点并进一键领取。老存档不补记历史活跃，只从今天起计。<br/>
+<b>v${GAME_VERSION} 神秘商店</b>：通关第 1 章后开放，每天三格随机折扣货（铜钱格/元宝格/混合格：技能书、神兵材料、招募券、自选碎片、神兵碎片、体力），本地 00:00 自动换货、每格限购一次、不手动刷新、不亮红点；成交价不低于固定兑换与招募底价，按缺口选购即可，不必买齐。大厅「江湖新事」与「更多」有入口。老存档从今天的货架开始，不补历史。<br/>
+<b>v1.5.5 江湖战令</b>：双周一期（周一本地时间 00:00 换期，首期 12 月 21 日开门），共 6 级；经验来自每日活跃度（签到/日常任务/推图扫荡/招募/历练/竞技，1 点 = 1 XP，做日常自动涨，不用领活跃箱），约 10～12 天满级。免费轨与 ¥18 模拟付费轨双轨奖励（招募券/自选碎片/神兵碎片/技能书；模拟标价不扣任何货币、不计累充/VIP，解锁后逐项领取），到期未领失效。大厅「江湖新事」与「更多」有入口，可领时亮红点并进一键领取。老存档不补记历史活跃，只从今天起计。<br/>
 <b>v1.5.4 新手七日目标</b>：开档起七天每天解锁一个目标（推图/招募/练将/签到/竞技/三星/通第二章），提前达成到那天即可领、往期可补领到第 7 天结束，第 7 天领齐七项拿大奖（招募券/自选碎片/神兵碎片/技能书）；大厅与「更多」有入口，可领时亮红点并进一键领取。老存档按原开档日算窗口，已过七天的不重开、不补发。<br/>
 <b>v1.5.3 UP 池周轮换与抽卡记录</b>：招募页新增本周 UP 横幅——每周一日本时间 00:00 轮换两名 SSR（六周覆盖全部 12 名），横幅显示两名 UP 立绘、换池倒计时与概率口径（UP 合计占 SSR 结果的 20%，非保底单抽中 UP 合计 0.60%）；保底跨周继承不重置。新增「抽卡记录」：保留最近 100 抽的时间、武将、稀有度与当时是否命中 UP，换池后不重算历史；招募结果与 SSR 演出也会标「UP 命中」。老存档记录从空开始，不补造历史。<br/>
 <b>v1.5.2 关卡三星与章节宝箱</b>：主线每关三星评价——通关一星、无人倒下与回合达标（各章上限不同）各一星，关卡列表直接显示星数，战报会告诉你差哪一星；每章累计 8/16/24 星开宝箱（神兵碎片/元宝/自选碎片/招募券），宝箱可领时战役页签与大厅推图入口亮红点，也进一键领取。老存档已通关的关卡自动补一星，实战再战补星，扫荡不改星。<br/>
@@ -2241,6 +2268,13 @@ app.addEventListener('click', (e) => {
     case 'unlock-battlepass': {
       const unlocked = unlockPaidBattlePass(save, Number(id), Date.now());
       if (unlocked) { persist(); render(); toast(`付费轨已解锁（¥${unlocked.priceFakeYuan} 模拟标价，未扣任何货币），已达等级的奖励可逐项领取`); playSound('buy'); }
+      break;
+    }
+    case 'buy-mystery': {
+      const [date, slotId, offerId] = id.split(':');
+      const bought = buyMysteryShop(save, date, slotId, offerId, Date.now());
+      if (bought) { persist(); render(); toast(`神秘商店：${rewardText(bought.reward)}（花 ${fmt(bought.price)} ${bought.currency === 'coins' ? '铜钱' : '元宝'}）`); playSound('buy'); }
+      else { render(); toast('货架已刷新或余额不足，未扣款'); }
       break;
     }
     case 'claim-chapter-chest': {

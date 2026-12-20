@@ -17,6 +17,7 @@ import { stageEnemyFormation, playerFormation, runBattle, makeCombatant} from '.
 import { levelUpCost, powerOf} from '../src/core/progression';
 import { mulberry32, type Rng} from '../src/core/rng';
 import { newSave} from '../src/core/save';
+import { buyMysteryShop, mysteryShopStatus, visitMysteryShop } from '../src/core/mystery-shop';
 import { DAY_MS, UP_POOL, WEEK_MS } from '../src/core/up-pool';
 import { playArena } from '../src/core/arena';
 import { claimAllSevenDay, SEVEN_DAY, sevenDayStatus } from '../src/core/seven-day';
@@ -45,6 +46,9 @@ const arenaGoalDay = SEVEN_DAY.goals.find((goal) => goal.metric === 'arenaMatche
 const PASS_CEILING = process.argv.includes('--battle-pass-ceiling');
 const PASS_REWARDS = process.argv.includes('--with-battle-pass');
 const PASS_SCENARIO = PASS_CEILING || PASS_REWARDS || process.argv.includes('--battle-pass-baseline');
+const MYSTERY_CEILING = process.argv.includes('--mystery-supply-ceiling');
+const MYSTERY_BUY = process.argv.includes('--with-mystery-shop');
+const MYSTERY_SCENARIO = MYSTERY_CEILING || MYSTERY_BUY || process.argv.includes('--mystery-shop-baseline');
 const PAIRED_ECONOMY = process.argv.includes('--paired-economy');
 const { players: PLAYERS, days: DAYS, enhancementMinLevel: ENHANCE_AT, enhancementTarget: ENHANCE_TARGET, seedBase: SEED_BASE } = BALANCE.simAssumptions;
 
@@ -181,6 +185,7 @@ function simulate(buyMax: boolean) {
   let chapter4EntryCount = 0;
   let sevenDayEligible = 0;
   let passXpAtFirstEnd = 0;
+  const mystery = { visible: 0, bought: 0, coins: 0, ingots: 0, tickets: 0, shardChoice: 0, artifactShards: 0, skillBooks: 0, artifactMaterials: 0, stamina: 0 };
   const day7Power: number[] = [];
   const day7SSR: number[] = [];
   for (let p = 0; p < PLAYERS; p++) {
@@ -188,10 +193,10 @@ function simulate(buyMax: boolean) {
     // 掉落/礼包装备/强化暴击用独立随机流，不扰动抽卡与战斗的基线随机流
     const dropRng = mulberry32((SEED_BASE + p) ^ 0x9e3779b9);
     let focus: ReturnType<typeof focusArtifact> = null;
-    const save = newSave(SEVEN_DAY_SCENARIO ? simStart : 0);
+    const save = newSave(MYSTERY_SCENARIO ? simStart + p : SEVEN_DAY_SCENARIO ? simStart : 0);
     let nextStage = 0;
     for (let day = 1; day <= DAYS; day++) {
-      const now = simStart + (day - 1) * DAY_MS;
+      const now = simStart + (day - 1) * DAY_MS + (MYSTERY_SCENARIO ? p : 0);
       const beforePulls = save.gacha.totalPulls;
       let passStages = 0;
       const signIn = DAILY.signInRewards[(day - 1) % DAILY.signInRewards.length] as Partial<Reward>;
@@ -199,8 +204,24 @@ function simulate(buyMax: boolean) {
       if (SEVEN_DAY_SCENARIO) save.signIn.totalDays++;
       if (buyMax) buyDailyMax(save, day, dropRng);
       else save.ingots += BALANCE.simAssumptions.f2pDailyIngots;
+      let staminaFromShop = 0;
+      if (MYSTERY_SCENARIO) {
+        const shelf = mysteryShopStatus(save, now);
+        mystery.visible += shelf.slots.length;
+        if (MYSTERY_BUY) visitMysteryShop(save, now);
+        for (const slot of shelf.slots) {
+          if (!MYSTERY_BUY && !MYSTERY_CEILING) break;
+          const purchase = MYSTERY_CEILING ? null : buyMysteryShop(save, shelf.date, slot.slotId, slot.id, now);
+          if (!purchase && !MYSTERY_CEILING) continue;
+          if (MYSTERY_CEILING) applyReward(save, slot.reward);
+          if (purchase) mystery[purchase.currency] += purchase.price;
+          mystery.bought++;
+          mystery[slot.item] += slot.amount;
+          if (slot.item === 'stamina') staminaFromShop += slot.amount;
+        }
+      }
       spend(save, rng, dropRng, now);
-      let runs = BALANCE.simAssumptions.dailyStageRuns;
+      let runs = BALANCE.simAssumptions.dailyStageRuns + Math.floor(staminaFromShop / DAILY.stamina.stageCost);
       while (runs > 0 && nextStage < STAGES.length) {
         runs--;
         const stageRng = PAIRED_ECONOMY ? mulberry32(SEED_BASE + p * 100000 + day * 100 + nextStage) : rng;
@@ -318,6 +339,7 @@ function simulate(buyMax: boolean) {
     })),
     sevenDayEligible,
     passXpAtFirstEnd,
+    mystery,
     day7Power: median(day7Power),
     day7SSR: median(day7SSR),
     expansion: [...stageDays].map(([id, days]) => ({id, medianDay: median(days, PLAYERS), rate: Math.round(days.length / PLAYERS * 100)})),
@@ -338,12 +360,17 @@ if (PASS_SCENARIO) console.log(
     : PASS_REWARDS ? '[战令] 签到/战役或扫荡/已有招募计活跃，买满组解锁双轨。'
     : '[战令] 同样活跃来源，不领奖基线。'
 );
+if (MYSTERY_SCENARIO) console.log(MYSTERY_BUY
+  ? '[神秘商店] 每天先尽量买全货架、余额不足不借贷，买后再走原招募/养成。'
+  : MYSTERY_CEILING ? '[神秘商店] 全货架供给上限，全部发放且不扣款，仅作压力边界。'
+  : '[神秘商店] 同种子同货架，不购买基线。');
 for (const buyMax of [false, true]) {
   const r = simulate(buyMax);
   console.log(`\n[${buyMax ? '每天买满限购（模拟）' : '不充值'}] ${PLAYERS} 人 × ${DAYS} 天`);
   r.chapters.forEach((c) => console.log(` 第 ${c.chapter} 章：中位第 ${c.medianDay ?? ('>' + DAYS)} 天推完（${DAYS} 天内完成率 ${c.rate}%）`));
   if (SEVEN_DAY_SCENARIO) console.log(` 七日所有目标达成：${r.sevenDayEligible}/${PLAYERS}（模型不额外回刷）`);
   if (PASS_SCENARIO) console.log(` 首期结束平均战令经验：${Math.round(r.passXpAtFirstEnd / PLAYERS)}`);
+  if (MYSTERY_SCENARIO) console.log(` 神秘商店买入或发放 ${r.mystery.bought}/${r.mystery.visible} 格；每人平均资源：${Object.entries(r.mystery).filter(([k]) => k !== 'visible' && k !== 'bought').map(([k, x]) => `${k}=${(x / PLAYERS).toFixed(1)}`).join(' / ')}`);
   if (buyMax) console.log(` 第 6 章逐关 ${DAYS} 天口径：${r.expansion.filter((s) => s.id.startsWith('6-')).map((s) => `${s.id}=${s.rate}%`).join(' / ')}`);
   console.log(` 第 4 章首关：${DAYS} 天内进入并打过比例 ${r.chapter4EntryRate}%`);
   console.log(` 第 7 天（全体 ${r.day7N} 人）：战力中位 ${r.day7Power}，SSR 中位 ${r.day7SSR}`);

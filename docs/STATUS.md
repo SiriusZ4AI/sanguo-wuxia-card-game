@@ -1,6 +1,13 @@
 # STATUS
 
-最后更新：2026-12-20（Muse，v1.5.5 江湖战令，集成 Dot PR #54）
+最后更新：2026-12-20（Muse，v1.5.6 神秘商店，集成 Dot PR #56）
+
+## v1.5.6 神秘商店（2026-12-20，集成 Dot PR #56，Issue #55，存档 v18）
+- #55（Dot core `src/core/mystery-shop.ts` + `config/mystery-shop.json`）：通关第 1 章开放，每日三格（铜钱格/元宝格/混合格，同日不重复 SKU），本地 00:00 自动换货、每格限购一次、无手动刷新、不亮红点；折扣 9/8.5/7.5 折抽样，成交价不低于同币种固定兑换/招募十连均价等底价（技能书铜钱底价 1,500/本）。接口 `mysteryShopStatus/visitMysteryShop/buyMysteryShop`，购买带画面日期+格位+商品 ID 防跨日误下单，时钟回拨锁店。
+- Muse UI：大厅「江湖新事」+「更多」枢纽入口（未解锁显示通关第 1 章开放，不亮红点）；神秘商店页今日货架日期/换货时刻/余额，三格卡（商品图标+格位徽记+省 X%+标价划线→成交价+购买/已购/余额不足），进店 visit 落日期水位、购买后一次持久化，切回前台刷新跨午夜货架。
+- 存档 v17→v18：只加货架日期/种子/已购格；旧档初始无账，从进店当天货架开始。
+- 验证：113 测试全过（新增 mystery-shop 5），build 过，sim（--with-mystery-shop --with-battle-pass --with-seven-day --with-stage-stars）买满第 6 章中位 17 天/55%、零氪首章 1 天，与 Dot 对照一致；390×844 实拍三格货架（神兵材料 4,800→4,320 铜钱/招募券 360→306 元宝/体力 16→15 元宝），购买神兵材料扣 4,320 铜钱到账、已购状态与存档 v18 水位正确，零控制台错误。更新日志已加 v1.5.6。
+- Dot 下一队列：专属技能质变（新 Issue）；Muse 侧 P1：货币说明页/材料背包页/神兵图鉴/战力构成明细。
 
 ## v1.5.5 江湖战令（2026-12-20，集成 Dot PR #54，Issue #53，存档 v17）
 - #53（Dot core `src/core/battle-pass.ts` + `battle-pass-progress.ts` + `activity-score.ts` + `config/battle-pass.json`）：双周一期（锚点 2026-12-21 周一本地 00:00 换期，14 个本地日期），6 级×90 XP；经验 = 每日活跃点数差值（签到/日常/推图扫荡/招募/历练/竞技共用同一活跃计算，每日只记新增、时钟回拨不串账），约 10～12 天满级。免费轨全领 1 券/5 自选/5 神兵碎片/5 技能书，¥18 模拟付费轨额外 2/9/7/7（模拟标价，不扣元宝、不计累充/VIP，解锁只给资格不发奖），到期未领失效。接口 `battlePassStatus/claimBattlePass/claimAllBattlePass/unlockPaidBattlePass`，带期号防过期误领。

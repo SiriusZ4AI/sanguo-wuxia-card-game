@@ -1,0 +1,24 @@
+{
+  "unlockChapter": 1,
+  "manualRefreshes": 0,
+  "perSlotLimit": 1,
+  "coinPerSkillBookFloor": 1500,
+  "discounts": [
+    { "payPct": 90, "weight": 55 },
+    { "payPct": 85, "weight": 30 },
+    { "payPct": 75, "weight": 15 }
+  ],
+  "slots": [
+    { "id": "supplies", "pool": ["help-manuals", "forge-material"] },
+    { "id": "treasure", "pool": ["recruit-ticket", "choice-shard", "artifact-shard"] },
+    { "id": "wildcard", "pool": ["help-manuals", "forge-material", "recruit-ticket", "choice-shard", "artifact-shard", "stamina-pack"] }
+  ],
+  "offers": [
+    { "id": "help-manuals", "title": "技能书", "item": "skillBooks", "amount": 2, "currency": "coins", "listPrice": 4000 },
+    { "id": "forge-material", "title": "神兵材料", "item": "artifactMaterials", "amount": 1, "currency": "coins", "listPrice": 4800 },
+    { "id": "recruit-ticket", "title": "招募券", "item": "tickets", "amount": 1, "currency": "ingots", "listPrice": 360 },
+    { "id": "choice-shard", "title": "自选武将碎片", "item": "shardChoice", "amount": 1, "currency": "ingots", "listPrice": 320 },
+    { "id": "artifact-shard", "title": "神兵碎片", "item": "artifactShards", "amount": 1, "currency": "ingots", "listPrice": 240 },
+    { "id": "stamina-pack", "title": "体力", "item": "stamina", "amount": 12, "currency": "ingots", "listPrice": 16 }
+  ]
+}
