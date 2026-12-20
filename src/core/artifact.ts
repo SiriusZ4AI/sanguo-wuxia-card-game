@@ -170,10 +170,10 @@ export function artifactStatMultiplier(state: ArtifactState, id: string): number
     (1 + (state.grades[id] ?? 0) * config.gradeStatMultiplierPerGrade);
 }
 
-export function artifactBonuses(state: ArtifactState, heroId: string): Bonus {
-  const id = state.equippedByHero[heroId];
+/** 某件神兵当前（强化/升星/升格后）的实际属性加成，与是否装备无关。 */
+export function artifactItemBonuses(state: ArtifactState, id: string): Bonus {
   const item = BY_ID.get(id);
-  if (!item || !state.owned[id] || (item.heroId !== null && item.heroId !== heroId)) return {};
+  if (!item) return {};
   const level = state.levels[id] ?? 0;
   const mult = artifactStatMultiplier(state, id);
   const out: Bonus = {};
@@ -182,6 +182,13 @@ export function artifactBonuses(state: ArtifactState, heroId: string): Bonus {
     if (value) out[stat] = value;
   }
   return out;
+}
+
+export function artifactBonuses(state: ArtifactState, heroId: string): Bonus {
+  const id = state.equippedByHero[heroId];
+  const item = BY_ID.get(id);
+  if (!item || !state.owned[id] || (item.heroId !== null && item.heroId !== heroId)) return {};
+  return artifactItemBonuses(state, id);
 }
 
 /** 专属技能倍率加成：升星阶梯解锁，升格再放大。战斗中乘到技能倍率上。 */

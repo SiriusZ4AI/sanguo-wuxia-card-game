@@ -48,9 +48,10 @@
     {
       "amount": 648,
       "rewards": {
-        "tickets": 3,
+        "tickets": 6,
         "shardChoice": 20,
-        "frame": "bronze"
+        "frame": "bronze",
+        "artifactShards": 10
       }
     },
     {
@@ -61,16 +62,19 @@
           "count": 1
         },
         "shardChoice": 30,
-        "title": "江湖豪侠"
+        "title": "江湖豪侠",
+        "tickets": 5,
+        "artifactShards": 15
       }
     },
     {
       "amount": 3288,
       "rewards": {
-        "tickets": 10,
+        "tickets": 15,
         "artifactMaterials": 20,
         "frame": "silver",
-        "artifactShards": 10
+        "artifactShards": 10,
+        "shardChoice": 40
       }
     },
     {
@@ -81,19 +85,23 @@
           "count": 1
         },
         "shardChoice": 50,
-        "title": "一方霸主"
+        "title": "一方霸主",
+        "tickets": 20,
+        "artifactShards": 30
       }
     },
     {
       "amount": 12888,
       "rewards": {
-        "tickets": 15,
+        "tickets": 30,
         "equip": {
           "quality": "orange",
           "count": 2
         },
         "frame": "gold",
-        "title": "天下归心"
+        "title": "天下归心",
+        "shardChoice": 80,
+        "artifactShards": 50
       }
     }
   ],

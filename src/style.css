@@ -455,3 +455,13 @@ header h1{white-space:nowrap}
 header{gap:6px;padding-left:10px;padding-right:10px}
 header h1{font-size:16px;letter-spacing:2px}
 .res{font-size:11.5px}
+.lock-ic{vertical-align:-2px;opacity:.75}
+.battle-stats{margin:10px 0;padding:10px 12px;border:1px solid rgba(212,175,55,.35);border-radius:12px;background:rgba(0,0,0,.25);text-align:left}
+.bs-row{display:flex;align-items:center;gap:8px;margin:4px 0;font-size:13px}
+.bs-name{width:52px;flex:none;font-weight:700}
+.bs-bar{flex:1;height:8px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden}
+.bs-bar i{display:block;height:100%;background:linear-gradient(90deg,#b8860b,#ffd970);border-radius:4px}
+.bs-num{flex:none;color:var(--muted,#cbb)}
+.battle-sheet .arena{flex:0 0 auto}
+.battle-sheet .log{min-height:36px}
+.battle-stats{flex:0 0 auto}
