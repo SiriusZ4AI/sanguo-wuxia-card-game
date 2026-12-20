@@ -1,12 +1,14 @@
 import { GACHA, HEROES } from './data';
 import { pick, type Rng } from './rng';
 import type { HeroDef, Rarity, SaveData } from './types';
+import { currentUpPool, pickWeeklySsr, UP_POOL } from './up-pool';
 
 export interface PullResult {
   hero: HeroDef;
   isNew: boolean;
   shardsGained: number;
   viaPity: boolean;
+  isUpHit: boolean;
 }
 
 function rollRarity(save: SaveData, rng: Rng): { rarity: Rarity; viaPity: boolean } {
@@ -24,12 +26,15 @@ function rollRarity(save: SaveData, rng: Rng): { rarity: Rarity; viaPity: boolea
 }
 
 /** 抽 count 次。调用方负责扣元宝；本函数直接改 save 的武将与保底计数。 */
-export function pull(save: SaveData, count: number, rng: Rng): PullResult[] {
+export function pull(save: SaveData, count: number, rng: Rng, now = Date.now()): PullResult[] {
   const results: PullResult[] = [];
+  const { index } = currentUpPool(now);
   for (let i = 0; i < count; i++) {
     const { rarity, viaPity } = rollRarity(save, rng);
-    const pool = HEROES.filter((h) => h.rarity === rarity);
-    const hero = pick(rng, pool);
+    const { hero, isUpHit } = rarity === 'SSR'
+      ? pickWeeklySsr(index, rng())
+      : { hero: pick(rng, HEROES.filter((h) => h.rarity === rarity)), isUpHit: false };
+    save.gachaHistory.push({ at: now, heroId: hero.id, rarity, isUpHit });
     save.gacha.totalPulls++;
     save.gacha.sinceSSR = rarity === 'SSR' ? 0 : save.gacha.sinceSSR + 1;
     save.gacha.sinceSR = rarity === 'R' ? save.gacha.sinceSR + 1 : 0;
@@ -37,11 +42,13 @@ export function pull(save: SaveData, count: number, rng: Rng): PullResult[] {
     if (owned) {
       const shards = GACHA.duplicateShards[rarity];
       owned.shards += shards;
-      results.push({ hero, isNew: false, shardsGained: shards, viaPity });
+      results.push({ hero, isNew: false, shardsGained: shards, viaPity, isUpHit });
     } else {
       save.heroes[hero.id] = { id: hero.id, level: 1, shards: 0 };
-      results.push({ hero, isNew: true, shardsGained: 0, viaPity });
+      results.push({ hero, isNew: true, shardsGained: 0, viaPity, isUpHit });
     }
   }
+  const excess = save.gachaHistory.length - UP_POOL.historyLimit;
+  if (excess > 0) save.gachaHistory.splice(0, excess);
   return results;
 }

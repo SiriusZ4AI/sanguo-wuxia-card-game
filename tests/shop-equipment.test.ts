@@ -164,7 +164,7 @@ describe('v5 -> v6 存档迁移', () => {
     old.shop = { totalSpent: 500, purchases: { 'first_topup@save': 1 }, monthlyCardUntil: 0, monthlyCardLastClaim: '', growthFundClaimed: [1] };
     delete old.tickets; delete old.shardChoice; delete old.equipment;
     const migrated = migrateSave(old);
-    expect(migrated.version).toBe(14);
+    expect(migrated.version).toBe(15);
     expect(migrated.heroes.zhaoyun.equip?.weapon).toMatchObject({ level: 13, quality: 'red' });
     expect(migrated.heroes.zhaoyun.equip?.armor).toMatchObject({ level: 8, quality: 'orange' });
     expect(migrated.heroes.zhaoyun.equip?.accessory).toMatchObject({ level: 4, quality: 'purple' });

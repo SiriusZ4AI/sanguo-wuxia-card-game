@@ -55,7 +55,7 @@ describe('存档迁移', () => {
     old.clearedStages = ['1-1'];
     old.heroes.zhangfei = { id: 'zhangfei', level: 9, shards: 35 };
     const updated = migrateSave(old);
-    expect(updated.version).toBe(14);
+    expect(updated.version).toBe(15);
     expect(updated).toMatchObject({ coins: 42, clearedStages: ['1-1'], formation: old.formation, gacha: { sinceSSR: 19 }, heroes: { zhangfei: { level: 9, shards: 35, star: BASE_STAR } } });
     expect(old.heroes.zhangfei.star).toBeUndefined();
     updated.heroes.zhangfei.star = BASE_STAR + 1;
