@@ -85,7 +85,7 @@ function toast(msg: string) {
 document.getElementById('toast')?.remove();
 const el = document.createElement('div');
 el.id = 'toast';
-el.textContent = msg;
+el.innerHTML = msg;
 document.body.appendChild(el);
 setTimeout(() => el.remove(), 2600);
 }
@@ -1143,7 +1143,7 @@ function viewBattle(): string {
     ${done ? `<span class="${bv.result.win ? 'win' : 'lose'}">${bv.result.win ? '胜 利' : '败 北'}</span>` : `<span class="muted">第 ${bv.result.events[Math.min(bv.step, bv.result.events.length - 1)]?.round ?? 1} 回合</span>`}</div>
     <div class="arena" data-action="skip-battle" title="点任意处跳过">${lastEvent?.kind === 'combo' && !done ? `<div class="combo-banner"><div class="combo-title">合击 · ${esc(lastEvent.skillName ?? '')}</div><div class="combo-members">${(lastEvent.comboMembers ?? []).map((id) => esc(heroDef(id).name)).join(' × ')}</div></div>` : lastEvent?.skill && !done ? `<div class="skill-banner">${esc(heroDef(lastEvent.actorId).name)} · ${esc(lastEvent.skillName ?? '')}</div>` : ''}${teamHtml(bv.result.enemyTeam, '敌军')}${teamHtml(bv.result.playerTeam, '我军')}</div>
     <div class="log" id="battle-log">${logHtml || '<div class="muted">战斗开始…</div>'}</div>
-    ${done && bv.rewardText ? `<p style="text-align:center">${esc(bv.rewardText)}</p>` : ''}
+    ${done && bv.rewardText ? `<p style="text-align:center">${bv.rewardText}</p>` : ''}
     ${done && !bv.result.win ? '<p class="muted" style="text-align:center">打不过就去招募新将、给主力升级，或调整前后排再来。</p>' : ''}
     <div class="row battle-actions" style="justify-content:center;margin-top:12px">
       ${done ? `${bv.nextStageId ? `<button class="btn" data-action="next-stage" data-id="${bv.nextStageId}">下一关</button>` : ''}<button class="btn ghost" data-action="close-battle">收兵</button>` : `<button class="btn ghost" data-action="battle-speed">${battleSpeed}x 速度</button><button class="btn" data-action="skip-battle" style="flex:1;padding:14px">跳过战斗（点画面也行）</button>`}
