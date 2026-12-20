@@ -3,7 +3,7 @@ import './style.css';
 import { portraitSVG } from './portrait';
 import { isMuted, playSound, toggleMuted } from './sound';
 import { EVENT, claimEventTask, eventMetric, eventState, exchangeEvent } from './core/arena-event';
-import { ARENA, arenaDailyState, arenaRank, playArena } from './core/arena';
+import { ARENA, arenaDailyState, arenaOpponentChoices, arenaRank, playArena } from './core/arena';
 import { claimCodex, codexProgress } from './core/codex';
 import { BALANCE, DAILY, GACHA, HEROES, HERO_BY_ID, STAGES, heroDef } from './core/data';
 import { buyStamina, claimTask, recordDaily, refreshStamina, signIn, spendStamina, taskProgress, todayKey } from './core/daily';
@@ -46,7 +46,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.6.0';
+export const GAME_VERSION = '1.6.1';
 let vibrateOn = localStorage.getItem('sanguo-vibrate') !== '0';
 function buzz(pattern: number | number[]) {
   if (vibrateOn && 'vibrate' in navigator) { try { navigator.vibrate(pattern); } catch { /* 不支持则忽略 */ } }
@@ -1338,10 +1338,13 @@ function viewArena(part: 'arena' | 'event' = 'arena'): string {
   const daysLeft = Math.max(0, Math.ceil((ev.startedAt + EVENT.durationDays * 86400000 - Date.now()) / 86400000));
   let html = `<h2>AI 竞技场</h2><div class="card"><div style="font-size:18px;font-weight:800">${arenaRank(arena.points).label} · ${arena.points} 分 · ${arena.wins}胜${arena.losses}负</div>
   <div class="muted">今日剩余 ${Math.max(0, ARENA.dailyLimit - arena.challenges)}/${ARENA.dailyLimit} 次 · 胜 +${ARENA.points.win} 分，负 -${ARENA.points.loss} 分</div></div>`;
-  const tier = [...ARENA.tiers].reverse().find((x) => teamPower() >= x.minPower) ?? ARENA.tiers[0];
-  for (const opp of tier.opponents) {
-    html += `<div class="stage"><div class="grow"><div class="nm">${opp.name}</div>
-    <div class="muted">${opp.formation.map((f) => `${heroDef(f.heroId).name} Lv.${f.level}`).join('、')}</div></div>
+  const choices = arenaOpponentChoices(teamPower());
+  html += `<div class="muted" style="margin:4px 2px 8px">按阵容战力 ${fmt(teamPower())} 分档匹配；对手战力为面板值，阵容结构也会影响实战，挑顺手的打。</div>`;
+  for (const row of choices.opponents) {
+    const opp = row.opponent;
+    html += `<div class="stage"${row.approach ? ' style="border-color:var(--gold,#c9a227)"' : ''}><div class="grow"><div class="nm">${opp.name} <span class="muted">战力 ${fmt(row.power)}</span>${row.approach ? ' <span class="badge">进阶试锋</span>' : ''}</div>
+    <div class="muted">${opp.formation.map((f) => `${heroDef(f.heroId).name} Lv.${f.level}${f.star ? ` ${f.star}星` : ''}`).join('、')}</div>
+    ${row.approach ? `<div class="muted">${esc(row.approach)}</div>` : ''}</div>
     <button class="btn small" data-action="challenge-arena" data-id="${opp.id}" ${arena.challenges >= ARENA.dailyLimit ? 'disabled' : ''}>挑战</button></div>`;
   }
   if (part === 'arena') return html;
@@ -1419,7 +1422,8 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
-<b>v${GAME_VERSION} 江湖风云榜</b>：新增 AI 玩家生态三榜——与讨伐首领同一批 36 位江湖人物（桥下半壶、霜瓦客等），随开档天数各自成长、擅长不同，战力/试炼塔/竞技三榜分开排，你的阵容战力、塔层与竞技积分实时插入名次，页面明示还差多少超过谁。固定标注「单机模拟 · 非真实玩家」：不联网、无奖励、无红点、不用打榜，竞技榜人物只标参考流派不可约战。大厅「江湖新事」与「更多」有入口。老存档直接按开档年龄看榜。存档升 v21。<br/>
+<b>v${GAME_VERSION} 竞技场后期衔接</b>：修竞技场最高档的入门对手——「铁羽玄旗」原为双前排+群疗+三星质变的强阵，面板战力看着最低、实战却比中位对手更难打，零氪后期选它反而持续掉分。现调为 20–22 级全二星（中高位两队不变，仍是三星/四星强阵），竞技页标为「进阶试锋」，想稳段位可先挑战这一队；三队都显示面板战力与星级。若挑战时阵容战力已换档，会提示重新选择且不扣次数。积分、奖励、段位与存档均不变。<br/>
+<b>v1.6.0 江湖风云榜</b>：新增 AI 玩家生态三榜——与讨伐首领同一批 36 位江湖人物（桥下半壶、霜瓦客等），随开档天数各自成长、擅长不同，战力/试炼塔/竞技三榜分开排，你的阵容战力、塔层与竞技积分实时插入名次，页面明示还差多少超过谁。固定标注「单机模拟 · 非真实玩家」：不联网、无奖励、无红点、不用打榜，竞技榜人物只标参考流派不可约战。大厅「江湖新事」与「更多」有入口。老存档直接按开档年龄看榜。存档升 v21。<br/>
 <b>v1.5.9 周末三路会试</b>：通关第 2 章开放的周常副本——本地周六 00:00 开门、周一 00:00 关门，三路任选一箱（4 技能书 / 2 自选碎片 / 8 神兵碎片，缺哪种选哪路），三路共用两次尝试、只领首胜一箱，每战 6 体力（储备可补差），输了可换路重试；不扫荡、不扣材料本次数、不计活跃/战令、不亮红点，错过不欠债。战役枢纽与大厅「江湖新事」有入口，工作日可先看阵容磨阵。老存档不补旧周。存档升 v20。<br/>
 <b>v1.5.8 体力储备与满星碎片回收</b>：体力奖励超过 120 上限的部分不再白丢，自动进「储备」——顶栏与日常页显示「当前/120 · 储备 N」，推图/扫荡/材料本先扣当前槽、不够自动用储备；自然恢复仍只到 120。元宝买体力与神秘商店体力格在储备偏多时会暂停出售（不扣款），有储备就不必再买体力包；VIP 每日体力与已购礼包照常全额到账。满星武将多余碎片在「更多-货币兑换」按 5:1 回收自选碎片，页面明示可回收、突破预留与最多可换份数，突破所需碎片不会被回收掉。老存档超过 120 的体力完整转入储备。存档升 v19。<br/>
 <b>v1.5.7 专属技能质变</b>：武将升到 3 星 / 5 星，专属技能发生形态变化，不只是倍率变大——单体/前排/后排技能三星追加溅射补刀（原倍率 22%），全体技能三星起给最快敌人减速（五星减速两名），群疗三星净化队友减速、五星额外护援减伤；五星各型再强化一档。武将详情技能区可看两档质变说明与解锁进度，升至 3/5 星演出会提示，战报会标注质变效果。普通敌人没有质变，竞技场带星对手同规则。存档不变。<br/>
@@ -2292,7 +2296,7 @@ app.addEventListener('click', (e) => {
       const now = Date.now();
       const seed = (Math.floor(now / 86400000) * 2654435761 ^ save.arena.challenges * 40503 ^ [...id].reduce((n, c) => n * 31 + c.charCodeAt(0), 7)) | 0;
       const out = playArena(save, now, seed, id);
-      if (!out.ok) { toast(out.reason === 'daily_limit' ? '今日竞技场次数用完' : '先布阵上阵武将'); if (out.reason !== 'daily_limit') navigate('heroes', 'formation'); render(); break; }
+      if (!out.ok) { toast(out.reason === 'daily_limit' ? '今日竞技场次数用完' : out.reason === 'opponent_unavailable' ? '阵容战力已换档，对手名单已刷新，请重新选择（未扣次数）' : '先布阵上阵武将'); if (out.reason === 'empty_formation') navigate('heroes', 'formation'); render(); break; }
       save = out.save; persist();
       showCommittedBattle(out.match.opponent.name, 'AI 竞技场', out.result,
         `${out.result.win ? '胜利' : '惜败'}：积分 ${out.delta > 0 ? '+' : ''}${out.delta}（${out.rank.label} ${out.state.points} 分）· 元宝 +${out.reward.ingots} · 铜钱 +${fmt(out.reward.coins)}`);
