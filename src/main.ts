@@ -4,6 +4,7 @@ import { portraitSVG } from './portrait';
 import { isMuted, playSound, toggleMuted } from './sound';
 import { EVENT, claimEventTask, eventMetric, eventState, exchangeEvent } from './core/arena-event';
 import { ARENA, arenaDailyState, arenaOpponentChoices, arenaRank, playArena } from './core/arena';
+import { arenaSeasonStatus, claimArenaSeason, visitArenaSeason } from './core/arena-season';
 import { claimCodex, codexProgress } from './core/codex';
 import { BALANCE, DAILY, GACHA, HEROES, HERO_BY_ID, STAGES, heroDef } from './core/data';
 import { buyStamina, claimTask, recordDaily, refreshStamina, signIn, spendStamina, taskProgress, todayKey } from './core/daily';
@@ -50,7 +51,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.6.4';
+export const GAME_VERSION = '1.6.5';
 let vibrateOn = localStorage.getItem('sanguo-vibrate') !== '0';
 function buzz(pattern: number | number[]) {
   if (vibrateOn && 'vibrate' in navigator) { try { navigator.vibrate(pattern); } catch { /* 不支持则忽略 */ } }
@@ -215,6 +216,7 @@ function subDot(key: string): boolean {
     case 'sevenday': return sevenDayStatus(save).claimableCount > 0;
     case 'battlepass': return battlePassStatus(save).claimableCount > 0;
     case 'boss': return bossView(save, Date.now()).pending.length > 0;
+    case 'arena': return arenaSeasonStatus(save).hasRedDot;
     case 'expedition': return !!save.expedition?.run;
     case 'event': { const ev = eventState(save); return EVENT.tasks.some((task) => !ev.claimedTasks.includes(task.id) && eventMetric(save, task.metric) >= task.target); }
     case 'daily': return save.signIn.lastDate !== todayKey() || idleAccrual(save).coins > 0
@@ -235,7 +237,7 @@ function subDot(key: string): boolean {
 }
 function redDot(t: Tab): boolean {
   if (t === 'home') return claimableCount() > 0;
-  if (t === 'campaign') return subDot('main') || subDot('boss') || subDot('expedition') || subDot('event');
+  if (t === 'campaign') return subDot('main') || subDot('boss') || subDot('expedition') || subDot('event') || subDot('arena');
   if (t === 'heroes') return subDot('roster') || subDot('codex');
   if (t === 'summon') return subDot('shop');
   if (t === 'more') return subDot('daily') || subDot('activity') || subDot('achievements') || subDot('sevenday') || subDot('battlepass');
@@ -267,6 +269,7 @@ function claimableCount(): number {
   n += claimableChapterChests();
   n += sevenDayStatus(save).claimableCount;
   n += battlePassStatus(save).claimableCount;
+  if (arenaSeasonStatus(save).hasRedDot) n++;
   return n;
 }
 
@@ -329,6 +332,8 @@ function claimAll(): string {
   }
   for (const receipt of claimAllSevenDay(save, Date.now())) add(receipt.reward, '七日目标');
   { const now = Date.now(); for (const receipt of claimAllBattlePass(save, battlePassStatus(save, now).season, now)) add(receipt.reward, '战令'); }
+  { const now = Date.now(); const prev = arenaSeasonStatus(save, now).previous;
+    if (prev?.claimable) { const out = claimArenaSeason(save, prev.season, now); if (out.ok) { save = out.save; add(out.reward, '竞技周结算'); } } }
   if (!got.length) return '现在没有可领取的奖励';
   const parts = [...new Set(got)].join('、');
   const extras = [tickets ? `招募券 +${tickets}` : '', shardChoice ? `自选碎片 +${shardChoice}` : '',
@@ -446,7 +451,7 @@ function viewCampaignHub(): string {
     ${hubEntry('campaign:tower', '塔', '试炼塔', `已通 ${save.towerCleared ?? 0}/${TOWER.floors.length} 层`)}
     ${hubEntry('campaign:expedition', '历', '江湖历练', save.expedition?.run ? '进行中，点此继续' : `今日剩 ${expeditionLeft()} 次`, 'expedition')}
     ${hubEntry('campaign:boss', '讨', '讨伐首领', `${boss.boss.name} · 剩 ${boss.attemptsLeft} 刀${boss.pending.length ? ' · 结算待领' : ''}`, 'boss')}
-    ${hubEntry('campaign:arena', '竞', 'AI 竞技场', `今日剩 ${arenaLeft} 次`)}
+    ${(() => { const ss = arenaSeasonStatus(save); return hubEntry('campaign:arena', '竞', 'AI 竞技场', `今日剩 ${arenaLeft} 次 · 本周 ${ss.matches}/${ss.minimumMatches} 场${ss.previous?.claimable ? ' · 上季结算可领' : ''}`, 'arena'); })()}
     ${hubEntry('campaign:event', '灯', EVENT.name, `剩 ${daysLeft} 天 · ${EVENT.currency.label} ${ev.tokens}`, 'event')}
   </div>
   <p class="muted" style="margin-top:12px">每日节奏：讨伐出刀 → 材料副本 → 历练/竞技 → 推图扫荡耗体力。</p>`;
@@ -1403,12 +1408,22 @@ function viewExchange(): string {
 }
 
 function viewArena(part: 'arena' | 'event' = 'arena'): string {
-  const arena = arenaDailyState(save.arena, Date.now());
+  const now = Date.now();
+  if (visitArenaSeason(save, now)) persist();
+  const arena = arenaDailyState(save.arena, now);
   save.arena = arena;
+  const season = arenaSeasonStatus(save, now);
   const ev = eventState(save);
-  const daysLeft = Math.max(0, Math.ceil((ev.startedAt + EVENT.durationDays * 86400000 - Date.now()) / 86400000));
-  let html = `<h2>AI 竞技场</h2><div class="card"><div style="font-size:18px;font-weight:800">${arenaRank(arena.points).label} · ${arena.points} 分 · ${arena.wins}胜${arena.losses}负</div>
-  <div class="muted">今日剩余 ${Math.max(0, ARENA.dailyLimit - arena.challenges)}/${ARENA.dailyLimit} 次 · 胜 +${ARENA.points.win} 分，负 -${ARENA.points.loss} 分</div></div>`;
+  const daysLeft = Math.max(0, Math.ceil((ev.startedAt + EVENT.durationDays * 86400000 - now) / 86400000));
+  const fmtDay = (ms: number | null) => ms === null ? '' : `${new Date(ms).getMonth() + 1}月${new Date(ms).getDate()}日`;
+  const prev = season.previous;
+  let html = `<h2>AI 竞技场</h2><div class="card"><div style="font-size:18px;font-weight:800">${season.rank.label} · ${season.points} 分 · ${arena.wins}胜${arena.losses}负</div>
+  <div class="muted">今日剩余 ${Math.max(0, ARENA.dailyLimit - arena.challenges)}/${ARENA.dailyLimit} 次 · 胜 +${ARENA.points.win} 分，负 -${ARENA.points.loss} 分</div>
+  <div class="muted" style="margin-top:6px">本周赛季（${fmtDay(season.startsAt)}周一 00:00 – ${fmtDay(season.endsAt)}周一 00:00）：已打 ${season.matches}/${season.minimumMatches} 场${season.matches >= season.minimumMatches ? '，已达结算门槛' : `，还差 ${season.minimumMatches - season.matches} 场（胜负都算）`}；按当前段位周结算预览 ${rewardText(season.currentReward)}；下周开局保留 ${season.nextStartPoints} 分（300 分以上部分保留 80%，最多掉一段，无局空周不扣）</div>
+  ${season.clockBlocked ? '<div class="muted" style="color:var(--red,#c0392b);margin-top:6px">系统日期早于竞技场存档，请校准后重试（未扣次数）</div>' : ''}
+  ${prev ? `<div class="row" style="margin-top:8px"><div class="grow"><b>上季结算</b> <span class="muted">${prev.season} 周 · ${prev.rank.label} ${prev.points} 分 · ${prev.matches} 场 · ${rewardText(prev.reward)}${prev.claimed ? ' · 已领取' : ' · 本周内领取，过期不补'}</span></div>
+  <button class="btn small" data-action="claim-arena-season" data-id="${prev.season}" ${prev.claimable ? '' : 'disabled'}>${prev.claimed ? '已领取' : '领取周结算'}</button></div>` : ''}
+  </div>`;
   const choices = arenaOpponentChoices(teamPower());
   html += `<div class="muted" style="margin:4px 2px 8px">按阵容战力 ${fmt(teamPower())} 分档匹配；对手战力为面板值，阵容结构也会影响实战，挑顺手的打。</div>`;
   for (const row of choices.opponents) {
@@ -1416,7 +1431,7 @@ function viewArena(part: 'arena' | 'event' = 'arena'): string {
     html += `<div class="stage"${row.approach ? ' style="border-color:var(--gold,#c9a227)"' : ''}><div class="grow"><div class="nm">${opp.name} <span class="muted">战力 ${fmt(row.power)}</span>${row.approach ? ' <span class="badge">进阶试锋</span>' : ''}</div>
     <div class="muted">${opp.formation.map((f) => `${heroDef(f.heroId).name} Lv.${f.level}${f.star ? ` ${f.star}星` : ''}`).join('、')}</div>
     ${row.approach ? `<div class="muted">${esc(row.approach)}</div>` : ''}</div>
-    <button class="btn small" data-action="challenge-arena" data-id="${opp.id}" ${arena.challenges >= ARENA.dailyLimit ? 'disabled' : ''}>挑战</button></div>`;
+    <button class="btn small" data-action="challenge-arena" data-id="${opp.id}" ${arena.challenges >= ARENA.dailyLimit || season.clockBlocked ? 'disabled' : ''}>挑战</button></div>`;
   }
   if (part === 'arena') return html;
   html = `<h2>限时活动 · ${EVENT.name}（剩 ${daysLeft} 天）</h2>
@@ -1493,7 +1508,8 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
-<b>v${GAME_VERSION} 好友模拟</b>：通关 4-8 后开放——与风云榜同一批 36 位江湖人物交友（初始 3 位，每日最多加 2 位、上限 12 位，加了不能删，挑招牌将合用的）。每天至少一位好友送 2 体力，昨天赠过的人可能回赠一封（最多 2 封/4 体力，未领不累积，一键领取，溢出进储备）；你每天可免费赠 2 位好友（不扣你的体力）。历练开局前可借好友招牌将助战（每日 1 次，替换一名已上阵武将、最高 2 星，敌军按借前原阵缩放；客将不参加缘分/合击、不进图鉴，助战局不记历练与合击成就，碎片只给自己的武将）——缺治疗或前排时再借，完整阵容硬借未必划算，不借完全一样。固定标注「单机模拟 · 非真实玩家」：不联网、不聊天、不亮红点。大厅「江湖新事」与「更多」有入口。老存档默认无好友状态。存档升 v24。<br/>
+<b>v${GAME_VERSION} 竞技场周赛季</b>：AI 竞技场新增每周结算——本地周一 00:00 开季、下周一同一时刻结束；每周至少打 3 场（胜负都算，0 分青铜也发招募券 1 张），按周末段位发周奖（青铜 1 券；白银加技能书/元宝；黄金再加自选碎片；白玉/宗师再加神兵碎片，宗师 1 券/2 自选/2 神兵碎片/3 技能书/45 元宝）。结算在紧接的一周内领取，过期不补；可领时战役页签与竞技入口亮红点，也进一键领取。换季积分保留：300 分及以下原值，300 分以上部分保留 80%（最多掉一段），没打的空周不扣、离线多周只降一次。日常 5 次、胜 +24/负 −12、日常奖励与终生战绩不变；竞技页明示本周场次/门槛、当前段位周奖预览与下周开局分。老存档从首次进竞技页或打完一场开始记当周，不回算旧局、不补发旧季。存档升 v25。<br/>
+<b>v1.6.4 好友模拟</b>：通关 4-8 后开放——与风云榜同一批 36 位江湖人物交友（初始 3 位，每日最多加 2 位、上限 12 位，加了不能删，挑招牌将合用的）。每天至少一位好友送 2 体力，昨天赠过的人可能回赠一封（最多 2 封/4 体力，未领不累积，一键领取，溢出进储备）；你每天可免费赠 2 位好友（不扣你的体力）。历练开局前可借好友招牌将助战（每日 1 次，替换一名已上阵武将、最高 2 星，敌军按借前原阵缩放；客将不参加缘分/合击、不进图鉴，助战局不记历练与合击成就，碎片只给自己的武将）——缺治疗或前排时再借，完整阵容硬借未必划算，不借完全一样。固定标注「单机模拟 · 非真实玩家」：不联网、不聊天、不亮红点。大厅「江湖新事」与「更多」有入口。老存档默认无好友状态。存档升 v24。<br/>
 <b>v1.6.3 天赋命格</b>：通关 6-6 后开放——每名武将可在详情里三选一命格，也可以不选：攻·破阵（攻击 +2%、生命 −2.5%）、防·守势（生命 +3.5%、防御 +1%、攻击 −2%）、技（速度 +2%、攻击 −2%，再按技能类型给单点/范围/治疗技能系数 +4.5%~5%，名字随技能变点破/连策/回春）。首次免费选，换想法花 2,400 铜钱重置再选（会先确认，不重复扣费）；没有默认必选，按阵容里的活儿选。命格跟武将本人走，无损换将不交换、阵容预设共用当前命格。老存档默认未选。存档升 v23。<br/>
 <b>v1.6.2 装备洗练</b>：通关 4-8 后开放——在武将详情点任意装备（穿戴或背包）即可洗练，每次 4 神兵材料 + 1,800 铜钱，随机出一条非主属性副词条（攻击/生命/防御/速度，品质越高上限越高，红装单件至多 +3%、速度 +1.35%）。先出预览再二选一：采用新词条或保留旧词条（保留不退本次材料，旧词条决议前一直生效），关掉弹窗预览也不会丢；待选时不能分解或新锁定。第 12 次保底可任选一项直接满值，拒绝保底不浪费资格，进度跟着这件装备走。洗练与神兵升级共用神兵材料，首条够用就可收手。老存档装备原样保留。存档升 v22。<br/>
 <b>v1.6.1 竞技场后期衔接</b>：修竞技场最高档的入门对手——「铁羽玄旗」原为双前排+群疗+三星质变的强阵，面板战力看着最低、实战却比中位对手更难打，零氪后期选它反而持续掉分。现调为 20–22 级全二星（中高位两队不变，仍是三星/四星强阵），竞技页标为「进阶试锋」，想稳段位可先挑战这一队；三队都显示面板战力与星级。若挑战时阵容战力已换档，会提示重新选择且不扣次数。积分、奖励、段位与存档均不变。<br/>
@@ -2465,10 +2481,16 @@ app.addEventListener('click', (e) => {
       const now = Date.now();
       const seed = (Math.floor(now / 86400000) * 2654435761 ^ save.arena.challenges * 40503 ^ [...id].reduce((n, c) => n * 31 + c.charCodeAt(0), 7)) | 0;
       const out = playArena(save, now, seed, id);
-      if (!out.ok) { toast(out.reason === 'daily_limit' ? '今日竞技场次数用完' : out.reason === 'opponent_unavailable' ? '阵容战力已换档，对手名单已刷新，请重新选择（未扣次数）' : '先布阵上阵武将'); if (out.reason === 'empty_formation') navigate('heroes', 'formation'); render(); break; }
+      if (!out.ok) { toast(out.reason === 'clock' ? '系统日期早于竞技场存档，请校准后重试（未扣次数）' : out.reason === 'daily_limit' ? '今日竞技场次数用完' : out.reason === 'opponent_unavailable' ? '阵容战力已换档，对手名单已刷新，请重新选择（未扣次数）' : '先布阵上阵武将'); if (out.reason === 'empty_formation') navigate('heroes', 'formation'); render(); break; }
       save = out.save; persist();
       showCommittedBattle(out.match.opponent.name, 'AI 竞技场', out.result,
         `${out.result.win ? '胜利' : '惜败'}：积分 ${out.delta > 0 ? '+' : ''}${out.delta}（${out.rank.label} ${out.state.points} 分）· 元宝 +${out.reward.ingots} · 铜钱 +${fmt(out.reward.coins)}`);
+      break;
+    }
+    case 'claim-arena-season': {
+      const out = claimArenaSeason(save, id, Date.now());
+      if (out.ok) { save = out.save; persist(); render(); toast(`竞技周结算：${rewardText(out.reward)}`); playSound('buy'); }
+      else { toast(out.reason === 'clock' ? '系统日期早于竞技场存档，请校准后重试' : out.reason === 'claimed' ? '上季结算已领取' : out.reason === 'stale' ? '该结算已过期或期号已变更，未领取' : '目前没有可领取的上季结算'); render(); }
       break;
     }
     case 'challenge-event': {

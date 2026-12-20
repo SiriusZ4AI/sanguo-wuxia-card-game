@@ -50,7 +50,7 @@ it('v4 迁移保留积分、活动与旧进度，v5 中途存档可回到同一�
   const { expedition: _, ...old } = newSave(3);
   old.version = 4; old.arena.points = 777; old.clearedStages = ['1-1', '2-1'];
   const migrated = migrateSave(old);
-  expect(migrated).toMatchObject({ version: 24, arena: old.arena, clearedStages: old.clearedStages });
+  expect(migrated).toMatchObject({ version: 25, arena: old.arena, clearedStages: old.clearedStages });
   const next = startExpedition(migrated, 25, 0)!;
   expect(importSaveCode(exportSaveCode(next))).toEqual(next);
 });

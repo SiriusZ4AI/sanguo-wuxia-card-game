@@ -14,7 +14,7 @@ it('三套预设可存可切换，旧档迁移默认第一套为当前阵容', (
   expect(applyFormationPreset(save, -1)).toBeNull();
   const { formationPresets, ...old } = save;
   const migrated = migrateSave({ ...old, version: 11 });
-  expect(migrated.version).toBe(24);
+  expect(migrated.version).toBe(25);
   expect(migrated.formationPresets[0]).toEqual(save.formation);
   expect(importSaveCode(exportSaveCode(stored)).formationPresets).toEqual(stored.formationPresets);
 });

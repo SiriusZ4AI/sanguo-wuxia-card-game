@@ -1,0 +1,11 @@
+{
+  "minimumMatches": 3,
+  "retainPercentAboveStarter": 80,
+  "rewards": {
+    "bronze": { "tickets": 1 },
+    "silver": { "tickets": 1, "skillBooks": 1, "ingots": 15 },
+    "gold": { "tickets": 1, "skillBooks": 2, "shardChoice": 1, "ingots": 25 },
+    "jade": { "tickets": 1, "skillBooks": 2, "shardChoice": 1, "artifactShards": 1, "ingots": 35 },
+    "master": { "tickets": 1, "skillBooks": 3, "shardChoice": 2, "artifactShards": 2, "ingots": 45 }
+  }
+}

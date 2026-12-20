@@ -148,7 +148,7 @@ test('旧版好友迁移默认空；中途历练与老钱包不变', () => {
   const old=startExpedition(setup(),12,day(14))!;
   old.version=23;
   const migrated=migrateSave(old);
-  expect(migrated.version).toBe(24);
+  expect(migrated.version).toBe(25);
   expect(migrated.friends).toBeNull();
   expect(migrated.expedition).toEqual(old.expedition);
   expect(migrated.staminaReserve).toBe(old.staminaReserve);
