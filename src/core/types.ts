@@ -38,7 +38,7 @@ export interface StageDef {
   firstClear: { coins: number; ingots: number };
 }
 
-export const SAVE_VERSION = 11;
+export const SAVE_VERSION = 12;
 
 export interface SaveData {
   version: number;
@@ -76,4 +76,6 @@ export interface SaveData {
   /** 神兵碎片：锻造/升星神兵的通用碎片（推图/精英/历练/商城产出） */
   artifactShards: number;
   skillBooks: number;
+  /** 多套阵容预设（3 套 × 5 槽） */
+  formationPresets: (string | null)[][];
 }

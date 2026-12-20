@@ -4,6 +4,7 @@ import { newActivityState, restoreActivityState } from './activity';
 import { newAchievementState, restoreAchievementState } from './achievements';
 import { newBossState, restoreBossState } from './boss';
 import { newExpeditionState, restoreExpeditionState } from './expedition';
+import { newFormationPresets, restoreFormationPresets } from './formation-presets';
 import { BALANCE, DAILY } from './data';
 import { BASE_STAR, MAX_STAR } from './stars';
 import { newArtifactState, restoreArtifactState } from './artifact';
@@ -51,6 +52,7 @@ export function newSave(now = Date.now()): SaveData {
     equipment: newEquipmentState(),
     artifactShards: 0,
     skillBooks: 0,
+    formationPresets: newFormationPresets(formation),
   };
 }
 
@@ -112,6 +114,8 @@ export function migrateSave(raw: unknown): SaveData {
       if (!Number.isSafeInteger(books) || books < 0) throw new Error('技能书存档无效');
       return books;
     })(),
+    formationPresets: restoreFormationPresets(data.formationPresets,
+      Array.isArray(data.formation) && data.formation.length === 5 ? data.formation : base.formation),
     shop: restoreShopState(data.shop),
   } as SaveData;
 }

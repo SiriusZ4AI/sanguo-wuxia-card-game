@@ -1,3 +1,4 @@
+import { awardEliteVictory, eliteUnlocked } from './core/elite';
 import './style.css';
 import { portraitSVG } from './portrait';
 import { isMuted, playSound, toggleMuted } from './sound';
@@ -23,6 +24,7 @@ import { challengeDungeon, dungeonState, trainDungeonHero } from './core/dungeon
 import { skillTrainingStatus, upgradeSkill } from './core/skills';
 import { collectionBonus, collectionProgress } from './core/collection';
 import { EXCHANGE, exchangeCurrency, exchangeQuote, recyclableHeroShards } from './core/exchange';
+import { PRESET_NAMES, applyFormationPreset, formationPresetsOf, isCurrentPreset, saveFormationPreset } from './core/formation-presets';
 import { levelUpCost, levelUpCostTo, powerOf, statsAt } from './core/progression';
 import { EQUIPMENT as GEAR, dismantle, dismantleLow, enhanceAll, enhanceCostFor, enhancePiece, equipBest, equipFromBag, grantEquipment, pieceBonus, pieceName, pieceScore, qualityDef, rollDrop, setStatus, starterEquip, unequip, type BagItem, type EquipPiece } from './core/equipment';
 import { mulberry32} from './core/rng';
@@ -32,7 +34,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.4.0';
+export const GAME_VERSION = '1.4.1';
 let vibrateOn = localStorage.getItem('sanguo-vibrate') !== '0';
 function buzz(pattern: number | number[]) {
   if (vibrateOn && 'vibrate' in navigator) { try { navigator.vibrate(pattern); } catch { /* 不支持则忽略 */ } }
@@ -446,9 +448,9 @@ html += `<div class="stage ${unlocked? '': 'locked'}">
 <div class="row" style="flex-direction:column;gap:6px"><button class="btn small" data-action="challenge" data-id="${stage.id}" ${unlocked ? '' : 'disabled'}>${cleared ? '再战' : '出战'} ${curIcon('stamina',14)}${DAILY.stamina.stageCost}</button>${cleared ? `<button class="btn ghost small" data-action="sweep" data-id="${stage.id}">扫荡 ${curIcon('stamina',14)}${DAILY.stamina.sweepCost}</button><button class="btn ghost small" data-action="sweep10" data-id="${stage.id}">扫荡×10</button>` : ''}</div></div>`;
 }
 const chapter = highestClearedChapter(save);
-html += '<h2>精英关</h2>';
+html += '<h2>精英关</h2><p class="muted">每章两关，通关对应主线章解锁；每胜神兵碎片 +3，首通额外 +5。</p>';
 for (const elite of TOWER.eliteStages) {
-  const unlocked = chapter >= elite.chapter;
+  const unlocked = eliteUnlocked(save, elite.id);
   const cleared = (save.eliteCleared ?? []).includes(elite.id);
   html += `<div class="stage ${unlocked ? '' : 'locked'}"><div class="grow">
     <div class="nm">${elite.name}${elite.boss ? ' · BOSS' : ''} ${cleared ? '✓' : unlocked ? '' : '<svg class="lock-ic" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'}</div>
@@ -523,7 +525,22 @@ return `<div><div class="slot ${selectedSlot === i? 'sel': ''}" data-action="slo
 <div class="slot-label">${i < 2? '前排': '后排'} ${i + 1}</div></div>`;
 };
 const bench = Object.values(save.heroes).sort((a, b) => heroPower(b) - heroPower(a));
-return `<h2>布阵 · 战力 ${fmt(teamPower())}</h2>
+const presets = formationPresetsOf(save);
+const presetPower = (preset: (string | null)[]) => preset.reduce((sum, id) => sum + (id && save.heroes[id] ? heroPower(save.heroes[id]) : 0), 0);
+return `<h2>阵容预设</h2>
+<div class="preset-row">${presets.map((preset, i) => {
+  const members = preset.filter((id): id is string => !!id);
+  const current = isCurrentPreset(save, i);
+  return `<div class="preset-card ${current ? 'current' : ''}">
+    <div class="nm" style="font-weight:800">${PRESET_NAMES[i]}${current ? ' <span class="badge ach-ready">使用中</span>' : ''}</div>
+    <div class="muted">${members.length ? members.map((id) => esc(HERO_BY_ID.get(id)?.name ?? id)).join('、') : '空阵容'}<br/>战力 ${fmt(presetPower(preset))}</div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn small" data-action="preset-apply" data-id="${i}" ${members.length && !current ? '' : 'disabled'}>启用</button>
+      <button class="btn ghost small" data-action="preset-save" data-id="${i}">存当前</button>
+    </div></div>`;
+}).join('')}</div>
+<p class="muted">推图、竞技、历练可各存一套：布好阵容点「存当前」，要用时点「启用」一键切换。</p>
+<h2>布阵 · 战力 ${fmt(teamPower())}</h2>
 <div class="slots"><div></div>${slotHtml(0)}${slotHtml(1)}</div>
 <div class="slots">${slotHtml(2)}${slotHtml(3)}${slotHtml(4)}</div>
 <div class="row wrap" style="margin:6px 0 14px">
@@ -540,12 +557,12 @@ return `<h2>布阵 · 战力 ${fmt(teamPower())}</h2>
 }).join('') || '<div class="muted">尚未上阵</div>'}
 <div class="muted">套装加成战斗中真实生效；在武将详情里一键穿戴最强/强化装备。</div></div>
 <h2>兵种与合击</h2>
-<div class="card"><div class="muted">兵种克制：骑兵克弓兵、弓兵克步兵、步兵克骑兵，克制方伤害 +4%（与阵营克制叠加）。谋士/医师不参与克制。</div>
+<div class="card"><div class="muted">兵种克制：骑兵克弓兵、弓兵克步兵、步兵克骑兵，克制方伤害 +12%（与阵营克制叠加，敌我同规则）。谋士/医师不参与克制。合击第 2–3 回合起自动释放（各组不同），同组冷却 5 回合。</div>
 <div style="margin-top:6px">${previewTroops(save.formation).map((x) => `<span class="badge">${esc(heroDef(x.id).name)} · ${x.troop ?? '—'}</span>`).join('') || '<span class="muted">尚未上阵</span>'}</div></div>
-${previewCombos(save.formation).map((c) => `<div class="stage"><div class="grow"><div class="nm">合击「${c.name}」${c.ready ? '<span style="color:var(--gold)"> 已就绪</span>' : ''}</div>
+${previewCombos(save.formation).slice().sort((a, b) => Number(b.ready) - Number(a.ready) || b.members.length - a.members.length).map((c) => `<div class="stage"><div class="grow"><div class="nm">合击「${c.name}」${c.ready ? '<span style="color:var(--gold)"> 已就绪</span>' : ''}</div>
 <div class="muted">${c.tag} ${c.members.map((id) => heroDef(id).name).join('、') || '无成员上阵'}（${c.members.length}/${c.minMembers}）· 战斗中第 ${c.firstRound} 回合起自动释放，冷却 ${c.cooldown} 回合</div></div></div>`).join('')}
 <h2>阵容缘分</h2>
-${bondProgress(save.formation).map((b) => `<div class="stage"><div class="grow"><div class="nm">${b.name} ${b.active ? '<span style="color:var(--gold)">已激活</span>' : ''}</div>
+${bondProgress(save.formation).slice().sort((a, b) => Number(b.active) - Number(a.active) || b.members.length - a.members.length).map((b) => `<div class="stage"><div class="grow"><div class="nm">${b.name} ${b.active ? '<span style="color:var(--gold)">已激活</span>' : ''}</div>
 <div class="muted">${b.members.map((id) => heroDef(id).name).join('、') || '无成员上阵'}（${b.members.length}/${b.minMembers}）· ${Object.entries(b.bonus).map(([k, v]) => `${k === 'atk' ? '攻击' : k === 'hp' ? '生命' : '防御'} +${Math.round((v ?? 0) * 100)}%`).join(' ')}</div></div></div>`).join('')}
 <p class="muted">前排先挨近战的打：坦克、猛将放前面；谋士、射手、医师放后排。缘分只加成参与其中的上阵武将。</p>`;
 }
@@ -1111,6 +1128,7 @@ let html = viewExchange() + `<h2>存档</h2><div class="card">
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
 <b>v${GAME_VERSION} 五大新玩法</b>：讨伐首领（每日轮换、模拟同道伤害榜、出刀冲排名、次日定榜领奖）；成就 45 项 + 每日活跃度宝箱；材料副本四本（铜钱/演武场/碎片/神兵，实战首胜后扫荡，教习札抵升级，演武场产技能书）；武将技能可升级（技能书提升技能倍率）；图鉴收集加成（名册/星录/觉醒志三线全队攻血）与货币兑换（固定汇率、满星碎片回收）。大厅新增入口与待办，一键领取覆盖新奖励。<br/>
+<b>v1.4.1 缘分合击与阵容预设</b>：缘分补全至 14 组覆盖全部武将（含汉中星火、青崖行旅），合击同步 14 组且第 2–3 回合提前触发、兵种克制加强到 +12%；精英关扩到第 6 章（每章两关，通关对应主线章解锁）；SSR/SR/R 技能倍率分档校准；布阵页新增三套阵容预设，一键保存/切换。<br/>
 <b>v1.3.1 体验修复</b>：扫荡与精英关计入限时活动进度；图鉴收集数修正；神兵未装备也显示当前实际加成；竞技页签红点只在有活动奖励可领或历练进行中时亮；一键领取汇总与实际到账一致；战斗中切换倍速立即生效；累充中高档回报加强（¥648 起追加招募券/神兵碎片/自选碎片，充了立刻看得见）；战后新增伤害/治疗/承伤统计。<br/>
 <b>v1.3.0 神兵与货币图标</b>：全部货币/材料图标重做（元宝/铜钱/体力/招募券/碎片/神兵碎片/神兵材料/活动令，国风 SVG 金属质感，顶栏/商城/奖励统一）；神兵改为锻造获取（神兵碎片+材料，推图/精英/历练/商城产出），可升星（解锁专属技能倍率阶梯）与升格（凡品→灵品→仙品→神品，边框特效升级）；旧存档已强化/已装备神兵折算保留并补偿碎片。<br/>
 <b>v1.2.0 演出与 App 化</b>：SSR 招募全屏演出（暗场光柱→立绘亮相→鎏金名字，点任意处跳过）、SR 银色简化演出；三档卡框金属质感重做（SSR 鎏金/SR 银/R 铜，云纹角饰）；武将详情改为页内视图+吸顶返回条，底部页签永远可达，修好主屏幕 App 里进详情出不去的问题；安全区/防误触/页签图标；战力飘字、升星演出、资源不足指引、数字万/亿格式化、每日重置提示、震动开关。<br/>
@@ -1560,21 +1578,14 @@ function challengeTower(floorNum: number) {
 
 function challengeElite(eliteId: string) {
   const elite = TOWER.eliteStages.find((e) => e.id === eliteId);
-  if (!elite) return;
+  if (!elite || !eliteUnlocked(save, eliteId)) { toast('通关对应主线章后解锁'); return; }
   if (!spendStamina(save, DAILY.stamina.stageCost)) { toast('体力不够，去日常页买体力或等恢复'); tab = 'daily'; render(); return; }
   recordDaily(save, 'stages');
   eventState(save).mainBattles++;
   const result = startBattle(elite.name, `第${elite.chapter}章精英`, elite.enemies, elite.enemyLevel, () => {
-    save.eliteCleared = save.eliteCleared ?? [];
-    const first = !save.eliteCleared.includes(elite.id);
-    const coins = elite.rewards.coins + (first ? elite.firstClear.coins : 0);
-    const ingots = elite.rewards.ingots + (first ? elite.firstClear.ingots : 0);
-    save.coins += coins;
-    save.ingots += ingots;
-    if (first) save.eliteCleared.push(elite.id);
-    const drop = rollDrop(save, mulberry32((Date.now() % 2147483647) ^ elite.id.length * 31337), 'elite', elite.chapter);
-    const aShards = ARTIFACT.drops.eliteAmount + (first ? ARTIFACT.drops.eliteFirstClear : 0);
-    save.artifactShards = (save.artifactShards ?? 0) + aShards;
+    const reward = awardEliteVictory(save, elite.id, mulberry32((Date.now() % 2147483647) ^ elite.id.length * 31337));
+    if (!reward) return '精英关尚未解锁';
+    const { first, coins, ingots, aShards, drop } = reward;
     return `${first ? '首通！' : ''}获得 铜钱 +${fmt(coins)} · 元宝 +${ingots} · 神兵碎片 +${aShards}${drop ? ` · 掉落装备「${pieceName(drop.slot, drop)}」(${qualityDef(drop.quality).name}装，进背包)` : ''}`;
   });
   recordBattle(result);
@@ -2005,6 +2016,18 @@ app.addEventListener('click', (e) => {
       if (battleView) { clearInterval(battleView.timer); battleView.step = battleView.result.events.length; render(); }
       break;
     case 'close-battle': battleView = null; render(); break;
+    case 'preset-save': {
+      const next = saveFormationPreset(save, Number(id));
+      if (next) { save = next; persist(); render(); toast(`已把当前阵容存为${PRESET_NAMES[Number(id)]}`); }
+      break;
+    }
+    case 'preset-apply': {
+      const out = applyFormationPreset(save, Number(id));
+      if (!out || !out.applied) { toast('这套预设是空的，先布阵再点「存当前」'); break; }
+      save = out.save; persist(); render();
+      toast(`已启用${PRESET_NAMES[Number(id)]}（${out.applied} 人上阵，战力 ${fmt(teamPower())}）`);
+      break;
+    }
     case 'auto-formation': autoFormation(); render(); break;
     case 'clear-slot': save.formation[selectedSlot] = null; persist(); render(); break;
     case 'export': {

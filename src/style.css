@@ -498,3 +498,8 @@ h2[id]{scroll-margin-top:64px}
 .battle-sheet{overflow-y:auto}
 .battle-sheet .fighter .face{height:60px}
 .battle-sheet .fighter .face svg{height:60px}
+.preset-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.preset-card{border:1px solid #4a3a22;border-radius:12px;padding:10px;background:var(--panel)}
+.preset-card.current{border-color:var(--gold);box-shadow:0 0 12px #c9a22744}
+.preset-card .btn{flex:1;padding-left:4px;padding-right:4px}
+.preset-card .btn{white-space:nowrap;font-size:13px}

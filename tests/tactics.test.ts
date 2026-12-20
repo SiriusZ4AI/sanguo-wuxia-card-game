@@ -40,3 +40,21 @@ it('预览与实际按存活成员门槛，重复成员不充数', () => {
   expect(previewCombos(['zhangfei','zhangfei',null])[0].ready).toBe(false);
   expect(previewCombos(['zhangfei','guanyu'])[0].ready).toBe(true);
 });
+
+it('每位武将都能组成可实战触发的缘分；新角色配对不需要未实装武将', () => {
+  for (const hero of HEROES) {
+    const def = TACTICS.combos.find(c => hero.tags.includes(c.tag));
+    expect(def, hero.id).toBeDefined();
+    const holders = HEROES.filter(h=>h.tags.includes(def!.tag));
+    expect(holders.length).toBeGreaterThanOrEqual(def!.minMembers);
+  }
+  expect(TACTICS.troops.bonus).toBe(.12);
+  expect(TACTICS.combos.every(c=>c.firstRound===2||c.firstRound===3)).toBe(true);
+  const ids=['lvbu','diaochan'];
+  const preview=previewCombos(ids).find(c=>c.id==='frontier')!;
+  expect(preview.ready).toBe(true);
+  const a=ids.map((id,i)=>makeCombatant(id,15,'player',i));
+  const b=[makeCombatant('caoren',15,'enemy',0)];
+  for(const fighter of [...a,...b]) {fighter.atk=10; fighter.hp=fighter.maxHp=10000;}
+  expect(runBattle(a,b,mulberry32(17)).events.find(e=>e.comboId==='frontier')?.round).toBe(preview.firstRound);
+});
