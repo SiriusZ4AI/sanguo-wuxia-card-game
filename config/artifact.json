@@ -7,6 +7,95 @@
     8500,
     12500
   ],
+  "forge": {
+    "sig": {
+      "shards": 30,
+      "materials": 10
+    },
+    "generic": {
+      "shards": 15,
+      "materials": 6
+    }
+  },
+  "maxStar": 5,
+  "starCosts": [
+    {
+      "shards": 10,
+      "materials": 5
+    },
+    {
+      "shards": 15,
+      "materials": 8
+    },
+    {
+      "shards": 22,
+      "materials": 12
+    },
+    {
+      "shards": 32,
+      "materials": 18
+    },
+    {
+      "shards": 45,
+      "materials": 26
+    }
+  ],
+  "starStatMultiplierPerStar": 0.25,
+  "skillLadder": [
+    0,
+    0.03,
+    0.06,
+    0.1,
+    0.15,
+    0.22
+  ],
+  "grades": [
+    {
+      "id": "mortal",
+      "name": "凡品",
+      "color": "#b8a888"
+    },
+    {
+      "id": "spirit",
+      "name": "灵品",
+      "color": "#7fd4c1"
+    },
+    {
+      "id": "immortal",
+      "name": "仙品",
+      "color": "#c39bff"
+    },
+    {
+      "id": "divine",
+      "name": "神品",
+      "color": "#ffd76a"
+    }
+  ],
+  "gradeCosts": [
+    {
+      "materials": 20,
+      "coins": 20000
+    },
+    {
+      "materials": 45,
+      "coins": 60000
+    },
+    {
+      "materials": 90,
+      "coins": 150000
+    }
+  ],
+  "gradeStatMultiplierPerGrade": 0.5,
+  "drops": {
+    "stageChance": 0.35,
+    "stageAmount": 1,
+    "stageFirstClear": 2,
+    "eliteAmount": 3,
+    "eliteFirstClear": 5,
+    "towerFirstClear": 2,
+    "expeditionWin": 6,
+    "expeditionLoss": 2
+  },
   "items": [
     {
       "id": "sig_caocao",

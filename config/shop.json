@@ -41,7 +41,8 @@
           "quality": "purple",
           "count": 1
         },
-        "title": "初露锋芒"
+        "title": "初露锋芒",
+        "artifactShards": 5
       }
     },
     {
@@ -68,7 +69,8 @@
       "rewards": {
         "tickets": 10,
         "artifactMaterials": 20,
-        "frame": "silver"
+        "frame": "silver",
+        "artifactShards": 10
       }
     },
     {
@@ -269,7 +271,8 @@
         "count": 1
       },
       "rewards": {
-        "artifactMaterials": 6
+        "artifactMaterials": 6,
+        "artifactShards": 5
       }
     },
     {
@@ -322,7 +325,8 @@
       },
       "rewards": {
         "shardChoice": 25,
-        "artifactMaterials": 10
+        "artifactMaterials": 10,
+        "artifactShards": 5
       }
     },
     {

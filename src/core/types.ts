@@ -35,7 +35,7 @@ export interface StageDef {
   firstClear: { coins: number; ingots: number };
 }
 
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 export interface SaveData {
   version: number;
@@ -66,4 +66,6 @@ export interface SaveData {
   /** 自选武将碎片：在武将详情里兑换成该武将碎片（升星/突破通用） */
   shardChoice: number;
   equipment: import('./equipment').EquipmentState;
+  /** 神兵碎片：锻造/升星神兵的通用碎片（推图/精英/历练/商城产出） */
+  artifactShards: number;
 }

@@ -1,7 +1,7 @@
 import { BALANCE, DAILY, heroDef } from './data';
 import { bondBonuses } from './bonds';
 import { starOf } from './stars';
-import { applyArtifactAndAwakening, artifactBonuses } from './artifact';
+import { applyArtifactAndAwakening, artifactBonuses, artifactSkillBonus } from './artifact';
 import { awakeningBonuses } from './awakening';
 import type { SaveData } from './types';
 import { statsAt} from './progression';
@@ -82,7 +82,7 @@ export function playerFormation(save: Pick<SaveData, 'formation' | 'heroes' | 'a
     fighter.speed = boosted.speed;
     fighter.maxHp = boosted.hp;
     fighter.hp = boosted.hp;
-    fighter.skillMultiplier *= 1 + awakeningBonuses(hero).skill;
+    fighter.skillMultiplier *= 1 + awakeningBonuses(hero).skill + artifactSkillBonus(save.artifacts, id);
     const boost = bonuses.get(id);
     if (boost) {
       fighter.atk = Math.round(fighter.atk * (1 + (boost.atk ?? 0)));

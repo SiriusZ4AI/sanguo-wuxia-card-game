@@ -2,6 +2,7 @@ import config from '../../config/expedition.json';
 import { enemyFormation, playerFormation, runBattle, type BattleResult, type Combatant } from './battle';
 import { todayKey } from './daily';
 import { heroDef, STAGES } from './data';
+import { ARTIFACT } from './artifact';
 import { mulberry32, pick, type Rng } from './rng';
 import type { SaveData } from './types';
 import { EQUIPMENT, rollDrop, type BagItem } from './equipment';
@@ -207,7 +208,8 @@ export function settleExpedition(save: SaveData, shardHeroId?: string) {
   const reward = { coins: table.perFloor.coins * run.cleared + (won ? table.final.coins : 0),
     ingots: table.perFloor.ingots * run.cleared + (won ? table.final.ingots : 0),
     shards: won ? table.final.shards : Number(run.cleared >= table.lossFloorShards),
-    materials: won ? table.final.materials : 0 };
+    materials: won ? table.final.materials : 0,
+    artifactShards: won ? ARTIFACT.drops.expeditionWin : ARTIFACT.drops.expeditionLoss };
   const id = shardHeroId ?? run.squad[0]?.id;
   const equipCount = won ? EQUIPMENT.drops.expedition.winCount
     : run.cleared >= EQUIPMENT.drops.expedition.lossMinCleared ? EQUIPMENT.drops.expedition.lossCount : 0;
@@ -216,6 +218,7 @@ export function settleExpedition(save: SaveData, shardHeroId?: string) {
   const { run: _done, ...keep } = save.expedition;
   const settled: SaveData = { ...save, heroes, coins: save.coins + reward.coins, ingots: save.ingots + reward.ingots,
     equipment: save.equipment ? { bag: [...save.equipment.bag], nextUid: save.equipment.nextUid } : save.equipment,
+    artifactShards: (save.artifactShards ?? 0) + reward.artifactShards,
     expedition: { ...keep, materials: keep.materials + reward.materials } };
   const equipment: BagItem[] = [];
   const dropRng = mulberry32(run.seed ^ 0x5eed);

@@ -40,6 +40,7 @@ export function newSave(now = Date.now()): SaveData {
     tickets: 0,
     shardChoice: 0,
     equipment: newEquipmentState(),
+    artifactShards: 0,
   };
 }
 
@@ -88,6 +89,10 @@ export function migrateSave(raw: unknown): SaveData {
     tickets: typeof data.tickets === 'number' && data.tickets >= 0 ? Math.floor(data.tickets) : 0,
     shardChoice: typeof data.shardChoice === 'number' && data.shardChoice >= 0 ? Math.floor(data.shardChoice) : 0,
     equipment: restoreEquipmentState(data.equipment),
+    // v6 -> v7：神兵改锻造获取；旧档按已拥有 SSR 数补偿神兵碎片（宁可多给，可立刻锻造主力专属）
+    artifactShards: typeof data.artifactShards === 'number' && data.artifactShards >= 0
+      ? Math.floor(data.artifactShards)
+      : Object.keys(data.heroes ?? {}).length * 10,
     shop: restoreShopState(data.shop),
   } as SaveData;
 }
