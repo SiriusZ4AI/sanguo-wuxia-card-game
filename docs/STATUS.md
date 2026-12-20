@@ -1,6 +1,13 @@
 # STATUS
 
-最后更新：2026-12-20（Muse，v1.5.3 UP 池周轮换+抽卡记录，集成 Dot PR #50）
+最后更新：2026-12-20（Muse，v1.5.4 新手七日目标，集成 Dot PR #52）
+
+## v1.5.4 新手七日目标（2026-12-20，集成 Dot PR #52，Issue #51，存档 v16）
+- #51（Dot core `src/core/seven-day.ts` + `config/seven-day.json`）：开档本地日为第 1 天、跨午夜解锁、第 8 天 00:00 结束；七项目标读现有累计进度（推图3/招募10/3将8级/签到3天/竞技1场/2关三星/通第2章），提前达成到日可领、往期可补领到第 7 天结束，第 7 天领齐七项拿大奖；全领 4 招募券/12 自选/14 神兵碎片/9 技能书。接口 `sevenDayStatus/claimSevenDay/claimAllSevenDay`，单领/一键同领大奖、防重复。
+- Muse UI：大厅「江湖新事」+「更多」枢纽入口（仅窗口内可见），七日页每项目标进度条/奖励/去完成跳转（destination tab:sub）/单领+一键领取，大奖卡金边，截止本地时间明示；可领亮大厅与更多页签红点，进 claimableCount 与全局一键领取（汇总含七日奖励）。
+- 存档 v15→v16：只记已领取 ID；旧档沿用原 createdAt 窗口，已过窗不重开不补发。
+- 验证：103 测试全过（新增 seven-day 4），build 过，sim（--with-seven-day --with-stage-stars）买满第 6 章中位 17 天/54%、零氪首章 1 天，与 Dot 对照一致；390×844 实拍第 7 天七项可领页，一键领取 8 项到账恰 4 券/12 自选/14 神兵碎片/9 技能书，零控制台错误。更新日志已加 v1.5.4。
+- Dot 下一队列：战令（新 Issue）→ 神秘商店；Muse 侧 P1：货币说明页/材料背包页/神兵图鉴/战力构成明细。
 
 ## v1.5.3 UP 池周轮换 + 抽卡记录（2026-12-20，集成 Dot PR #50，Issue #49，存档 v15）
 - #49（Dot core `src/core/up-pool.ts` + `gacha-history.ts` + `config/up-pool.json`）：每周一日本时间 00:00 轮换两名 SSR，六周覆盖 12 名；UP 合计占 SSR 结果 20%（各 10%，非保底单抽基础 0.60%/各 0.30%），50% 初案加速过头未采用；保底跨周继承，无歪后必中。接口 `currentUpPool(now)` / `pull(...,now?)` 结果带 `isUpHit` / `gachaHistory(save)`。

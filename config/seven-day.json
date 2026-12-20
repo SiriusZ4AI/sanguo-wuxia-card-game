@@ -1,0 +1,18 @@
+{
+  "windowDays": 7,
+  "goals": [
+    { "id": "first-steps", "day": 1, "title": "江湖初行", "description": "通关 3 个主线关卡", "destination": "campaign:main", "metric": "stages", "target": 3, "reward": { "artifactShards": 2 } },
+    { "id": "build-roster", "day": 2, "title": "广结同袍", "description": "累计招募 10 次", "destination": "summon:gacha", "metric": "pulls", "target": 10, "reward": { "tickets": 1 } },
+    { "id": "train-team", "day": 3, "title": "磨砺主力", "description": "拥有 3 名达到 8 级的武将", "destination": "heroes:roster", "metric": "leveledHeroes", "minLevel": 8, "target": 3, "reward": { "skillBooks": 2 } },
+    { "id": "keep-checking-in", "day": 4, "title": "三日之约", "description": "累计签到 3 天，不要求连续", "destination": "more:daily", "metric": "signIns", "target": 3, "reward": { "shardChoice": 2 } },
+    { "id": "arena-debut", "day": 5, "title": "初试锋芒", "description": "打完一场竞技场，胜负不限", "destination": "campaign:arena", "metric": "arenaMatches", "target": 1, "reward": { "artifactShards": 3 } },
+    { "id": "stage-mastery", "day": 6, "title": "再战求精", "description": "在 2 个主线关卡取得三星", "destination": "campaign:main", "metric": "threeStarStages", "target": 2, "reward": { "tickets": 1, "skillBooks": 2 } },
+    { "id": "second-chapter", "day": 7, "title": "行至第二章", "description": "通关主线第 2 章", "destination": "campaign:main", "metric": "chapters", "target": 2, "reward": { "shardChoice": 4, "artifactShards": 3 } }
+  ],
+  "grandPrize": {
+    "id": "grand-prize",
+    "title": "初入江湖",
+    "description": "领齐七日目标奖励",
+    "reward": { "tickets": 2, "shardChoice": 6, "artifactShards": 6, "skillBooks": 5 }
+  }
+}

@@ -18,6 +18,7 @@ import { artifactIcon, curAmount, curIcon } from './icons';
 import { pull, type PullResult} from './core/gacha';
 import { currentUpPool } from './core/up-pool';
 import { gachaHistory } from './core/gacha-history';
+import { claimAllSevenDay, claimSevenDay, sevenDayStatus } from './core/seven-day';
 import { enemyFormation, makeCombatant, playerFormation, runBattle, stageEnemyFormation, type BattleResult } from './core/battle';
 import { bossView, challengeBoss, claimBossReward } from './core/boss';
 import { achievementProgress, claimAchievement, recordAchievementBattle } from './core/achievements';
@@ -39,7 +40,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.5.3';
+export const GAME_VERSION = '1.5.4';
 let vibrateOn = localStorage.getItem('sanguo-vibrate') !== '0';
 function buzz(pattern: number | number[]) {
   if (vibrateOn && 'vibrate' in navigator) { try { navigator.vibrate(pattern); } catch { /* 不支持则忽略 */ } }
@@ -199,6 +200,7 @@ function starRow(n: number): string {
 function subDot(key: string): boolean {
   switch (key) {
     case 'main': return claimableChapterChests() > 0;
+    case 'sevenday': return sevenDayStatus(save).claimableCount > 0;
     case 'boss': return bossView(save, Date.now()).pending.length > 0;
     case 'expedition': return !!save.expedition?.run;
     case 'event': { const ev = eventState(save); return EVENT.tasks.some((task) => !ev.claimedTasks.includes(task.id) && eventMetric(save, task.metric) >= task.target); }
@@ -223,7 +225,7 @@ function redDot(t: Tab): boolean {
   if (t === 'campaign') return subDot('main') || subDot('boss') || subDot('expedition') || subDot('event');
   if (t === 'heroes') return subDot('roster') || subDot('codex');
   if (t === 'summon') return subDot('shop');
-  if (t === 'more') return subDot('daily') || subDot('activity') || subDot('achievements');
+  if (t === 'more') return subDot('daily') || subDot('activity') || subDot('achievements') || subDot('sevenday');
   return false;
 }
 
@@ -250,6 +252,7 @@ function claimableCount(): number {
   n += achievementProgress(save).filter((a) => a.claimable).length;
   n += bossView(save, Date.now()).pending.length;
   n += claimableChapterChests();
+  n += sevenDayStatus(save).claimableCount;
   return n;
 }
 
@@ -310,6 +313,7 @@ function claimAll(): string {
   for (const ch of CHAPTERS) for (const chest of chapterStarProgress(save, ch).chests.filter((c) => c.claimable)) {
     add(claimChapterStarChest(save, ch, chest.id), '章节宝箱');
   }
+  for (const receipt of claimAllSevenDay(save, Date.now())) add(receipt.reward, '七日目标');
   if (!got.length) return '现在没有可领取的奖励';
   const parts = [...new Set(got)].join('、');
   const extras = [tickets ? `招募券 +${tickets}` : '', shardChoice ? `自选碎片 +${shardChoice}` : '',
@@ -433,8 +437,10 @@ function viewCampaignHub(): string {
 }
 function viewMoreHub(): string {
   const activity = activityState(save);
+  const sd = sevenDayStatus(save);
   const achClaimable = achievementProgress(save).filter((a) => a.claimable).length;
   return `<h2>更多</h2><div class="hub-grid">
+    ${sd.visible ? hubEntry('more:sevenday', '七', '新手七日目标', `第 ${sd.day}/7 天${sd.claimableCount ? ` · ${sd.claimableCount} 项可领取` : ''}`, 'sevenday') : ''}
     ${hubEntry('more:daily', '日', '日常', save.signIn.lastDate === todayKey() ? '今日已签到 · 任务/挂机/体力' : '今日未签到 · 任务/挂机/体力', 'daily')}
     ${hubEntry('more:activity', '活', '每日活跃度', `${activity.points}/100 点${activity.chests.some((c) => c.claimable) ? ' · 宝箱可领' : ''}`, 'activity')}
     ${hubEntry('more:achievements', '成', '成就', achClaimable ? `${achClaimable} 项可领取` : '45 项长线目标', 'achievements')}
@@ -467,6 +473,7 @@ function viewRoute(): string {
     return segmented([['gacha', '招募'], ['shop', '商城']], cur) + (cur === 'shop' ? viewShop() : viewGacha());
   }
   switch (sub) {
+    case 'sevenday': return subPage('新手七日目标', viewSevenDay());
     case 'daily': return subPage('日常', viewDaily());
     case 'activity': return subPage('每日活跃度', viewActivity());
     case 'achievements': return subPage('成就', viewAchievements());
@@ -526,12 +533,35 @@ function viewHome(): string {
   </div>
   <h2>江湖新事</h2>
   <div class="lobby-grid">
+    ${sevenDayStatus(save).visible ? gotoEntry('more:sevenday', '七', '新手七日目标', `第 ${sevenDayStatus(save).day}/7 天${sevenDayStatus(save).claimableCount ? ` · ${sevenDayStatus(save).claimableCount} 项可领取` : ' · 领齐拿大奖'}`, 'sevenday') : ''}
     ${gotoEntry('campaign:boss', '讨', '讨伐首领', `${boss.boss.name} · 剩 ${boss.attemptsLeft} 刀${boss.rank ? ` · 第 ${boss.rank} 名` : ''}`, 'boss')}
     ${gotoEntry('campaign:dungeons', '材', '材料副本', `今日剩 ${dungeonLeft} 次 · 教习札 ${dungeons.trainingCredits}`)}
     ${gotoEntry('more:activity', '活', '活跃度', `${activity.points}/100 点${activity.chests.some((c) => c.claimable) ? ' · 宝箱可领' : ''}`, 'activity')}
     ${gotoEntry('more:achievements', '成', '成就', `${achievementProgress(save).filter((a) => a.claimable).length} 项可领取`, 'achievements')}
   </div>
   <p class="muted" style="margin-top:12px">每日节奏：大厅一键领取 → 讨伐出刀 → 材料副本 → 历练/竞技 → 推图扫荡耗体力 → 养成主力。</p>`;
+}
+
+function viewSevenDay(): string {
+  const sd = sevenDayStatus(save, Date.now());
+  if (!sd.visible) return `<div class="card muted">${sd.status === 'expired' ? '七日目标已结束，已领取的奖励不会收回。' : '七日目标大奖已领取，初入江湖，礼成。'}</div>`;
+  const ends = sd.endsAt ? new Date(sd.endsAt) : null;
+  const endsText = ends ? `${ends.getMonth() + 1}月${ends.getDate()}日 00:00` : '';
+  const row = (g: typeof sd.goals[number]) => `<div class="card">
+    <div class="row"><div class="grow"><b>第 ${g.day} 天 · ${esc(g.title)}</b>${g.claimed ? ' <span class="badge">已领取</span>' : g.claimable ? ' <span class="badge">可领取</span>' : !g.unlocked ? ` <span class="badge">第 ${g.day} 天解锁</span>` : ''}
+    <div class="muted">${esc(g.description)} · 进度 ${Math.min(g.value, g.target)}/${g.target} · 奖励 ${rewardText(g.reward)}</div>
+    <div class="star-bar" style="margin-top:6px"><i style="width:${Math.round(Math.min(g.value, g.target) / g.target * 100)}%"></i></div></div>
+    ${g.claimable ? `<button class="btn small" data-action="claim-sevenday" data-id="${g.id}">领取</button>`
+      : !g.claimed && g.unlocked && !g.completed ? `<button class="btn ghost small" data-action="goto" data-id="${g.destination}">去完成</button>` : ''}</div></div>`;
+  const gp = sd.grandPrize;
+  return `<div class="card row"><div class="grow"><b>初入江湖 · 第 ${sd.day}/7 天</b>
+    <div class="muted">每天解锁一个目标，提前达成的到那天即可领，往期目标在第 7 天结束前都能补领；第 7 天领齐七项拿大奖。截止 ${endsText}（本地时间），过期不补发。</div></div>
+    <button class="btn" data-action="claim-sevenday-all" ${sd.claimableCount ? '' : 'disabled'}>一键领取${sd.claimableCount ? `（${sd.claimableCount}）` : ''}</button></div>
+  ${sd.goals.map(row).join('')}
+  <div class="card" style="border-color:var(--gold)"><div class="row"><div class="grow"><b>大奖 · ${esc(gp.title)}</b>${gp.claimed ? ' <span class="badge">已领取</span>' : gp.claimable ? ' <span class="badge">可领取</span>' : ''}
+    <div class="muted">${esc(gp.description)} · 已领 ${gp.value}/${gp.target} 项 · 奖励 ${rewardText(gp.reward)}${gp.unlocked ? '' : ' · 第 7 天解锁'}</div>
+    <div class="star-bar" style="margin-top:6px"><i style="width:${Math.round(gp.value / gp.target * 100)}%"></i></div></div>
+    ${gp.claimable ? `<button class="btn small" data-action="claim-sevenday" data-id="${gp.id}">领取大奖</button>` : ''}</div></div>`;
 }
 
 function viewStages(part: 'main' | 'elite' | 'tower' = 'main'): string {
@@ -1266,7 +1296,8 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
-<b>v${GAME_VERSION} UP 池周轮换与抽卡记录</b>：招募页新增本周 UP 横幅——每周一日本时间 00:00 轮换两名 SSR（六周覆盖全部 12 名），横幅显示两名 UP 立绘、换池倒计时与概率口径（UP 合计占 SSR 结果的 20%，非保底单抽中 UP 合计 0.60%）；保底跨周继承不重置。新增「抽卡记录」：保留最近 100 抽的时间、武将、稀有度与当时是否命中 UP，换池后不重算历史；招募结果与 SSR 演出也会标「UP 命中」。老存档记录从空开始，不补造历史。<br/>
+<b>v${GAME_VERSION} 新手七日目标</b>：开档起七天每天解锁一个目标（推图/招募/练将/签到/竞技/三星/通第二章），提前达成到那天即可领、往期可补领到第 7 天结束，第 7 天领齐七项拿大奖（招募券/自选碎片/神兵碎片/技能书）；大厅与「更多」有入口，可领时亮红点并进一键领取。老存档按原开档日算窗口，已过七天的不重开、不补发。<br/>
+<b>v1.5.3 UP 池周轮换与抽卡记录</b>：招募页新增本周 UP 横幅——每周一日本时间 00:00 轮换两名 SSR（六周覆盖全部 12 名），横幅显示两名 UP 立绘、换池倒计时与概率口径（UP 合计占 SSR 结果的 20%，非保底单抽中 UP 合计 0.60%）；保底跨周继承不重置。新增「抽卡记录」：保留最近 100 抽的时间、武将、稀有度与当时是否命中 UP，换池后不重算历史；招募结果与 SSR 演出也会标「UP 命中」。老存档记录从空开始，不补造历史。<br/>
 <b>v1.5.2 关卡三星与章节宝箱</b>：主线每关三星评价——通关一星、无人倒下与回合达标（各章上限不同）各一星，关卡列表直接显示星数，战报会告诉你差哪一星；每章累计 8/16/24 星开宝箱（神兵碎片/元宝/自选碎片/招募券），宝箱可领时战役页签与大厅推图入口亮红点，也进一键领取。老存档已通关的关卡自动补一星，实战再战补星，扫荡不改星。<br/>
 <b>v1.5.1 无损换将与装备细节</b>：武将详情新增「无损换将」——与任意已拥有武将互换等级/星级/突破/技能等级与整套装备，阵位跟着主力走，碎片与神兵不动，抽到新主力不用重练，对调可再换回；装备背包新增槽位/品质/锁定筛选与锁装（锁定件不会被一键穿戴换下、不会被分解，手动穿戴保留锁）；一键强化改为收益优先（武器＞饰品＞防具＞战靴集中强化，不再平摊给战靴）；主线/精英/试炼塔/扫荡/挂机掉落统一走种子随机流。<br/>
 <b>v1.5.0 导航大改</b>：底部 9 页签收口为 5 个（大厅/战役/武将/招募/更多）；战役页是入口卡片网格（主线/精英/材料副本/试炼塔/历练/讨伐/竞技场/限时活动各进独立子页，带状态与红点）；武将页内切换我的武将/布阵/图鉴，招募页内切换招募/商城；日常/活跃度/成就/兑换/存档设置收进「更多」，大厅今日待办可直达签到任务与活跃度。长页拆短，不再划四五屏找功能。<br/>
@@ -2154,6 +2185,16 @@ app.addEventListener('click', (e) => {
     case 'exchange-event':
       if (exchangeEvent(save, id)) { persist(); render(); toast('兑换成功'); }
       break;
+    case 'claim-sevenday': {
+      const receipt = claimSevenDay(save, id, Date.now());
+      if (receipt) { persist(); render(); toast(`七日目标：${rewardText(receipt.reward)}`); playSound('buy'); }
+      break;
+    }
+    case 'claim-sevenday-all': {
+      const receipts = claimAllSevenDay(save, Date.now());
+      if (receipts.length) { persist(); render(); toast(`七日目标领取 ${receipts.length} 项`); playSound('buy'); }
+      break;
+    }
     case 'claim-chapter-chest': {
       const [ch, tier] = id.split(':');
       const reward = claimChapterStarChest(save, Number(ch), tier);
