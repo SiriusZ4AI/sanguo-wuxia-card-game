@@ -30,6 +30,7 @@ skillName: string;
 skillKind: 'damage' | 'heal';
 skillMultiplier: number;
 skillTarget: string;
+borrowedFrom?: string; // Offline expedition guest, never a combo member.
 star?: number; // Explicitly starred units only; campaign mobs and bosses have no signature tier.
 }
 
@@ -238,9 +239,9 @@ function applyCombo(team: Combatant[], foes: Combatant[], round: number, state: 
     if (round < combo.firstRound) continue;
     const key = side + ':' + combo.id;
     if (round - (state.comboAt.get(key) ?? -Infinity) < combo.cooldown) continue;
-    const members = comboMembers(allies.map((a) => a.id), combo);
+    const members = comboMembers(allies.filter(a=>!a.borrowedFrom).map((a) => a.id), combo);
     if (members.length < combo.minMembers) continue;
-    const participants = allies.filter((a) => members.includes(a.id));
+    const participants = allies.filter((a) => !a.borrowedFrom && members.includes(a.id));
     const actor = participants[0];
     const atk = participants.reduce((sum, a) => sum + a.atk, 0) / participants.length;
     const heal = combo.effect === 'heal_guard';

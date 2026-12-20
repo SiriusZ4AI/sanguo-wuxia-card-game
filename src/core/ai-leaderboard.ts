@@ -48,7 +48,7 @@ function scaleAt(values: number[], day: number, proficiency: number, pace: numbe
 
 const arenaTemplateTiers = new Map(ARENA.tiers.map(t => [t.id, t.opponents]));
 
-function profiles(createdAt: number, day: number) {
+export function aiProfilesAtAge(createdAt: number, day: number) {
   return AI_ROSTER.map((identity, i) => {
     // Separate stable pace and aptitude per discipline. Curves cross as specialties mature;
     // nothing is rerolled at midnight and no value is based on the user's strength.
@@ -75,7 +75,7 @@ export function leaderboardPlayerPower(save: Pick<SaveData, 'heroes' | 'formatio
 /** Returns fresh objects and has no rewards, networking, matchmaking or write effects. */
 export function aiLeaderboardStatus(save: SaveData, now = Date.now()) {
   const c = calendar(save, now);
-  const ai = profiles(save.createdAt, c.day);
+  const ai = aiProfilesAtAge(save.createdAt, c.day);
   const player = { id: 'player', name: '你', band: null, template: null,
     power: leaderboardPlayerPower(save), tower: save.towerCleared ?? 0, arena: save.arena.points };
   const board = (key: AiBoard) => {

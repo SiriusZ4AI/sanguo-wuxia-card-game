@@ -24,6 +24,7 @@ import { buyMysteryShop, mysteryShopStatus, visitMysteryShop } from './core/myst
 import { staminaPurchaseStatus, staminaStatus } from './core/stamina';
 import { challengeWeekendDungeon, visitWeekendDungeon, weekendDungeonStatus } from './core/weekend-dungeon';
 import { aiLeaderboardStatus, visitAiLeaderboard, type AiBoard } from './core/ai-leaderboard';
+import { addFriend, claimFriendStamina, friendStatus, previewFriendAssist, sendFriendStamina, startFriendlyExpedition, visitFriends } from './core/friends';
 import { enemyFormation, makeCombatant, playerFormation, runBattle, stageEnemyFormation, type BattleResult } from './core/battle';
 import { bossView, challengeBoss, claimBossReward } from './core/boss';
 import { achievementProgress, claimAchievement, recordAchievementBattle } from './core/achievements';
@@ -49,7 +50,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.6.3';
+export const GAME_VERSION = '1.6.4';
 let vibrateOn = localStorage.getItem('sanguo-vibrate') !== '0';
 function buzz(pattern: number | number[]) {
   if (vibrateOn && 'vibrate' in navigator) { try { navigator.vibrate(pattern); } catch { /* 不支持则忽略 */ } }
@@ -87,6 +88,7 @@ type Tab = 'home' | 'campaign' | 'heroes' | 'summon' | 'more';
 let tab: Tab = 'home';
 let sub: string | null = null;
 let leaderboardBoard: AiBoard = 'power';
+let friendAssistPick: { id: string; slot: number | null } | null = null;
 function navigate(t: Tab, s: string | null = null) { tab = t; sub = s; detailHero = null; equipView = null; codexView = null; }
 let selectedSlot = 0;
 let detailHero: string | null = null;
@@ -462,6 +464,7 @@ function viewMoreHub(): string {
     ${hubEntry('more:activity', '活', '每日活跃度', `${activity.points}/100 点${activity.chests.some((c) => c.claimable) ? ' · 宝箱可领' : ''}`, 'activity')}
     ${hubEntry('more:achievements', '成', '成就', achClaimable ? `${achClaimable} 项可领取` : '45 项长线目标', 'achievements')}
     ${(() => { const lb = aiLeaderboardStatus(save); return hubEntry('more:leaderboard', '榜', '江湖风云榜', `单机模拟 · 战力第 ${lb.boards.power.playerRank} 名 · 塔第 ${lb.boards.tower.playerRank} 名`); })()}
+    ${(() => { const fs = friendStatus(save); const ready = fs.people.filter((x) => x.inbox === 'ready').length; return hubEntry('more:friends', '友', '好友模拟', !fs.unlocked ? `通关 ${fs.unlockStage} 开放` : `单机模拟 · 好友 ${fs.people.filter((x) => x.friend).length}/${fs.maxFriends}${ready ? ` · ${ready} 封体力可领` : ''}`); })()}
     ${hubEntry('more:exchange', '兑', '货币兑换', '固定汇率 · 碎片回收')}
     ${hubEntry('more:settings', '设', '存档与设置', '导出/导入 · 音效 · 关于' + (GM ? ' · GM' : ''))}
   </div>`;
@@ -499,6 +502,7 @@ function viewRoute(): string {
     case 'activity': return subPage('每日活跃度', viewActivity());
     case 'achievements': return subPage('成就', viewAchievements());
     case 'leaderboard': return subPage('江湖风云榜', viewLeaderboard());
+    case 'friends': return subPage('好友模拟', viewFriends());
     case 'exchange': return subPage('货币兑换', viewExchange());
     case 'settings': return subPage('存档与设置', viewMore());
     default: return viewMoreHub();
@@ -562,6 +566,7 @@ function viewHome(): string {
     ${gotoEntry('campaign:dungeons', '材', '材料副本', `今日剩 ${dungeonLeft} 次 · 教习札 ${dungeons.trainingCredits}`)}
     ${(() => { const w = weekendDungeonStatus(save); return gotoEntry('campaign:weekend', '周', '周末三路会试', !w.unlocked ? `通关第 ${w.unlockChapter} 章开放` : w.claimedRoute ? '本周已领一箱' : w.open ? `开放中 · 剩 ${w.remaining} 次 · 缺哪种选哪路` : '周六开门 · 一周一箱按缺口选'); })()}
     ${(() => { const lb = aiLeaderboardStatus(save); return gotoEntry('more:leaderboard', '榜', '江湖风云榜', `单机模拟 · 战力第 ${lb.boards.power.playerRank} · 竞技第 ${lb.boards.arena.playerRank}`); })()}
+    ${(() => { const fs = friendStatus(save); const ready = fs.people.filter((x) => x.inbox === 'ready').length; return gotoEntry('more:friends', '友', '好友模拟', !fs.unlocked ? `通关 ${fs.unlockStage} 开放` : ready ? `${ready} 封体力可一键领 · 历练可借将` : `好友 ${fs.people.filter((x) => x.friend).length}/${fs.maxFriends} · 送体力/历练借将`); })()}
     ${gotoEntry('more:activity', '活', '活跃度', `${activity.points}/100 点${activity.chests.some((c) => c.claimable) ? ' · 宝箱可领' : ''}`, 'activity')}
     ${gotoEntry('more:achievements', '成', '成就', `${achievementProgress(save).filter((a) => a.claimable).length} 项可领取`, 'achievements')}
   </div>
@@ -686,6 +691,41 @@ function viewLeaderboard(): string {
   <details class="card"><summary style="cursor:pointer"><b>完整榜单（${board.rows.length} 人）</b><span class="muted"> 点开看全部名次</span></summary>
   <div style="margin-top:10px">${board.rows.map(rowHtml).join('')}</div></details>
   <p class="muted">三榜同一批人、不同口径：战力看阵容、塔看进度、竞技看积分，不合成总分。人物成长有快有慢、擅长不同，名次会自然互换；重新进页不会重抽。</p>`;
+}
+
+const FRIEND_REASON: Record<string, string> = {
+  not_unlocked: '通关 4-8 后开放好友模拟', clock: '设备时间回拨，好友账本冻结，调回正常时间后重新进入',
+  stale_date: '日期已刷新，请按新日期重新操作', unknown_friend: '没有这位江湖人物', already_friend: '已经是好友了',
+  friends_full: '好友册已满（12 位）', add_limit: '今日新增好友已达上限，明天再加', not_friend: '先把他加为好友',
+  already_sent: '今天已经赠过他了', send_limit: '今日赠送已满额', nothing_to_claim: '没有待领的体力',
+  borrow_limit: '今日助战已用完，明天再借', invalid_slot: '选一名已上阵武将替换（至少两人上阵）',
+  duplicate_hero: '本阵已有同名武将，不能重复借', expedition_unavailable: '历练开不起来（已有进行中历练或次数/阵容限制），未扣助战',
+};
+
+function viewFriends(): string {
+  const now = Date.now();
+  if (visitFriends(save, now)) persist();
+  const fs = friendStatus(save, now);
+  if (!fs.unlocked) return `<div class="card"><b>好友模拟</b> <span class="badge">${fs.label}</span>
+    <div class="muted">通关 ${fs.unlockStage} 后开放：与风云榜同一批江湖人物交友，每日互赠体力，历练可借招牌将助战。不联网、不聊天、不亮红点。</div></div>`;
+  const friends = fs.people.filter((x) => x.friend);
+  const candidates = fs.people.filter((x) => !x.friend);
+  const ready = friends.filter((x) => x.inbox === 'ready');
+  const personCard = (x: typeof fs.people[number]) => `<div class="card" style="padding:10px 14px"><div class="row">
+    <div class="grow"><b>${esc(x.name)}</b>${x.inbox === 'ready' ? ' <span class="badge" style="color:var(--gold)">体力待领</span>' : x.inbox === 'claimed' ? ' <span class="badge">体力已领</span>' : ''}${x.sent ? ' <span class="badge">今日已赠</span>' : ''}
+    <div class="muted">招牌将 ${esc(x.heroName)} · ${esc(x.role)} · Lv.${x.level} · ${x.star} 星</div></div>
+    ${x.friend ? `<button class="btn ghost small" data-action="friend-send" data-id="${x.id}:${fs.date}" ${x.sent || fs.remaining.sends <= 0 || fs.frozen ? 'disabled' : ''}>赠体力</button>
+    <button class="btn small" data-action="friend-assist" data-id="${x.id}" ${fs.remaining.borrows <= 0 ? 'disabled' : ''}>历练助战</button>`
+    : `<button class="btn small" data-action="friend-add" data-id="${x.id}:${fs.date}" ${fs.remaining.adds <= 0 || fs.frozen ? 'disabled' : ''}>加好友</button>`}
+    </div></div>`;
+  return `<div class="card"><div class="row"><div class="grow"><b>好友模拟</b> <span class="badge">${fs.label}</span>
+    <div class="muted">好友 ${friends.length}/${fs.maxFriends} · 今日还可加 ${fs.remaining.adds} 位、赠 ${fs.remaining.sends} 次、历练借将 ${fs.remaining.borrows} 次。每天至少一位好友送 ${fs.staminaPerGift} 体力，昨天赠过的人可能回赠一封，未领不累积；赠送不扣你的体力。借将只在历练替换一名上阵武将，不进图鉴/缘分/合击，助战局不记历练与合击成就。${fs.frozen ? '<br/>设备时间回拨，账本冻结显示上次日期。' : ''}</div></div></div>
+    <div class="row" style="margin-top:10px"><button class="btn" data-action="friend-claim-all" data-id="${fs.date}" ${ready.length && !fs.frozen ? '' : 'disabled'}>${ready.length ? `一键领体力（${ready.length} 封 · +${ready.length * fs.staminaPerGift}）` : '今日体力已领完'}</button></div></div>
+  <h2>我的好友（${friends.length}）</h2>
+  ${friends.map(personCard).join('')}
+  <details class="card"><summary style="cursor:pointer"><b>结交新朋友（${candidates.length} 位）</b><span class="muted"> 每日最多加 2 位，好友册上限 ${fs.maxFriends}，加了不能删，挑招牌将合用的</span></summary>
+  <div style="margin-top:10px">${candidates.map(personCard).join('')}</div></details>
+  <p class="muted">借将的价值在补缺口：阵容缺治疗或前排时再借，完整阵容硬借未必划算；不借直接开历练完全一样。</p>`;
 }
 
 function viewStages(part: 'main' | 'elite' | 'tower' = 'main'): string {
@@ -1012,6 +1052,31 @@ function expeditionLeft(): number {
 let settleShardPick: string | null = null;
 let lastExpScrollKey = '';
 
+function viewFriendAssist(left: number): string {
+  const now = Date.now();
+  if (visitFriends(save, now)) persist();
+  const fs = friendStatus(save, now);
+  if (!fs.unlocked) return `<p class="muted">通关 ${fs.unlockStage} 后开放好友助战：历练可借好友招牌将替换一名上阵武将。</p>`;
+  if (fs.remaining.borrows <= 0) return `<div class="card muted">今日好友助战已用完，明天再借；不借直接开始历练一样。</div>`;
+  const friends = fs.people.filter((x) => x.friend);
+  const pick = friendAssistPick && friends.some((x) => x.id === friendAssistPick!.id) ? friendAssistPick : null;
+  const formation = save.formation.map((id, slot) => ({ id, slot })).filter((x) => x.id && save.heroes[x.id]);
+  let previewHtml = '';
+  if (pick && pick.slot !== null) {
+    const pv = previewFriendAssist(save, pick.id, pick.slot, fs.date, now);
+    previewHtml = pv.ok
+      ? `<div class="muted" style="margin-top:8px">借 <b>${esc(pv.value.friendName)}</b> 的 ${esc(pv.value.guest.name)}（${esc(heroDef(pv.value.guest.id).role)} Lv.${pv.value.guest.level} · ${pv.value.guest.star ?? 0} 星，攻 ${fmt(pv.value.guest.atk)} / 血 ${fmt(pv.value.guest.maxHp)} / 防 ${fmt(pv.value.guest.def)} / 速 ${pv.value.guest.speed}）替换 ${esc(pv.value.removed.name)}（攻 ${fmt(pv.value.removed.atk)} / 血 ${fmt(pv.value.removed.maxHp)} / 防 ${fmt(pv.value.removed.def)} / 速 ${pv.value.removed.speed}）。敌军仍按借前原阵缩放，客将不参加缘分/合击。</div>
+      <div class="row wrap" style="margin-top:8px"><button class="btn" data-action="exp-start-friend" data-id="${pick.id}:${pick.slot}:${fs.date}" ${left <= 0 ? 'disabled' : ''}>借将开局（今日 1 次）</button>
+      <button class="btn ghost small" data-action="friend-assist-clear">取消借将</button></div>`
+      : `<div class="muted" style="margin-top:8px">${esc(FRIEND_REASON[pv.reason] ?? pv.reason)}</div>`;
+  }
+  return `<div class="card"><b>好友助战（可选 · 今日剩 ${fs.remaining.borrows} 次）</b> <span class="badge">${fs.label}</span>
+    <div class="muted">当前缺治疗还是前排？借好友招牌将替换一名已上阵武将，仅本局历练；开局成功才扣次数，放弃不退。完整阵容硬借未必划算，不借直接开始完全一样。</div>
+    <div class="row wrap" style="margin-top:8px">${friends.map((x) => `<button class="btn small ${pick?.id === x.id ? '' : 'ghost'}" data-action="friend-assist" data-id="${x.id}">${esc(x.name)} · ${esc(x.heroName)}（${esc(x.role)}）</button>`).join('')}</div>
+    ${pick ? `<div class="muted" style="margin-top:8px">替换谁上阵：</div><div class="row wrap" style="margin-top:6px">${formation.map((x) => `<button class="btn small ${pick.slot === x.slot ? '' : 'ghost'}" data-action="friend-assist-slot" data-id="${x.slot}">${x.slot < 2 ? '前排' : '后排'} ${esc(heroDef(x.id!).name)}</button>`).join('')}</div>` : ''}
+    ${previewHtml}</div>`;
+}
+
 function viewExpedition(): string {
   const st = save.expedition;
   const run = st.run;
@@ -1024,6 +1089,7 @@ function viewExpedition(): string {
       <div class="muted" style="margin:8px 0">今日剩余 ${left}/${expeditionDailyLimit()} 次${vipLevel(save).perks.expeditionExtraEntries ? `（含 VIP +${vipLevel(save).perks.expeditionExtraEntries}）` : ''} · ${curAmount('artifactMaterial', String(st.materials))} 神兵材料（可兑铜钱 ${EXPEDITION.settlement.materialCopperValue}/个）</div>
       <div class="row wrap"><button class="btn" data-action="exp-start" ${left <= 0 ? 'disabled' : ''}>${left > 0 ? '开始历练' : '今日次数用完'}</button>
       ${st.materials > 0 ? `<button class="btn ghost small" data-action="exp-redeem">材料全兑铜钱 +${fmt(st.materials * EXPEDITION.settlement.materialCopperValue)}</button>` : ''}</div></div>`;
+    html += viewFriendAssist(left);
     return html;
   }
   const boosts = run.boosts.map((id) => EXPEDITION.boosts.find((b) => b.id === id)).filter(Boolean);
@@ -1031,7 +1097,8 @@ function viewExpedition(): string {
     <div class="row"><div class="grow" style="font-size:17px;font-weight:800">第 ${Math.max(1, run.floor)}/${EXPEDITION.floors} 层 · 精力 ${run.vigor} · 银两 ${run.silver}</div>
     <button class="btn ghost small" data-action="exp-abandon">放弃本局</button></div>
     <div class="hpbar" style="margin-top:8px"><i style="width:${run.vigor}%"></i></div>
-    <div class="muted">${boosts.length ? '已选增益：' + boosts.map((b) => `${b!.name}（${boostDesc(b!)}）`).join('、') : '尚未选择增益，打赢战斗后三选一'}</div></div>`;
+    <div class="muted">${boosts.length ? '已选增益：' + boosts.map((b) => `${b!.name}（${boostDesc(b!)}）`).join('、') : '尚未选择增益，打赢战斗后三选一'}</div>
+    <div class="muted" style="margin-top:4px">出战：${run.squad.map((u) => `${esc(u.name)}${u.borrowedFrom ? ' <span class="badge" style="color:var(--gold)">助战</span>' : ''}`).join('、')}${run.assist ? ' · 助战局不记历练/合击成就，碎片只给自己的武将' : ''}</div></div>`;
   // 地图
   const choices = new Set(expeditionChoices(run).map((n) => n.id));
   html += '<div class="exp-map">' + run.map.map((floorNodes, fi) => {
@@ -1084,11 +1151,12 @@ function viewExpedition(): string {
     const ingots = t.perFloor.ingots * run.cleared + (won ? t.final.ingots : 0);
     const shards = won ? t.final.shards : Number(run.cleared >= t.lossFloorShards);
     const materials = won ? t.final.materials : 0;
-    const pick = settleShardPick && run.squad.some((u) => u.id === settleShardPick) ? settleShardPick : run.squad[0]?.id;
+    const localSquad = run.squad.filter((u) => !u.borrowedFrom);
+    const pick = settleShardPick && localSquad.some((u) => u.id === settleShardPick) ? settleShardPick : localSquad[0]?.id;
     html += `<div class="card" id="exp-panel" style="text-align:center">
       <div class="${won ? 'win' : 'lose'}">${won ? '历练通关' : '历练结束'}</div>
       <p class="muted">走完 ${run.cleared} 层 · 结算：铜钱 +${fmt(coins)} · 元宝 +${ingots}${shards ? ` · 碎片 +${shards}` : ''}${materials ? ` · 神兵材料 +${materials}` : ''} · 神兵碎片 +${run.phase === 'won' ? ARTIFACT.drops.expeditionWin : ARTIFACT.drops.expeditionLoss}</p>
-      ${shards ? `<div class="muted">碎片给谁：</div><div class="row wrap" style="justify-content:center;margin:8px 0">${run.squad.map((u) => `<button class="btn small ${pick === u.id ? '' : 'ghost'}" data-action="exp-shard-pick" data-id="${u.id}">${esc(u.name)}</button>`).join('')}</div>` : ''}
+      ${shards ? `<div class="muted">碎片给谁：</div><div class="row wrap" style="justify-content:center;margin:8px 0">${localSquad.map((u) => `<button class="btn small ${pick === u.id ? '' : 'ghost'}" data-action="exp-shard-pick" data-id="${u.id}">${esc(u.name)}</button>`).join('')}</div>` : ''}
       <div class="row" style="justify-content:center"><button class="btn" data-action="exp-settle" style="flex:1;padding:14px">领取结算</button></div></div>`;
   }
   return html;
@@ -1425,7 +1493,8 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
-<b>v${GAME_VERSION} 天赋命格</b>：通关 6-6 后开放——每名武将可在详情里三选一命格，也可以不选：攻·破阵（攻击 +2%、生命 −2.5%）、防·守势（生命 +3.5%、防御 +1%、攻击 −2%）、技（速度 +2%、攻击 −2%，再按技能类型给单点/范围/治疗技能系数 +4.5%~5%，名字随技能变点破/连策/回春）。首次免费选，换想法花 2,400 铜钱重置再选（会先确认，不重复扣费）；没有默认必选，按阵容里的活儿选。命格跟武将本人走，无损换将不交换、阵容预设共用当前命格。老存档默认未选。存档升 v23。<br/>
+<b>v${GAME_VERSION} 好友模拟</b>：通关 4-8 后开放——与风云榜同一批 36 位江湖人物交友（初始 3 位，每日最多加 2 位、上限 12 位，加了不能删，挑招牌将合用的）。每天至少一位好友送 2 体力，昨天赠过的人可能回赠一封（最多 2 封/4 体力，未领不累积，一键领取，溢出进储备）；你每天可免费赠 2 位好友（不扣你的体力）。历练开局前可借好友招牌将助战（每日 1 次，替换一名已上阵武将、最高 2 星，敌军按借前原阵缩放；客将不参加缘分/合击、不进图鉴，助战局不记历练与合击成就，碎片只给自己的武将）——缺治疗或前排时再借，完整阵容硬借未必划算，不借完全一样。固定标注「单机模拟 · 非真实玩家」：不联网、不聊天、不亮红点。大厅「江湖新事」与「更多」有入口。老存档默认无好友状态。存档升 v24。<br/>
+<b>v1.6.3 天赋命格</b>：通关 6-6 后开放——每名武将可在详情里三选一命格，也可以不选：攻·破阵（攻击 +2%、生命 −2.5%）、防·守势（生命 +3.5%、防御 +1%、攻击 −2%）、技（速度 +2%、攻击 −2%，再按技能类型给单点/范围/治疗技能系数 +4.5%~5%，名字随技能变点破/连策/回春）。首次免费选，换想法花 2,400 铜钱重置再选（会先确认，不重复扣费）；没有默认必选，按阵容里的活儿选。命格跟武将本人走，无损换将不交换、阵容预设共用当前命格。老存档默认未选。存档升 v23。<br/>
 <b>v1.6.2 装备洗练</b>：通关 4-8 后开放——在武将详情点任意装备（穿戴或背包）即可洗练，每次 4 神兵材料 + 1,800 铜钱，随机出一条非主属性副词条（攻击/生命/防御/速度，品质越高上限越高，红装单件至多 +3%、速度 +1.35%）。先出预览再二选一：采用新词条或保留旧词条（保留不退本次材料，旧词条决议前一直生效），关掉弹窗预览也不会丢；待选时不能分解或新锁定。第 12 次保底可任选一项直接满值，拒绝保底不浪费资格，进度跟着这件装备走。洗练与神兵升级共用神兵材料，首条够用就可收手。老存档装备原样保留。存档升 v22。<br/>
 <b>v1.6.1 竞技场后期衔接</b>：修竞技场最高档的入门对手——「铁羽玄旗」原为双前排+群疗+三星质变的强阵，面板战力看着最低、实战却比中位对手更难打，零氪后期选它反而持续掉分。现调为 20–22 级全二星（中高位两队不变，仍是三星/四星强阵），竞技页标为「进阶试锋」，想稳段位可先挑战这一队；三队都显示面板战力与星级。若挑战时阵容战力已换档，会提示重新选择且不扣次数。积分、奖励、段位与存档均不变。<br/>
 <b>v1.6.0 江湖风云榜</b>：新增 AI 玩家生态三榜——与讨伐首领同一批 36 位江湖人物（桥下半壶、霜瓦客等），随开档天数各自成长、擅长不同，战力/试炼塔/竞技三榜分开排，你的阵容战力、塔层与竞技积分实时插入名次，页面明示还差多少超过谁。固定标注「单机模拟 · 非真实玩家」：不联网、无奖励、无红点、不用打榜，竞技榜人物只标参考流派不可约战。大厅「江湖新事」与「更多」有入口。老存档直接按开档年龄看榜。存档升 v21。<br/>
@@ -2614,6 +2683,46 @@ app.addEventListener('click', (e) => {
       }
       break;
 
+    case 'friend-add': {
+      const [fid, fdate] = id.split(':');
+      const r = addFriend(save, fid, fdate);
+      if (!r.ok) { toast(FRIEND_REASON[r.reason] ?? r.reason); render(); break; }
+      persist(); render(); toast('已加为好友，今天起可赠体力、历练借将');
+      break;
+    }
+    case 'friend-send': {
+      const [fid, fdate] = id.split(':');
+      const r = sendFriendStamina(save, fid, fdate);
+      if (!r.ok) { toast(FRIEND_REASON[r.reason] ?? r.reason); render(); break; }
+      persist(); render(); toast('已赠体力（不扣你的体力），他明天可能回赠');
+      break;
+    }
+    case 'friend-claim-all': {
+      const r = claimFriendStamina(save, id);
+      if (!r.ok) { toast(FRIEND_REASON[r.reason] ?? r.reason); render(); break; }
+      persist(); render();
+      toast(`好友体力 +${r.value.stamina}（当前槽 +${r.value.activeAdded}${r.value.reserveAdded ? `、储备 +${r.value.reserveAdded}` : ''}）`);
+      break;
+    }
+    case 'friend-assist': {
+      friendAssistPick = { id, slot: friendAssistPick?.id === id ? friendAssistPick.slot : null };
+      if (!(tab === 'campaign' && sub === 'expedition')) navigate('campaign', 'expedition');
+      render();
+      break;
+    }
+    case 'friend-assist-slot':
+      if (friendAssistPick) friendAssistPick = { ...friendAssistPick, slot: Number(id) };
+      render();
+      break;
+    case 'friend-assist-clear': friendAssistPick = null; render(); break;
+    case 'exp-start-friend': {
+      const [fid, slot, fdate] = id.split(':');
+      const r = startFriendlyExpedition(save, (Date.now() % 2147483647) | 0, { id: fid, slot: Number(slot), date: fdate }, Date.now(), vipLevel(save).perks.expeditionExtraEntries);
+      if (!r.ok) { toast(FRIEND_REASON[r.reason] ?? r.reason); render(); break; }
+      save = r.value; settleShardPick = null; friendAssistPick = null; persist(); render();
+      toast('助战历练开始，选第一层路线');
+      break;
+    }
     case 'exp-start': {
       const next = startExpedition(save, (Date.now() % 2147483647) | 0, Date.now(), vipLevel(save).perks.expeditionExtraEntries);
       if (!next) { toast(expeditionLeft() <= 0 ? '今日历练次数用完' : '先布阵上阵武将'); break; }
@@ -2660,7 +2769,7 @@ app.addEventListener('click', (e) => {
     case 'exp-shard-pick': settleShardPick = id; render(); break;
     case 'exp-settle': {
       const run = save.expedition.run;
-      const pick = settleShardPick && run?.squad.some((u) => u.id === settleShardPick) ? settleShardPick : run?.squad[0]?.id;
+      const pick = settleShardPick && run?.squad.some((u) => u.id === settleShardPick && !u.borrowedFrom) ? settleShardPick : run?.squad.find((u) => !u.borrowedFrom)?.id;
       const settled = settleExpedition(save, pick);
       if (!settled) { toast('结算失败'); break; }
       save = settled.save; settleShardPick = null; persist(); render();

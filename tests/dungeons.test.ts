@@ -75,7 +75,7 @@ it('v7/8/9 存档按版本迁移，成就、活跃、Boss、已有副本状态�
   old.shardChoice = 14;
   old.achievements.combos = 55;
   const migrated = migrateSave({...old,version:9});
-  expect(migrated).toMatchObject({...old,version: 23,dungeons:newDungeonState()});
+  expect(migrated).toMatchObject({...old,version: 24,dungeons:newDungeonState()});
   const done = victory(migrated,fight).save;
   expect(importSaveCode(exportSaveCode(done))).toEqual(done);
   expect(migrateSave({...old,version:8}).expedition.materials).toBe(7);

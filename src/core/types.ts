@@ -40,7 +40,7 @@ export interface StageDef {
   firstClear: { coins: number; ingots: number };
 }
 
-export const SAVE_VERSION = 23;
+export const SAVE_VERSION = 24;
 
 export interface SaveData {
   version: number;
@@ -72,6 +72,7 @@ export interface SaveData {
   eliteCleared?: string[];
   arena: import('./arena').ArenaState;
   codex: import('./codex').CodexState;
+  friends: import('./friends').FriendsState | null;
   expedition: import('./expedition').ExpeditionState;
   boss: import('./boss').BossState;
   achievements: import('./achievements').AchievementState;
