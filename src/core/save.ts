@@ -15,6 +15,7 @@ import { SAVE_VERSION, type SaveData } from './types';
 import { migrateHeroEquip, newEquipmentState, restoreEquipmentState, starterEquip } from './equipment';
 import { restoreShopState } from './shop';
 import { restoreGachaHistory } from './gacha-history';
+import { restoreSevenDay } from './seven-day';
 import { restoreStageStars } from './stage-stars';
 
 export const SAVE_KEY = 'sanguo-wuxia-save';
@@ -35,6 +36,7 @@ export function newSave(now = Date.now()): SaveData {
     formation,
     clearedStages: [],
     stageStars: { best: {}, claimedChests: [] },
+    sevenDay: { claimed: [] },
     gacha: { sinceSSR: 0, sinceSR: 0, totalPulls: 0 },
     gachaHistory: [],
     createdAt: now,
@@ -101,6 +103,7 @@ export function migrateSave(raw: unknown): SaveData {
     formation: Array.isArray(data.formation) && data.formation.length === 5 ? data.formation : base.formation,
     clearedStages: data.clearedStages ?? [],
     stageStars: restoreStageStars(data.version >= 14 ? data.stageStars : undefined, data.clearedStages ?? []),
+    sevenDay: data.version >= 16 ? restoreSevenDay(data.sevenDay) : { claimed: [] },
     gacha: { ...base.gacha, ...(data.gacha ?? {}) },
     gachaHistory: data.version >= 15 ? restoreGachaHistory(data.gachaHistory) : [],
     stamina: data.stamina ?? base.stamina,

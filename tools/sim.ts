@@ -15,6 +15,8 @@ import { stageEnemyFormation, playerFormation, runBattle, makeCombatant} from '.
 import { levelUpCost, powerOf} from '../src/core/progression';
 import { mulberry32, type Rng} from '../src/core/rng';
 import { newSave} from '../src/core/save';
+import { playArena } from '../src/core/arena';
+import { claimAllSevenDay, SEVEN_DAY, sevenDayStatus } from '../src/core/seven-day';
 import { DAY_MS, UP_POOL, WEEK_MS } from '../src/core/up-pool';
 import { chapterStarProgress, claimChapterStarChest, recordStageStars } from '../src/core/stage-stars';
 import type { SaveData} from '../src/core/types';
@@ -34,6 +36,10 @@ const WITH_DUNGEONS = process.argv.includes('--with-dungeons');
 const DUNGEON_CEILING = process.argv.includes('--dungeon-ceiling');
 const WITH_DAILIES = WITH_DUNGEONS || process.argv.includes('--with-dailies');
 const WITH_STAGE_STARS = process.argv.includes('--with-stage-stars');
+const SEVEN_DAY_CEILING = process.argv.includes('--seven-day-ceiling');
+const SEVEN_DAY_REWARDS = process.argv.includes('--with-seven-day');
+const SEVEN_DAY_SCENARIO = SEVEN_DAY_CEILING || SEVEN_DAY_REWARDS || process.argv.includes('--seven-day-baseline');
+const arenaGoalDay = SEVEN_DAY.goals.find((goal) => goal.metric === 'arenaMatches')?.day;
 const PAIRED_ECONOMY = process.argv.includes('--paired-economy');
 const { players: PLAYERS, days: DAYS, enhancementMinLevel: ENHANCE_AT, enhancementTarget: ENHANCE_TARGET, seedBase: SEED_BASE } = BALANCE.simAssumptions;
 
@@ -84,8 +90,8 @@ const first =!save.clearedStages.includes(stage.id);
 save.coins += stage.rewards.coins + (first? stage.firstClear.coins: 0);
 save.ingots += stage.rewards.ingots + (first? stage.firstClear.ingots: 0);
 if (first) save.clearedStages.push(stage.id);
+if (WITH_STAGE_STARS || SEVEN_DAY_SCENARIO) recordStageStars(save, stage.id, result);
 if (WITH_STAGE_STARS) {
-  recordStageStars(save, stage.id, result);
   for (const tier of chapterStarProgress(save, stage.chapter).chests)
     if (tier.claimable) claimChapterStarChest(save, stage.chapter, tier.id);
 }
@@ -170,17 +176,19 @@ function simulate(buyMax: boolean) {
   let chapter4EntryCount = 0;
   const day7Power: number[] = [];
   const day7SSR: number[] = [];
+  let sevenDayEligible = 0;
   for (let p = 0; p < PLAYERS; p++) {
     const rng = mulberry32(SEED_BASE + p);
     // 掉落/礼包装备/强化暴击用独立随机流，不扰动抽卡与战斗的基线随机流
     const dropRng = mulberry32((SEED_BASE + p) ^ 0x9e3779b9);
     let focus: ReturnType<typeof focusArtifact> = null;
-    const save = newSave(0);
+    const save = newSave(SEVEN_DAY_SCENARIO ? simStart : 0);
     let nextStage = 0;
     for (let day = 1; day <= DAYS; day++) {
       const now = simStart + (day - 1) * DAY_MS;
       const signIn = DAILY.signInRewards[(day - 1) % DAILY.signInRewards.length] as Partial<Reward>;
       grant(save, { coins: signIn.coins ?? 0, ingots: signIn.ingots ?? 0 });
+      if (SEVEN_DAY_SCENARIO) save.signIn.totalDays++;
       if (buyMax) buyDailyMax(save, day, dropRng);
       else save.ingots += BALANCE.simAssumptions.f2pDailyIngots;
       spend(save, rng, dropRng, now);
@@ -252,6 +260,18 @@ function simulate(buyMax: boolean) {
         const claimed = claimAchievement(save, item.id)!;
         Object.assign(save, claimed.save);
       }
+      if (SEVEN_DAY_SCENARIO && day === arenaGoalDay) {
+        const arena = playArena({ ...save, formation: bestFormation(save) }, now, SEED_BASE + p * 101);
+        if (arena.ok) Object.assign(save, arena.save);
+      }
+      if (SEVEN_DAY_SCENARIO && day <= SEVEN_DAY.windowDays) {
+        if (SEVEN_DAY_CEILING) {
+          // 预算压力：按最早解锁日期发满，不抬高玩家存档进度。
+          for (const goal of SEVEN_DAY.goals) if (goal.day === day) applyReward(save, goal.reward);
+          if (day === SEVEN_DAY.windowDays) applyReward(save, SEVEN_DAY.grandPrize.reward);
+        } else if (SEVEN_DAY_REWARDS) claimAllSevenDay(save, now);
+        if (day === SEVEN_DAY.windowDays && sevenDayStatus(save, now).goals.every((goal) => goal.completed)) sevenDayEligible++;
+      }
       if (day === 7) {
         day7Power.push(teamPower(save));
         day7SSR.push(Object.keys(save.heroes).filter((id) => heroDef(id).rarity === 'SSR').length);
@@ -267,6 +287,7 @@ function simulate(buyMax: boolean) {
     chapters: [...stats].map(([chapter, days]) => ({
       chapter, medianDay: median(days, PLAYERS), rate: Math.round(days.length / PLAYERS * 100),
     })),
+    sevenDayEligible,
     day7Power: median(day7Power),
     day7SSR: median(day7SSR),
     expansion: [...stageDays].map(([id, days]) => ({id, medianDay: median(days, PLAYERS), rate: Math.round(days.length / PLAYERS * 100)})),
@@ -278,10 +299,15 @@ function simulate(buyMax: boolean) {
 if (WITH_TRAINING) console.log('[新增养成实跑] 空余体力打神兵/技能书本，实算锻造、升星和技能，战斗吃加成。');
 if (WITH_DUNGEONS) console.log(DUNGEON_CEILING ? '[材料本经济压力] 每日全胜打满、不扣体力。' : '[材料本替代] 有空余扫荡时换一场材料本。');
 if (WITH_DAILIES) console.log('[活跃奖励压力测试] 每天领满宝箱，另外领取达成的成就。');
+if (SEVEN_DAY_SCENARIO) console.log(
+  `[七日] 双方同样签到/记录主线星级/第 ${arenaGoalDay} 日打一场竞技；` +
+  (SEVEN_DAY_CEILING ? '按最早解锁日给全量预算' : SEVEN_DAY_REWARDS ? '按实战进度领取' : '不领取七日奖基线')
+);
 for (const buyMax of [false, true]) {
   const r = simulate(buyMax);
   console.log(`\n[${buyMax ? '每天买满限购（模拟）' : '不充值'}] ${PLAYERS} 人 × ${DAYS} 天`);
   r.chapters.forEach((c) => console.log(` 第 ${c.chapter} 章：中位第 ${c.medianDay ?? ('>' + DAYS)} 天推完（${DAYS} 天内完成率 ${c.rate}%）`));
+  if (SEVEN_DAY_SCENARIO) console.log(` 七日所有目标达成：${r.sevenDayEligible}/${PLAYERS}（模型不额外回刷）`);
   if (buyMax) console.log(` 第 6 章逐关 ${DAYS} 天口径：${r.expansion.filter((s) => s.id.startsWith('6-')).map((s) => `${s.id}=${s.rate}%`).join(' / ')}`);
   console.log(` 第 4 章首关：${DAYS} 天内进入并打过比例 ${r.chapter4EntryRate}%`);
   console.log(` 第 7 天（全体 ${r.day7N} 人）：战力中位 ${r.day7Power}，SSR 中位 ${r.day7SSR}`);

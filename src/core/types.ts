@@ -38,7 +38,7 @@ export interface StageDef {
   firstClear: { coins: number; ingots: number };
 }
 
-export const SAVE_VERSION = 15;
+export const SAVE_VERSION = 16;
 
 export interface SaveData {
   version: number;
@@ -49,6 +49,7 @@ export interface SaveData {
   formation: (string | null)[];
   clearedStages: string[];
   stageStars: import('./stage-stars').StageStarProgress;
+  sevenDay: import('./seven-day').SevenDayProgress;
   gacha: { sinceSSR: number; sinceSR: number; totalPulls: number };
   /** 最近的招募记录，存档按抽取顺序保存，读接口逆序。 */
   gachaHistory: import('./gacha-history').GachaHistoryEntry[];
