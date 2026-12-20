@@ -1,6 +1,7 @@
 {
   "enhanceCostBase": 300,
   "enhanceCostExponent": 1.4,
+  "enhancePriority": { "weapon": 4, "accessory": 3, "armor": 2, "boots": 1 },
   "crit": {
     "chance": 0.15,
     "extraLevels": 1,

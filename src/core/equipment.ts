@@ -12,6 +12,7 @@ export interface EquipPiece {
   quality: QualityId;
   setId: string;
   nameIdx: number;
+  locked?: boolean;
 }
 export interface BagItem extends EquipPiece {
   uid: string;
@@ -121,7 +122,7 @@ export function migrateHeroEquip(hero: OwnedHero): Record<string, EquipPiece> {
     if (value && typeof value === 'object') {
       const p = value as EquipPiece;
       if (qualityDef(p.quality) && Number.isInteger(p.level) && setDef(p.setId)) {
-        out[slot.id] = { level: Math.max(0, Math.min(p.level, qualityDef(p.quality).maxLevel)), quality: p.quality, setId: p.setId, nameIdx: p.nameIdx ?? 0 };
+        out[slot.id] = { level: Math.max(0, Math.min(p.level, qualityDef(p.quality).maxLevel)), quality: p.quality, setId: p.setId, nameIdx: p.nameIdx ?? 0, ...(p.locked === true ? {locked:true} : {}) };
         continue;
       }
     }
@@ -145,6 +146,7 @@ export function restoreEquipmentState(value: unknown): EquipmentState {
       slot: it.slot,
       level: Math.max(0, Math.min(Math.floor(it.level ?? 0), qualityDef(it.quality).maxLevel)),
       quality: it.quality, setId: it.setId, nameIdx: it.nameIdx ?? 0,
+      ...(it.locked === true ? {locked:true} : {}),
     });
   }
   const nextUid = Number.isInteger(state.nextUid) && (state.nextUid as number) > bag.length ? (state.nextUid as number) : bag.length + 1;
@@ -209,15 +211,16 @@ export function equipBest(save: SaveData, heroId: string): number {
   let changed = 0;
   for (const slot of config.slots) {
     const worn = hero.equip[slot.id];
+    if (worn?.locked) continue;
     let best: BagItem | null = null;
     for (const item of state.bag) {
-      if (item.slot !== slot.id) continue;
+      if (item.slot !== slot.id || item.locked) continue;
       if (!best || pieceScore(slot.id, item) > pieceScore(slot.id, best)) best = item;
     }
     if (best && (!worn || pieceScore(slot.id, best) > pieceScore(slot.id, worn))) {
       state.bag = state.bag.filter((i) => i.uid !== best!.uid);
       if (worn) addToBag(save, { ...worn, uid: '', slot: slot.id });
-      hero.equip[slot.id] = { level: best.level, quality: best.quality, setId: best.setId, nameIdx: best.nameIdx };
+      hero.equip[slot.id] = { level: best.level, quality: best.quality, setId: best.setId, nameIdx: best.nameIdx, ...(best.locked ? {locked:true} : {}) };
       changed++;
     }
   }
@@ -234,7 +237,7 @@ export function equipFromBag(save: SaveData, heroId: string, uid: string): boole
   const worn = hero.equip[item.slot];
   state.bag = state.bag.filter((i) => i.uid !== uid);
   if (worn) addToBag(save, { ...worn, uid: '', slot: item.slot });
-  hero.equip[item.slot] = { level: item.level, quality: item.quality, setId: item.setId, nameIdx: item.nameIdx };
+  hero.equip[item.slot] = { level: item.level, quality: item.quality, setId: item.setId, nameIdx: item.nameIdx, ...(item.locked ? {locked:true} : {}) };
   return true;
 }
 
@@ -250,7 +253,7 @@ export function unequip(save: SaveData, heroId: string, slot: string): boolean {
 export function dismantle(save: SaveData, uid: string): number {
   const state = equipmentState(save);
   const item = state.bag.find((i) => i.uid === uid);
-  if (!item) return 0;
+  if (!item || item.locked) return 0;
   state.bag = state.bag.filter((i) => i.uid !== uid);
   const coins = qualityDef(item.quality).dismantleCoins + item.level * 100;
   save.coins += coins;
@@ -260,7 +263,7 @@ export function dismantle(save: SaveData, uid: string): number {
 /** 一键分解背包里绿/蓝装，返回 {件数, 铜钱}。 */
 export function dismantleLow(save: SaveData): { count: number; coins: number } {
   const state = equipmentState(save);
-  const low = state.bag.filter((i) => i.quality === 'green' || i.quality === 'blue');
+  const low = state.bag.filter((i) => !i.locked && (i.quality === 'green' || i.quality === 'blue'));
   let coins = 0;
   for (const item of low) coins += dismantle(save, item.uid);
   return { count: low.length, coins };
@@ -291,21 +294,22 @@ export function enhancePiece(save: SaveData, heroId: string, slot: string, rng: 
   return { ok: true, cost, fromLevel, toLevel: piece.level, critLevels: piece.level - fromLevel - 1 };
 }
 
-/** 一键强化：四件轮流强化最便宜的下一级，直到铜钱不够或全满。 */
+/** 一键强化：优先选择买得起的最高权重槽；未达到该槽上限前不平均分配。 */
 export function enhanceAll(save: SaveData, heroId: string, rng: Rng): { times: number; levels: number; crits: number; cost: number } {
   const hero = save.heroes[heroId];
   const summary = { times: 0, levels: 0, crits: 0, cost: 0 };
   if (!hero?.equip) return summary;
   for (;;) {
     let bestSlot: string | null = null;
-    let bestCost = Infinity;
+    let bestPriority = -Infinity;
     for (const slot of config.slots) {
       const piece = hero.equip[slot.id];
       if (!piece) continue;
       const cost = enhanceCostFor(piece);
-      if (cost !== null && cost < bestCost) { bestCost = cost; bestSlot = slot.id; }
+      const priority = (config.enhancePriority as Record<string, number>)[slot.id] ?? 0;
+      if (cost !== null && save.coins >= cost && priority > bestPriority) { bestPriority = priority; bestSlot = slot.id; }
     }
-    if (!bestSlot || save.coins < bestCost) break;
+    if (!bestSlot) break;
     const r = enhancePiece(save, heroId, bestSlot, rng);
     if (!r.ok) break;
     summary.times++;
@@ -314,4 +318,20 @@ export function enhanceAll(save: SaveData, heroId: string, rng: Rng): { times: n
     summary.cost += r.cost;
   }
   return summary;
+}
+
+
+export interface BagFilter { slot?: string; quality?: QualityId; locked?: boolean; }
+export function filterBag(save: Pick<SaveData,'equipment'>, filter: BagFilter = {}): BagItem[] {
+  return (save.equipment?.bag ?? []).filter(i => (!filter.slot || i.slot === filter.slot)
+    && (!filter.quality || i.quality === filter.quality)
+    && (filter.locked === undefined || (i.locked === true) === filter.locked))
+    .map(i=>({...i}));
+}
+export function setGearLock(save:SaveData, target:{uid:string}|{heroId:string;slot:string}, locked:boolean):boolean {
+  const item='uid' in target?save.equipment?.bag.find(i=>i.uid===target.uid):save.heroes[target.heroId]?.equip?.[target.slot];
+  if(!item)return false;
+  if(locked)item.locked=true;
+  else delete item.locked;
+  return true;
 }
