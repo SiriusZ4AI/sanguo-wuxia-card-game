@@ -1,3 +1,4 @@
+import { trainingLoot } from './skills';
 import config from '../../config/dungeons.json';
 import { getHighestClearedChapter, recordAchievementBattle } from './achievements';
 import { enemyFormation, playerFormation, runBattle } from './battle';
@@ -12,6 +13,12 @@ export const DUNGEONS = config;
 type Dungeon = typeof config.dungeons[number];
 export interface DungeonProgress { date: string; used: Record<string, number>; cleared: Record<string, string[]>; trainingCredits: number }
 export function newDungeonState(): DungeonProgress { return { date: '', used: {}, cleared: {}, trainingCredits: 0 }; }
+
+export function dungeonTierReward(dungeonId: string, tier: Dungeon['tiers'][number]) {
+  const loot = trainingLoot(dungeonId, tier.id);
+  return { ...tier.reward, skillBooks: loot.skillBooks, artifactShards: loot.artifactShards,
+    artifactMaterials: loot.artifactMaterials || tier.reward.artifactMaterials };
+}
 
 function current(s: DungeonProgress, date: string): DungeonProgress {
   return s.date >= date ? s : { ...s, date, used: {} };
@@ -35,7 +42,7 @@ export function dungeonState(save: SaveData, now = Date.now()) {
     tiers: d.tiers.map(t => {
       const cleared = (progress.cleared[d.id] ?? []).includes(t.id);
       const unlocked = chapter >= t.unlockChapter;
-      return { ...t, cleared, unlocked, sweepable: unlocked && cleared };
+      return { ...t, reward: dungeonTierReward(d.id, t), cleared, unlocked, sweepable: unlocked && cleared };
     })
   })) };
 }

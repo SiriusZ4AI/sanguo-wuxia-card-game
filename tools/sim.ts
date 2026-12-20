@@ -1,5 +1,8 @@
+import { applyReward } from '../src/core/daily';
+import { ARTIFACT } from '../src/core/artifact';
+import { focusArtifact, upgradeFocus } from './material-ledger';
 import { getHighestClearedChapter } from '../src/core/achievements';
-import { DUNGEONS, dungeonVipBenefits } from '../src/core/dungeons';
+import { DUNGEONS, dungeonTierReward, dungeonVipBenefits } from '../src/core/dungeons';
 import { EXPEDITION } from '../src/core/expedition';
 import { achievementProgress, claimAchievement, recordAchievementBattle } from '../src/core/achievements';
 import { ACTIVITY } from '../src/core/activity';
@@ -7,7 +10,7 @@ import IDLE from '../config/idle.json';
 /** 固定种子：不充值 vs 按商城配置买满（假钱）。 */
 import { BALANCE, DAILY, EQUIPMENT, GACHA, STAGES, heroDef} from '../src/core/data';
 import { pull} from '../src/core/gacha';
-import { enemyFormation, playerFormation, runBattle} from '../src/core/battle';
+import { stageEnemyFormation, playerFormation, runBattle} from '../src/core/battle';
 import { levelUpCost, powerOf} from '../src/core/progression';
 import { mulberry32, type Rng} from '../src/core/rng';
 import { newSave} from '../src/core/save';
@@ -18,6 +21,8 @@ import { equipBest, enhanceCostFor, enhancePiece, rollDrop } from '../src/core/e
 import { claimCumulative, cumulativeStatus, grantReward, shopState, vipLevel } from '../src/core/shop';
 
 declare const process: { argv: string[] };
+const TRAINING_MAX = process.argv.includes('--all-training');
+const WITH_TRAINING = !process.argv.includes('--legacy-economy');
 const WITH_DUNGEONS = process.argv.includes('--with-dungeons');
 const DUNGEON_CEILING = process.argv.includes('--dungeon-ceiling');
 const WITH_DAILIES = WITH_DUNGEONS || process.argv.includes('--with-dailies');
@@ -63,7 +68,7 @@ function tryStage(save: SaveData, stageIdx: number, rng: Rng, dropRng: Rng): boo
 const stage = STAGES[stageIdx];
 const formation = bestFormation(save);
 const player = playerFormation({ formation, heroes: save.heroes, artifacts: save.artifacts });
-const result = runBattle(player, enemyFormation(stage.enemies, stage.enemyLevel), rng);
+const result = runBattle(player, stageEnemyFormation(stage), rng);
 if (WITH_DAILIES) save.achievements = recordAchievementBattle(save, result).achievements;
 if (result.win) {
 const first =!save.clearedStages.includes(stage.id);
@@ -155,6 +160,7 @@ function simulate(buyMax: boolean) {
     const rng = mulberry32(SEED_BASE + p);
     // 掉落/礼包装备/强化暴击用独立随机流，不扰动抽卡与战斗的基线随机流
     const dropRng = mulberry32((SEED_BASE + p) ^ 0x9e3779b9);
+    let focus: ReturnType<typeof focusArtifact> = null;
     const save = newSave(0);
     let nextStage = 0;
     for (let day = 1; day <= DAYS; day++) {
@@ -169,6 +175,7 @@ function simulate(buyMax: boolean) {
         const stageRng = PAIRED_ECONOMY ? mulberry32(SEED_BASE + p * 100000 + day * 100 + nextStage) : rng;
         if (!tryStage(save, nextStage, stageRng, dropRng)) break;
         const stage = STAGES[nextStage++];
+        if (WITH_TRAINING) applyReward(save,{artifactShards:ARTIFACT.drops.stageFirstClear});
         const { chapter } = stage;
         stageDays.get(stage.id)?.push(day);
         if (STAGES[nextStage]?.chapter !== chapter) {
@@ -190,6 +197,18 @@ function simulate(buyMax: boolean) {
             r.artifactMaterials * EXPEDITION.settlement.materialCopperValue;
           grant(save,{coins,ingots:0},DUNGEON_CEILING ? vip.dailyLimit : 1);
         }
+      }
+      if (WITH_TRAINING && runs > 0) {
+        const chapter = getHighestClearedChapter(save.clearedStages);
+        const wanted = DUNGEONS.dungeons.filter(d => d.id === 'training' || d.id === 'artifact');
+        const limit = Math.min(TRAINING_MAX ? DUNGEONS.dailyAttempts : 1, Math.floor(runs / wanted.length));
+        for (const d of wanted) {
+          const tier = [...d.tiers].reverse().find(t => chapter >= t.unlockChapter)!;
+          for(let j=0;j<limit;j++) applyReward(save,dungeonTierReward(d.id,tier));
+          runs -= limit;
+        }
+        focus ??= focusArtifact(save,bestFormation(save).filter((id):id is string=>!!id));
+        if(focus) upgradeFocus(save,focus);
       }
       if (runs > 0 && nextStage > 0) {
         // 已通关扫荡必定发放重复奖励，不能用重新模拟战斗代替。VIP 扫荡加成与扫荡掉装入模。
@@ -230,6 +249,7 @@ function simulate(buyMax: boolean) {
   };
 }
 
+if (WITH_TRAINING) console.log('[新增养成实跑] 空余体力打神兵/技能书本，实算锻造、升星和技能，战斗吃加成。');
 if (WITH_DUNGEONS) console.log(DUNGEON_CEILING ? '[材料本经济压力] 每日全胜打满、不扣体力。' : '[材料本替代] 有空余扫荡时换一场材料本。');
 if (WITH_DAILIES) console.log('[活跃奖励压力测试] 每天领满宝箱，另外领取达成的成就。');
 for (const buyMax of [false, true]) {

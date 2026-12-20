@@ -1,9 +1,10 @@
+import { trainingSkillBonus } from './skills';
 import { BALANCE, DAILY, heroDef } from './data';
 import { bondBonuses } from './bonds';
 import { starOf } from './stars';
 import { applyArtifactAndAwakening, artifactBonuses, artifactSkillBonus } from './artifact';
 import { awakeningBonuses } from './awakening';
-import type { SaveData } from './types';
+import type { SaveData, StageDef } from './types';
 import { statsAt} from './progression';
 import { comboMembers, troopForRole, troopMultiplier, TACTICS, type Troop } from './tactics';
 import { pick, type Rng} from './rng';
@@ -82,7 +83,7 @@ export function playerFormation(save: Pick<SaveData, 'formation' | 'heroes' | 'a
     fighter.speed = boosted.speed;
     fighter.maxHp = boosted.hp;
     fighter.hp = boosted.hp;
-    fighter.skillMultiplier *= 1 + awakeningBonuses(hero).skill + artifactSkillBonus(save.artifacts, id);
+    fighter.skillMultiplier *= 1 + awakeningBonuses(hero).skill + artifactSkillBonus(save.artifacts, id) + trainingSkillBonus(hero);
     const boost = bonuses.get(id);
     if (boost) {
       fighter.atk = Math.round(fighter.atk * (1 + (boost.atk ?? 0)));
@@ -99,6 +100,11 @@ export function enemyFormation(ids: string[], level: number): Combatant[] {
 const frontRoles = new Set(['坦克', '猛将']);
 const sorted = [...ids].sort((a, b) => Number(frontRoles.has(heroDef(b).role)) - Number(frontRoles.has(heroDef(a).role)));
 return sorted.map((id, i) => makeCombatant(id, level, 'enemy', i));
+}
+
+export function stageEnemyFormation(stage: StageDef): Combatant[] {
+  const enemy = enemyFormation(stage.enemies, stage.enemyGrowthLevel ?? stage.enemyLevel);
+  return stage.enemyGrowthLevel === undefined ? enemy : enemy.map(c => ({ ...c, level: stage.enemyLevel }));
 }
 
 const alive = (team: Combatant[]) => team.filter((c) => c.hp > 0);
