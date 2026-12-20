@@ -1,3 +1,4 @@
+import { BASE_SKILL_LEVEL, MAX_SKILL_LEVEL } from './skills';
 import { newDungeonState, restoreDungeonState } from './dungeons';
 import { newActivityState, restoreActivityState } from './activity';
 import { newAchievementState, restoreAchievementState } from './achievements';
@@ -49,6 +50,7 @@ export function newSave(now = Date.now()): SaveData {
     shardChoice: 0,
     equipment: newEquipmentState(),
     artifactShards: 0,
+    skillBooks: 0,
   };
 }
 
@@ -105,6 +107,11 @@ export function migrateSave(raw: unknown): SaveData {
     artifactShards: typeof data.artifactShards === 'number' && data.artifactShards >= 0
       ? Math.floor(data.artifactShards)
       : Object.keys(data.heroes ?? {}).length * 10,
+    skillBooks: (() => {
+      const books = data.skillBooks ?? 0;
+      if (!Number.isSafeInteger(books) || books < 0) throw new Error('技能书存档无效');
+      return books;
+    })(),
     shop: restoreShopState(data.shop),
   } as SaveData;
 }

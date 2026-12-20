@@ -15,7 +15,7 @@ import * as artifactModule from './core/artifact';
 import { ARTIFACT, artifactBonuses, artifactForgeCost, artifactGradeCost, artifactSkillBonus, artifactStarCost, artifactUpgradeCost, availableArtifacts, equipArtifact, forgeArtifact, gradeUpArtifact, isArtifactOwned, starUpArtifact, upgradeArtifact } from './core/artifact';
 import { artifactIcon, curAmount, curIcon } from './icons';
 import { pull, type PullResult} from './core/gacha';
-import { enemyFormation, makeCombatant, playerFormation, runBattle, type BattleResult } from './core/battle';
+import { enemyFormation, stageEnemyFormation, makeCombatant, playerFormation, runBattle, type BattleResult } from './core/battle';
 import { levelUpCost, levelUpCostTo, powerOf, statsAt } from './core/progression';
 import { EQUIPMENT as GEAR, dismantle, dismantleLow, enhanceAll, enhanceCostFor, enhancePiece, equipBest, equipFromBag, grantEquipment, pieceBonus, pieceName, pieceScore, qualityDef, rollDrop, setStatus, starterEquip, unequip, type BagItem, type EquipPiece } from './core/equipment';
 import { mulberry32} from './core/rng';
@@ -1189,7 +1189,7 @@ function challenge(stage: StageDef) {
     const aShards = (first ? ARTIFACT.drops.stageFirstClear : 0) + (Math.random() < ARTIFACT.drops.stageChance ? ARTIFACT.drops.stageAmount : 0);
     save.artifactShards = (save.artifactShards ?? 0) + aShards;
     return `${first ? '首通！' : ''}获得 铜钱 +${fmt(coins)} · 元宝 +${ingots}${aShards ? ` · 神兵碎片 +${aShards}` : ''}${drop ? ` · 掉落装备「${pieceName(drop.slot, drop)}」(${qualityDef(drop.quality).name}装，进背包)` : ''}`;
-  }, undefined, undefined, STAGES[STAGES.findIndex((s) => s.id === stage.id) + 1]?.id);
+  }, undefined, stageEnemyFormation(stage), STAGES[STAGES.findIndex((s) => s.id === stage.id) + 1]?.id);
 }
 
 function challengeTower(floorNum: number) {
