@@ -1,3 +1,4 @@
+import { restoreArenaSeason } from './arena-season';
 import { restoreFriends } from './friends';
 import { isTalentBranch, TALENTS } from './talents';
 import { restoreLeaderboardDate } from './ai-leaderboard';
@@ -49,6 +50,7 @@ export function newSave(now = Date.now()): SaveData {
     createdAt: now,
     artifacts: newArtifactState(),
     arena: newArenaState(),
+    arenaSeason: null,
     codex: newCodexState(),
     friends: null,
     expedition: newExpeditionState(),
@@ -110,6 +112,7 @@ export function migrateSave(raw: unknown): SaveData {
         ? { date: (data.arena as { date?: string }).date ?? '', challenges: (data.arena as { usedToday?: number }).usedToday ?? 0,
             points: data.arena.points, wins: 0, losses: 0 }
         : newArenaState(),
+    arenaSeason: data.version >= 25 ? restoreArenaSeason(data.arenaSeason) : null,
     codex: (data.version ?? 0) >= 4 && data.codex ? restoreCodexState(data.codex) : newCodexState(),
     friends: data.version >= 24 ? restoreFriends(data.friends) : null,
     expedition: (data.version ?? 0) >= 5 && data.expedition !== undefined ? restoreExpeditionState(data.expedition) : newExpeditionState(),

@@ -1,3 +1,4 @@
+import { ARENA_SEASON, arenaSeasonStatus, claimArenaSeason } from '../src/core/arena-season';
 import { selectTalent, TALENTS, TALENT_BRANCHES, type TalentBranch } from '../src/core/talents';
 import { REFINEMENT, refinementStatus, settleRefinement, startRefinement } from '../src/core/refinement';
 import { newArenaBalanceAudit } from './arena-balance-audit';
@@ -27,7 +28,7 @@ import { mulberry32, type Rng} from '../src/core/rng';
 import { newSave} from '../src/core/save';
 import { buyMysteryShop, mysteryShopStatus, visitMysteryShop } from '../src/core/mystery-shop';
 import { DAY_MS, UP_POOL, WEEK_MS } from '../src/core/up-pool';
-import { ARENA, playArena } from '../src/core/arena';
+import { ARENA, arenaOpponentChoices, playArena } from '../src/core/arena';
 import { claimAllSevenDay, SEVEN_DAY, sevenDayStatus } from '../src/core/seven-day';
 import { chapterStarProgress, claimChapterStarChest, recordStageStars } from '../src/core/stage-stars';
 import type { SaveData} from '../src/core/types';
@@ -60,6 +61,9 @@ const MYSTERY_SCENARIO = MYSTERY_CEILING || MYSTERY_BUY || process.argv.includes
 const PAIRED_ECONOMY = process.argv.includes('--paired-economy');
 const ARENA_INCOME = process.argv.includes('--arena-income-before') ? 'before' : process.argv.includes('--arena-income-after') ? 'after' : null;
 const CHECK_ARENA_BALANCE = !!ARENA_INCOME || process.argv.includes('--arena-balance-audit');
+const SEASON_CEILING = process.argv.includes('--arena-season-ceiling');
+const SEASON_REWARDS = SEASON_CEILING || process.argv.includes('--with-arena-season');
+const SEASON_PAIRED = SEASON_REWARDS || process.argv.includes('--arena-season-baseline');
 const LEADERBOARD_REPORT = process.argv.includes('--ai-leaderboard-report');
 const BOARD_DAYS = [1, 7, 14, 28];
 const TALENT_PROBE = process.argv.find(arg => arg.startsWith('--talent='))?.slice('--talent='.length);
@@ -237,6 +241,9 @@ function simulate(buyMax: boolean) {
   const weekend = { attempts: 0, wins: 0, skillBooks: 0, shardChoice: 0, artifactShards: 0 };
   let overflowLost = 0, overflowSpent = 0, overflowAtEnd = 0, recycled = 0;
   let passXpAtFirstEnd = 0;
+  const arenaSeason = { receipts: 0, bronze: 0, silver: 0, gold: 0, jade: 0, master: 0,
+    tickets: 0, skillBooks: 0, shardChoice: 0, artifactShards: 0, ingots: 0, wins: 0, matches: 0,
+    dailyCoins: 0, dailyIngots: 0, participants: 0 };
   const mystery = { visible: 0, bought: 0, coins: 0, ingots: 0, tickets: 0, shardChoice: 0, artifactShards: 0, skillBooks: 0, artifactMaterials: 0, stamina: 0 };
   type BoardSample = { rank: number; player: number; middle: number; top: number };
   const boardStats = new Map<number, Record<AiBoard, BoardSample[]>>(BOARD_DAYS.map(d => [d, { power: [], tower: [], arena: [] }]));
@@ -250,11 +257,35 @@ function simulate(buyMax: boolean) {
     let focus: ReturnType<typeof focusArtifact> = null;
     const save = newSave(MYSTERY_SCENARIO ? simStart + p : SEVEN_DAY_SCENARIO ? simStart : 0);
     let nextStage = 0;
+    let seasonEligible = false;
     const signatures = new Set<number>();
     let probeArena = { ...save.arena };
     let probeTower = 0;
     for (let day = 1; day <= DAYS; day++) {
       const now = simStart + (day - 1) * DAY_MS + (MYSTERY_SCENARIO ? p : 0);
+      if (SEASON_PAIRED) {
+        const view = arenaSeasonStatus(save, now);
+        if (view.previous?.claimable) {
+          seasonEligible = true;
+          const rank = view.previous.rank.id as 'bronze' | 'silver' | 'gold' | 'jade' | 'master';
+          // Count a settlement only on Monday, even when the baseline intentionally doesn't claim.
+          if (todayKey(now) === view.season) {
+            arenaSeason.receipts++;
+            arenaSeason[rank]++;
+          }
+          if (SEASON_REWARDS) {
+            const out = claimArenaSeason(save, view.previous.season, now);
+            if (!out.ok) throw new Error(out.reason);
+            Object.assign(save, out.save);
+            const ceiling = ARENA_SEASON.rewards.master;
+            for (const k of ['tickets','skillBooks','shardChoice','artifactShards','ingots'] as const) {
+              const actual = out.reward[k] ?? 0;
+              if (SEASON_CEILING) applyReward(save, { [k]: ceiling[k] - actual }, now);
+              arenaSeason[k] += SEASON_CEILING ? ceiling[k] : actual;
+            }
+          }
+        }
+      }
       const beforePulls = save.gacha.totalPulls;
       let passStages = 0;
       const signIn = DAILY.signInRewards[(day - 1) % DAILY.signInRewards.length] as Partial<Reward>;
@@ -429,6 +460,20 @@ function simulate(buyMax: boolean) {
         const claimed = claimAchievement(save, item.id)!;
         Object.assign(save, claimed.save);
       }
+      if (SEASON_PAIRED && [1, 3, 6].includes(new Date(now).getDay()) && !(SEVEN_DAY_SCENARIO && day === arenaGoalDay)) {
+        const formation = bestFormation(save);
+        const collect = collectionBonus(save);
+        const power = formation.reduce((sum, id) => sum + (id ? powerOf(save.heroes[id], save.artifacts, collect) : 0), 0);
+        const choice = arenaOpponentChoices(power).opponents.sort((a, b) => a.power - b.power)[0].opponent.id;
+        const out = playArena({ ...save, formation }, now, (SEED_BASE ^ Math.imul(p * 64 + day, 16381)) >>> 0, choice, BATTLE_OPTIONS);
+        if (!out.ok) throw new Error(out.reason);
+        const { formation: _, ...settled } = out.save;
+        Object.assign(save, settled);
+        arenaSeason.matches++;
+        arenaSeason.wins += Number(out.result.win);
+        arenaSeason.dailyCoins += out.reward.coins;
+        arenaSeason.dailyIngots += out.reward.ingots;
+      }
       if (SEVEN_DAY_SCENARIO && day === arenaGoalDay) {
         const arena = playArena({ ...save, formation: bestFormation(save) }, now, SEED_BASE + p * 101, undefined, BATTLE_OPTIONS);
         if (arena.ok) Object.assign(save, arena.save);
@@ -472,7 +517,7 @@ function simulate(buyMax: boolean) {
       }
       if (LEADERBOARD_REPORT) {
         const formation = bestFormation(save);
-        const probe = { ...save, createdAt: simStart + p, formation, arena: probeArena };
+        const probe = { ...save, createdAt: Math.min(simStart + p, now), formation, arena: probeArena };
         // Standings probe only; rewards, achievements and daily activity never feed the campaign sim.
         if (getHighestClearedChapter(save.clearedStages) >= TOWER.minClearedChapter) {
           for (let attempt = 0; attempt < 2; attempt++) {
@@ -513,6 +558,7 @@ function simulate(buyMax: boolean) {
         day7SSR.push(Object.keys(save.heroes).filter((id) => heroDef(id).rarity === 'SSR').length);
       }
     }
+    if (seasonEligible) arenaSeason.participants++;
     if (save.clearedStages.includes(REFINEMENT.unlockStage)) refine.reached++;
     if (OVERFLOW_SIM) overflowAtEnd += save.staminaReserve;
     if (signatures.has(3)) castThree++;
@@ -544,7 +590,7 @@ function simulate(buyMax: boolean) {
       chapter, medianDay: median(days, PLAYERS), rate: Math.round(days.length / PLAYERS * 100),
     })),
     hasThreeStars, hasFiveStars, castThree, castFive, overflowLost, overflowSpent, overflowAtEnd, recycled,
-    sevenDayEligible, weekend, refine, talentReached, talentSelections,
+    sevenDayEligible, weekend, arenaSeason, refine, talentReached, talentSelections,
     talentPower: Object.fromEntries(talentModes.map(mode => {
       const sample = talentDelta[mode];
       return [mode, { n: sample.length, median: median(sample)?.toFixed(2), min: sample.length ? Math.min(...sample).toFixed(2) : null, max: sample.length ? Math.max(...sample).toFixed(2) : null }];
@@ -579,6 +625,7 @@ if (MYSTERY_SCENARIO) console.log(MYSTERY_BUY
   : MYSTERY_CEILING ? '[神秘商店] 全货架供给上限，全部发放且不扣款，仅作压力边界。'
   : '[神秘商店] 同种子同货架，不购买基线。');
 if (SIGNATURE_STAR_STRESS) console.log(`[星级压力] 第 ${STRESS_THREE_DAY} 天主线出战主力最低三星，第 ${STRESS_FIVE_DAY} 天 1/3 号位最低五星；原生星级不动。`);
+if (SEASON_PAIRED) console.log(`[竞技周结算] 周一/三/六各实打一场；七日任务当天若重合则共用该场；${SEASON_CEILING ? '同资格统一补到宗师奖（供给上限）' : SEASON_REWARDS ? '领取周奖' : '只结算不领取周奖'}。`);
 for (const buyMax of [false, true]) {
   const r = simulate(buyMax);
   console.log(`\n[${buyMax ? '每天买满限购（模拟）' : '不充值'}] ${PLAYERS} 人 × ${DAYS} 天`);
@@ -588,6 +635,7 @@ for (const buyMax of [false, true]) {
   console.log(` 天赋（${TALENT_PROBE ?? '不选基线'}）：开放 ${r.talentReached}/${PLAYERS}，实际选 ${r.talentSelections}；五人同阵战力差% ${JSON.stringify(r.talentPower)}`);
   if (WITH_REFINEMENT) console.log(` 洗练：开放 ${r.refine.reached}/${PLAYERS} 人，投入 ${r.refine.attempts} 次/${r.refine.attempts * REFINEMENT.cost.artifactMaterials} 材料/${r.refine.attempts * REFINEMENT.cost.coins} 铜钱；采用 ${r.refine.adopts} 次、满值所选词条 ${r.refine.max} 次。`);
   if (LEADERBOARD_REPORT) for (const [day, boards] of r.boards) console.log(` 江湖榜第 ${day} 天 (名次/玩家/AI中段/AI榜首中位数): ${JSON.stringify(boards)}`);
+  if (SEASON_PAIRED) console.log(` 竞技赛季合计：${JSON.stringify(r.arenaSeason)}`);
   if (r.arenaBalance) console.log(` 竞技复核（反事实逐档，收益回流=${ARENA_INCOME ?? '否'}） ${JSON.stringify(r.arenaBalance)}`);
   r.chapters.forEach((c) => console.log(` 第 ${c.chapter} 章：中位第 ${c.medianDay ?? ('>' + DAYS)} 天推完（${DAYS} 天内完成率 ${c.rate}%）`));
   if (SEVEN_DAY_SCENARIO) console.log(` 七日所有目标达成：${r.sevenDayEligible}/${PLAYERS}（模型不额外回刷）`);

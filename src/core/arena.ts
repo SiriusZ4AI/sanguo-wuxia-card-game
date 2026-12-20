@@ -1,3 +1,5 @@
+import { arenaRank, arenaSeasonStatus, visitArenaSeason } from './arena-season';
+export { arenaRank } from './arena-season';
 import { collectionBonus } from './collection';
 import { recordActivity } from './activity';
 import { recordAchievementBattle } from './achievements';
@@ -23,10 +25,6 @@ export function restoreArenaState(value: ArenaState): ArenaState {
       ![value.challenges, value.points, value.wins, value.losses].every((v) => Number.isSafeInteger(v) && v >= 0) ||
       value.points < config.points.min || value.challenges > config.dailyLimit) throw new Error('竞技场存档格式损坏');
   return { ...value };
-}
-
-export function arenaRank(points: number) {
-  return [...config.ranks].reverse().find((rank) => points >= rank.minPoints) ?? config.ranks[0];
 }
 
 export function arenaDailyState(state: ArenaState, now: number): ArenaState {
@@ -83,6 +81,7 @@ export function settleArena(state: ArenaState, outcome: Outcome, now: number): A
 
 /** 离线开战 + 结算。UI 消费返回的新存档一次，再播放战报。 */
 export function playArena(save: SaveData, now: number, seed: number, opponentId?: string, options?: BattleOptions) {
+  if (arenaSeasonStatus(save, now).clockBlocked) return { ok: false, reason: 'clock' } as const;
   if (arenaDailyState(save.arena, now).challenges >= config.dailyLimit) return { ok: false, reason: 'daily_limit' } as const;
   const team = playerFormation(save);
   if (team.length === 0) return { ok: false, reason: 'empty_formation' } as const;
@@ -94,10 +93,14 @@ export function playArena(save: SaveData, now: number, seed: number, opponentId?
   const match = picked ? { tierId: choices.tierId, opponent: picked.opponent, power: picked.power }
     : matchArenaOpponent(power, seed);
   const result = runBattle(team, arenaEnemyFormation(match.opponent), mulberry32(seed), options);
-  const settlement = settleArena(save.arena, result.win ? 'win' : 'loss', now);
+  const next = { ...save };
+  visitArenaSeason(next, now);
+  const settlement = settleArena(next.arena, result.win ? 'win' : 'loss', now);
   if (!settlement.ok) return settlement;
+  const season = next.arenaSeason!;
+  next.arenaSeason = { ...season, matches: season.matches + 1 };
   return {
     ...settlement, match, result,
-    save: recordActivity(recordAchievementBattle({ ...save, arena: settlement.state, coins: save.coins + settlement.reward.coins, ingots: save.ingots + settlement.reward.ingots }, result), 'arena', now),
+    save: recordActivity(recordAchievementBattle({ ...next, arena: settlement.state, coins: save.coins + settlement.reward.coins, ingots: save.ingots + settlement.reward.ingots }, result), 'arena', now),
   };
 }
