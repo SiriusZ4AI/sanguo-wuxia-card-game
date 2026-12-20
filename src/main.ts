@@ -37,6 +37,8 @@ import { PRESET_TAGS, applyFormationPreset, formationPresetsOf, isCurrentPreset,
 import { levelUpCost, levelUpCostTo, powerOf, statsAt } from './core/progression';
 import { EQUIPMENT as GEAR, dismantle, dismantleLow, enhanceAll, enhanceCostFor, enhancePiece, equipBest, equipFromBag, filterBag, grantEquipment, pieceBonus, pieceName, pieceScore, qualityDef, rollDrop, setGearLock, setStatus, starterEquip, unequip, type BagItem, type EquipPiece, type QualityId } from './core/equipment';
 import { previewReassignment, reassignHero } from './core/reassignment';
+import { refineRatio, refinementStatus, settleRefinement, startRefinement } from './core/refinement';
+import type { StatKey } from './core/equipment';
 import { awardStageLoot } from './core/loot';
 import { chapterStarProgress, claimChapterStarChest, getStageStars, recordStageStars, stageStarRoundLimit } from './core/stage-stars';
 import { actionRng, mulberry32, type Rng } from './core/rng';
@@ -46,7 +48,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.6.1';
+export const GAME_VERSION = '1.6.2';
 let vibrateOn = localStorage.getItem('sanguo-vibrate') !== '0';
 function buzz(pattern: number | number[]) {
   if (vibrateOn && 'vibrate' in navigator) { try { navigator.vibrate(pattern); } catch { /* 不支持则忽略 */ } }
@@ -1422,7 +1424,8 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
-<b>v${GAME_VERSION} 竞技场后期衔接</b>：修竞技场最高档的入门对手——「铁羽玄旗」原为双前排+群疗+三星质变的强阵，面板战力看着最低、实战却比中位对手更难打，零氪后期选它反而持续掉分。现调为 20–22 级全二星（中高位两队不变，仍是三星/四星强阵），竞技页标为「进阶试锋」，想稳段位可先挑战这一队；三队都显示面板战力与星级。若挑战时阵容战力已换档，会提示重新选择且不扣次数。积分、奖励、段位与存档均不变。<br/>
+<b>v${GAME_VERSION} 装备洗练</b>：通关 4-8 后开放——在武将详情点任意装备（穿戴或背包）即可洗练，每次 4 神兵材料 + 1,800 铜钱，随机出一条非主属性副词条（攻击/生命/防御/速度，品质越高上限越高，红装单件至多 +3%、速度 +1.35%）。先出预览再二选一：采用新词条或保留旧词条（保留不退本次材料，旧词条决议前一直生效），关掉弹窗预览也不会丢；待选时不能分解或新锁定。第 12 次保底可任选一项直接满值，拒绝保底不浪费资格，进度跟着这件装备走。洗练与神兵升级共用神兵材料，首条够用就可收手。老存档装备原样保留。存档升 v22。<br/>
+<b>v1.6.1 竞技场后期衔接</b>：修竞技场最高档的入门对手——「铁羽玄旗」原为双前排+群疗+三星质变的强阵，面板战力看着最低、实战却比中位对手更难打，零氪后期选它反而持续掉分。现调为 20–22 级全二星（中高位两队不变，仍是三星/四星强阵），竞技页标为「进阶试锋」，想稳段位可先挑战这一队；三队都显示面板战力与星级。若挑战时阵容战力已换档，会提示重新选择且不扣次数。积分、奖励、段位与存档均不变。<br/>
 <b>v1.6.0 江湖风云榜</b>：新增 AI 玩家生态三榜——与讨伐首领同一批 36 位江湖人物（桥下半壶、霜瓦客等），随开档天数各自成长、擅长不同，战力/试炼塔/竞技三榜分开排，你的阵容战力、塔层与竞技积分实时插入名次，页面明示还差多少超过谁。固定标注「单机模拟 · 非真实玩家」：不联网、无奖励、无红点、不用打榜，竞技榜人物只标参考流派不可约战。大厅「江湖新事」与「更多」有入口。老存档直接按开档年龄看榜。存档升 v21。<br/>
 <b>v1.5.9 周末三路会试</b>：通关第 2 章开放的周常副本——本地周六 00:00 开门、周一 00:00 关门，三路任选一箱（4 技能书 / 2 自选碎片 / 8 神兵碎片，缺哪种选哪路），三路共用两次尝试、只领首胜一箱，每战 6 体力（储备可补差），输了可换路重试；不扫荡、不扣材料本次数、不计活跃/战令、不亮红点，错过不欠债。战役枢纽与大厅「江湖新事」有入口，工作日可先看阵容磨阵。老存档不补旧周。存档升 v20。<br/>
 <b>v1.5.8 体力储备与满星碎片回收</b>：体力奖励超过 120 上限的部分不再白丢，自动进「储备」——顶栏与日常页显示「当前/120 · 储备 N」，推图/扫荡/材料本先扣当前槽、不够自动用储备；自然恢复仍只到 120。元宝买体力与神秘商店体力格在储备偏多时会暂停出售（不扣款），有储备就不必再买体力包；VIP 每日体力与已购礼包照常全额到账。满星武将多余碎片在「更多-货币兑换」按 5:1 回收自选碎片，页面明示可回收、突破预留与最多可换份数，突破所需碎片不会被回收掉。老存档超过 120 的体力完整转入储备。存档升 v19。<br/>
@@ -1466,6 +1469,7 @@ return html;
 
 const STAT_LABEL: Record<string, string> = { atk: '攻击', hp: '生命', def: '防御', speed: '速度' };
 const pctText = (v: number) => `${(v * 100).toFixed(Math.abs(v * 100) < 10 ? 1 : 0)}%`;
+const affixText = (a: { stat: string; bp: number }) => `${STAT_LABEL[a.stat]} +${(refineRatio(a as { stat: StatKey; bp: number }) * 100).toFixed(2).replace(/0+$/, '').replace(/\.$/, '')}%`;
 const GEAR_ICON: Record<string, string> = {
   weapon: '<path d="M14 3h7v7L9.5 21.5a2.1 2.1 0 0 1-3-3L14 3z"/><path d="M5 14l5 5M3 21l3-3"/>',
   armor: '<path d="M12 3l7 2v7c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V5l7-2z"/><path d="M12 7v10"/>',
@@ -1490,7 +1494,7 @@ function gearSlotHtml(heroId: string, slotId: string): string {
     ${fx}<span class="gear-lv" style="background:${q.color}">+${piece.level}</span>
     ${gearIcon(slotId, q.color)}
     <span class="gear-name" style="color:${q.color}">${esc(pieceName(slotId, piece))}</span>
-    <span class="gear-sub">${q.name}装 · ${STAT_LABEL[slot.stat]} +${pctText(pieceBonus(slotId, piece))}${piece.locked ? ' · 已锁定' : ''}</span></button>`;
+    <span class="gear-sub">${q.name}装 · ${STAT_LABEL[slot.stat]} +${pctText(pieceBonus(slotId, piece))}${piece.refinement?.affix ? ` · 副 ${affixText(piece.refinement.affix)}` : ''}${piece.refinement?.pending ? ' · 待选词条' : ''}${piece.locked ? ' · 已锁定' : ''}</span></button>`;
 }
 
 function viewGearSection(heroId: string): string {
@@ -1506,7 +1510,7 @@ function viewGearSection(heroId: string): string {
     const arrow = diff > 0 ? `<span class="up">▲ +${diff}%</span>` : diff < 0 ? `<span class="down">▼ ${diff}%</span>` : '<span class="muted">—</span>';
     return `<div class="stage gear-row"><span class="gear-row-icon" style="border-color:${q.color}">${gearIcon(item.slot, q.color)}</span>
       <div class="grow"><div class="nm" style="color:${q.color}">${esc(pieceName(item.slot, item))} +${item.level}${item.locked ? ' <span class="badge">已锁定</span>' : ''}</div>
-      <div class="muted">${GEAR.slots.find((x) => x.id === item.slot)?.name} · ${q.name}装 · ${GEAR.sets.find((x) => x.id === item.setId)?.name} · 与当前穿戴 ${arrow}</div></div>
+      <div class="muted">${GEAR.slots.find((x) => x.id === item.slot)?.name} · ${q.name}装 · ${GEAR.sets.find((x) => x.id === item.setId)?.name}${item.refinement?.affix ? ` · 副 ${affixText(item.refinement.affix)}` : ''}${item.refinement?.pending ? ' · <span class="up">待选词条</span>' : ''} · 与当前穿戴 ${arrow}</div></div>
       <div class="row" style="flex-direction:column;gap:6px">
       <button class="btn small" data-action="equip-from-bag" data-id="${item.uid}">穿戴</button>
       <button class="btn ghost small" data-action="bag-item" data-id="${item.uid}">详情</button>
@@ -1539,6 +1543,33 @@ function viewGearSection(heroId: string): string {
     : '<div class="card muted">背包空空。推图、精英关、历练结算会掉装备，商城礼包和装备匣也能开出。</div>'}`;
 }
 
+function refineCardHtml(view: { heroId: string; slot: string; uid: string | null }, bagItem: BagItem | undefined, piece: EquipPiece): string {
+  const target = bagItem ? { uid: bagItem.uid } : { heroId: view.heroId, slot: view.slot };
+  const st = refinementStatus(save, target);
+  const reasonText: Record<string, string> = {
+    locked: '已锁定，先解锁再洗练', not_unlocked: `通关 ${st.unlockStage} 后开放洗练`,
+    insufficient_materials: `神兵材料不足（现有 ${save.expedition.materials}）`,
+    insufficient_coins: `铜钱不足（现有 ${fmt(save.coins)}）`, pending: '先处理已有预览', no_piece: '装备不存在',
+  };
+  const head = `<b>装备洗练</b> <span class="muted">副词条：${st.old ? `<span style="color:var(--gold)">${affixText(st.old)}</span>` : '无'} · 本品质上限 攻击/生命/防御 +${(st.capBp / 100).toFixed(2).replace(/0+$/, '').replace(/\.$/, '')}% / 速度 +${(st.capBp * 0.45 / 100).toFixed(3).replace(/0+$/, '').replace(/\.$/, '')}%</span>
+    <div class="muted">每次 ${curIcon('artifactMaterial', 14)}神兵材料 ${st.cost.artifactMaterials} + ${curIcon('coin', 14)}铜钱 ${fmt(st.cost.coins)}（现有材料 ${save.expedition.materials} · 铜钱 ${fmt(save.coins)}）；随机一条非主属性副词条，旧词条在决议前一直生效。${st.untilGuarantee === 1 ? '<span class="up">本次是第 12 次保底：任选一项直接满值。</span>' : `距保底还差 ${st.untilGuarantee} 次（第 12 次可任选满值，进度随这件装备）。`}</div>`;
+  if (st.pending) {
+    return `<div class="card" style="border-color:var(--gold)">${head}
+    <div style="margin-top:8px">新词条预览：<b style="color:var(--gold)">${affixText(st.pending.affix)}</b>${st.pending.guaranteed ? ' <span class="badge">保底满值</span>' : ''}<span class="muted">（旧词条 ${st.old ? affixText(st.old) : '无'} 仍生效中，二选一不重复扣费）</span></div>
+    <div class="row wrap" style="margin-top:8px">
+      <button class="btn ghost" data-action="refine-keep" data-id="${st.pending.id}">保留旧词条（本次材料已消耗）</button>
+      <button class="btn" data-action="refine-adopt" data-id="${st.pending.id}">采用新词条</button>
+    </div></div>`;
+  }
+  if (st.reason) {
+    return `<div class="card">${head}<div class="row wrap" style="margin-top:8px"><button class="btn" disabled>${reasonText[st.reason] ?? '暂不可洗练'}</button></div></div>`;
+  }
+  if (st.untilGuarantee === 1) {
+    return `<div class="card">${head}<div class="row wrap" style="margin-top:8px">${st.availableStats.map((s) => `<button class="btn" data-action="refine-start" data-id="${s}">保底洗练：${STAT_LABEL[s]}满值</button>`).join('')}</div></div>`;
+  }
+  return `<div class="card">${head}<div class="row wrap" style="margin-top:8px"><button class="btn" data-action="refine-start" data-id="">洗练（${st.cost.artifactMaterials} 神兵材料 + ${fmt(st.cost.coins)} 铜钱）</button></div></div>`;
+}
+
 function viewEquipPopup(): string {
   const view = equipView!;
   const hero = save.heroes[view.heroId];
@@ -1569,16 +1600,17 @@ function viewEquipPopup(): string {
     <div class="card" style="margin-top:12px"><b>${STAT_LABEL[slot.stat]} +${bonusPct}%</b>
     <div class="muted">品质基础 +${Math.round(q.base * slot.rate * 100)}%，每强化一级 +${(q.perLevel * slot.rate * 100).toFixed(1)}%${cost !== null ? `，下一级 +${Math.round(pieceBonus(view.slot, { ...piece, level: piece.level + 1 }) * 100)}%` : '（已满级）'}</div>
     ${compare}</div>
+    ${refineCardHtml(view, bagItem, piece)}
     <div class="card"><b>${set.name}</b> <span class="muted">（${esc(heroDef(view.heroId).name)}身上 ${setCount}/4 件）</span>
     <div class="muted">2件套：${Object.entries(set.bonus2).map(([k, v]) => `${STAT_LABEL[k]} +${Math.round((v as number) * 100)}%`).join(' ')}${setCount >= 2 ? ' <span class="up">已激活</span>' : ''}<br/>
     4件套：${Object.entries(set.bonus4).map(([k, v]) => `${STAT_LABEL[k]} +${Math.round((v as number) * 100)}%`).join(' ')}${setCount >= 4 ? ' <span class="up">已激活</span>' : ''}</div></div>
     <div class="row wrap">
     ${bagItem
       ? `<button class="btn" data-action="equip-from-bag" data-id="${bagItem.uid}">穿戴到${esc(heroDef(view.heroId).name)}</button>
-         <button class="btn ghost" data-action="gear-lock" data-id="${bagItem.uid}">${piece.locked ? '解锁' : '锁定'}</button>
-         <button class="btn ghost" data-action="dismantle" data-id="${bagItem.uid}" ${piece.locked ? 'disabled' : ''}>${piece.locked ? '已锁定，不可分解' : `分解 ${curIcon('coin',14)}${fmt(q.dismantleCoins + piece.level * 100)}`}</button>`
+         <button class="btn ghost" data-action="gear-lock" data-id="${bagItem.uid}" ${piece.refinement?.pending && !piece.locked ? 'disabled' : ''}>${piece.refinement?.pending && !piece.locked ? '待选词条，先决议再锁定' : piece.locked ? '解锁' : '锁定'}</button>
+         <button class="btn ghost" data-action="dismantle" data-id="${bagItem.uid}" ${piece.locked || piece.refinement?.pending ? 'disabled' : ''}>${piece.refinement?.pending ? '待选词条，不可分解' : piece.locked ? '已锁定，不可分解' : `分解 ${curIcon('coin',14)}${fmt(q.dismantleCoins + piece.level * 100)}`}</button>`
       : `<button class="btn" data-action="enhance" data-id="${view.slot}" ${cost === null || save.coins < cost ? 'disabled' : ''}>${cost === null ? '已满级' : `强化 ${curIcon('coin',14)}${fmt(cost)}`}</button>
-         <button class="btn ghost" data-action="gear-lock" data-id="slot:${view.slot}">${piece.locked ? '解锁' : '锁定'}</button>
+         <button class="btn ghost" data-action="gear-lock" data-id="slot:${view.slot}" ${piece.refinement?.pending && !piece.locked ? 'disabled' : ''}>${piece.refinement?.pending && !piece.locked ? '待选词条，先决议再锁定' : piece.locked ? '解锁' : '锁定'}</button>
          <button class="btn ghost" data-action="unequip" data-id="${view.slot}">卸下</button>`}
     </div>
     ${!bagItem && cost !== null && save.coins < cost ? '<div class="hint">铜钱不够强化——去推图扫荡、日常页领挂机收益，或历练结算刷铜钱。</div>' : ''}
@@ -2098,6 +2130,25 @@ app.addEventListener('click', (e) => {
         ok = setGearLock(save, { uid: id }, nowLocked);
       }
       if (ok) { persist(); render(); toast(nowLocked ? '已锁定：一键穿戴/分解不会动它' : '已解锁'); }
+      break;
+    }
+    case 'refine-start': {
+      if (!equipView) break;
+      const target = equipView.uid ? { uid: equipView.uid } : { heroId: equipView.heroId, slot: equipView.slot };
+      const r = startRefinement(save, target, actionRng(Date.now() % 2147483647, 'refinement'), (id || undefined) as StatKey | undefined);
+      if (!r.ok) { toast('洗练失败，请看装备详情里的提示'); break; }
+      persist(); render();
+      toast(r.status.pending ? `洗出新词条 ${affixText(r.status.pending.affix)}，请二选一` : '洗练完成');
+      break;
+    }
+    case 'refine-keep':
+    case 'refine-adopt': {
+      if (!equipView) break;
+      const target = equipView.uid ? { uid: equipView.uid } : { heroId: equipView.heroId, slot: equipView.slot };
+      const r = settleRefinement(save, target, Number(id), action === 'refine-adopt' ? 'adopt' : 'keep');
+      if (!r.ok) { toast('决议失败：预览已失效或装备已锁定'); break; }
+      persist(); render();
+      toast(action === 'refine-adopt' && r.status.old ? `已采用副词条 ${affixText(r.status.old)}` : '已保留旧词条');
       break;
     }
     case 'reassign-pick': reassignPick = reassignPick === id ? null : id; render(); break;

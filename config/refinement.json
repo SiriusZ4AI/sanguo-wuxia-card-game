@@ -1,0 +1,9 @@
+{
+  "unlockStage": "4-8",
+  "cost": { "artifactMaterials": 4, "coins": 1800 },
+  "pityAt": 12,
+  "capsBp": { "green": 100, "blue": 150, "purple": 200, "orange": 250, "red": 300 },
+  "gradeMultipliers": [0.4, 0.7, 1],
+  "stats": ["atk", "hp", "def", "speed"],
+  "speedScale": 0.45
+}

@@ -81,7 +81,7 @@ export function migrateSave(raw: unknown): SaveData {
   if (data.version > SAVE_VERSION) throw new Error(`存档版本 ${data.version} 高于游戏版本 ${SAVE_VERSION}，请先更新游戏`);
   // v1->v2 体力/签到/每日；v5->v6 装备件化（旧强化等级映射品质，见 equipment.migrateHeroEquip）+ 商城扩充字段
   const base = newSave(data.createdAt ?? Date.now());
-  return {
+  const restored = {
     ...base,
     ...data,
     version: SAVE_VERSION,
@@ -91,7 +91,7 @@ export function migrateSave(raw: unknown): SaveData {
         if (!Number.isInteger(star) || star < BASE_STAR || star > MAX_STAR) throw new Error(`武将 ${id} 星级无效`);
         const awakening = (data.version ?? 0) >= 3 ? (hero.awakening ?? BASE_AWAKENING) : BASE_AWAKENING;
         if (!Number.isInteger(awakening) || awakening < BASE_AWAKENING || awakening > MAX_AWAKENING) throw new Error(`武将 ${id} 突破阶数无效`);
-        return [id, { ...hero, star, awakening, equip: migrateHeroEquip({ ...hero, id }) }];
+        return [id, { ...hero, star, awakening, equip: migrateHeroEquip({ ...hero, id }, data.version! >= 6) }];
       }));
       return heroes;
     })(),
@@ -143,6 +143,12 @@ export function migrateSave(raw: unknown): SaveData {
     formationPresetNames: presetNamesOf(data),
     shop: restoreShopState(data.shop),
   } as SaveData;
+  // v22: optional pieces migrate empty; preserve pending IDs across export and recover the monotonic ID if absent.
+  for (const piece of [...restored.equipment.bag, ...Object.values(restored.heroes).flatMap(h => Object.values(h.equip ?? {}))]) {
+    const id = piece.refinement?.pending?.id;
+    if (id && id >= (restored.equipment.nextRefineId ?? 1)) restored.equipment.nextRefineId = id + 1;
+  }
+  return restored;
 }
 
 export function exportSaveCode(save: SaveData): string {

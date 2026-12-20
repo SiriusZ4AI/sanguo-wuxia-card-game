@@ -1,5 +1,6 @@
 import config from '../../config/equipment.json';
 import { pick, type Rng } from './rng';
+import { refineRatio, restoreRefinement, type Refinement } from './refinement-data';
 import type { OwnedHero, SaveData } from './types';
 
 export const EQUIPMENT = config;
@@ -13,6 +14,7 @@ export interface EquipPiece {
   setId: string;
   nameIdx: number;
   locked?: boolean;
+  refinement?: Refinement;
 }
 export interface BagItem extends EquipPiece {
   uid: string;
@@ -21,6 +23,7 @@ export interface BagItem extends EquipPiece {
 export interface EquipmentState {
   bag: BagItem[];
   nextUid: number;
+  nextRefineId?: number;
 }
 
 export function newEquipmentState(): EquipmentState {
@@ -61,6 +64,8 @@ export function equipBonuses(equip: Record<string, EquipPiece> | undefined): Par
     if (!def || !piece) continue;
     const stat = def.stat as StatKey;
     out[stat] = (out[stat] ?? 0) + pieceBonus(slot, piece);
+    const affix = piece.refinement?.affix;
+    if (affix) out[affix.stat] = (out[affix.stat] ?? 0) + refineRatio(affix);
   }
   for (const { set, active2, active4 } of setStatus(equip)) {
     const add = (bonus: Record<string, number>) => {
@@ -78,7 +83,8 @@ export function equipBonuses(equip: Record<string, EquipPiece> | undefined): Par
 /** 一键穿戴的强弱分：品质档位权重最高，其次强化等级与实际加成。 */
 export function pieceScore(slot: string, piece: EquipPiece): number {
   // 按实际加成比强弱（强化过的蓝装可能强于 0 级紫装），品质/等级只作同分 tie-break
-  return pieceBonus(slot, piece) * 10000 + qualityRank(piece.quality) * 10 + piece.level;
+  const affix = piece.refinement?.affix;
+  return (pieceBonus(slot, piece) + (affix ? refineRatio(affix) * 0.5 : 0)) * 10000 + qualityRank(piece.quality) * 10 + piece.level;
 }
 
 export function enhanceCostFor(piece: EquipPiece): number | null {
@@ -113,16 +119,18 @@ export function starterEquip(heroId: string): Record<string, EquipPiece> {
  * 等级原样保留，按等级映射品质（见 config.migrationQualityByLevel），
  * 缺的槽位补绿装；新格式（已是装备对象）原样校验保留。无损、不降战力。
  */
-export function migrateHeroEquip(hero: OwnedHero): Record<string, EquipPiece> {
+export function migrateHeroEquip(hero: OwnedHero, preserveEmpty = false): Record<string, EquipPiece> {
   const raw = (hero.equip ?? {}) as Record<string, unknown>;
   const setId = starterSetFor(hero.id);
   const out: Record<string, EquipPiece> = {};
   for (const slot of config.slots) {
     const value = raw[slot.id];
+    if (preserveEmpty && hero.equip && value === undefined) continue;
     if (value && typeof value === 'object') {
       const p = value as EquipPiece;
       if (qualityDef(p.quality) && Number.isInteger(p.level) && setDef(p.setId)) {
-        out[slot.id] = { level: Math.max(0, Math.min(p.level, qualityDef(p.quality).maxLevel)), quality: p.quality, setId: p.setId, nameIdx: p.nameIdx ?? 0, ...(p.locked === true ? { locked: true } : {}) };
+        const refinement = restoreRefinement(p.refinement, p.quality, slot.stat);
+        out[slot.id] = { ...(refinement ? { refinement } : {}), level: Math.max(0, Math.min(p.level, qualityDef(p.quality).maxLevel)), quality: p.quality, setId: p.setId, nameIdx: p.nameIdx ?? 0, ...(p.locked === true ? { locked: true } : {}) };
         continue;
       }
     }
@@ -141,7 +149,9 @@ export function restoreEquipmentState(value: unknown): EquipmentState {
     if (!item || typeof item !== 'object') continue;
     const it = item as BagItem;
     if (!config.slots.some((s) => s.id === it.slot) || !qualityDef(it.quality) || !setDef(it.setId)) continue;
+    const refinement = restoreRefinement(it.refinement, it.quality, slotDef(it.slot).stat);
     bag.push({
+      ...(refinement ? { refinement } : {}),
       uid: typeof it.uid === 'string' ? it.uid : `eq${bag.length + 1}`,
       slot: it.slot,
       level: Math.max(0, Math.min(Math.floor(it.level ?? 0), qualityDef(it.quality).maxLevel)),
@@ -150,7 +160,8 @@ export function restoreEquipmentState(value: unknown): EquipmentState {
     });
   }
   const nextUid = Number.isInteger(state.nextUid) && (state.nextUid as number) > bag.length ? (state.nextUid as number) : bag.length + 1;
-  return { bag, nextUid };
+  const nextRefineId = Number.isSafeInteger(state.nextRefineId) && state.nextRefineId! > 0 ? state.nextRefineId : undefined;
+  return { bag, nextUid, ...(nextRefineId ? { nextRefineId } : {}) };
 }
 
 function equipmentState(save: SaveData): EquipmentState {
@@ -220,12 +231,14 @@ export function equipBest(save: SaveData, heroId: string): number {
     if (best && (!worn || pieceScore(slot.id, best) > pieceScore(slot.id, worn))) {
       state.bag = state.bag.filter((i) => i.uid !== best!.uid);
       if (worn) addToBag(save, { ...worn, uid: '', slot: slot.id });
-      hero.equip[slot.id] = { level: best.level, quality: best.quality, setId: best.setId, nameIdx: best.nameIdx, ...(best.locked ? { locked: true } : {}) };
+      hero.equip[slot.id] = wornPiece(best);
       changed++;
     }
   }
   return changed;
 }
+
+function wornPiece({ slot: _slot, uid: _uid, ...piece }: BagItem): EquipPiece { return piece; }
 
 /** 从背包穿一件（换下的回背包）。 */
 export function equipFromBag(save: SaveData, heroId: string, uid: string): boolean {
@@ -237,7 +250,7 @@ export function equipFromBag(save: SaveData, heroId: string, uid: string): boole
   const worn = hero.equip[item.slot];
   state.bag = state.bag.filter((i) => i.uid !== uid);
   if (worn) addToBag(save, { ...worn, uid: '', slot: item.slot });
-  hero.equip[item.slot] = { level: item.level, quality: item.quality, setId: item.setId, nameIdx: item.nameIdx, ...(item.locked ? { locked: true } : {}) };
+  hero.equip[item.slot] = wornPiece(item);
   return true;
 }
 
@@ -253,7 +266,7 @@ export function unequip(save: SaveData, heroId: string, slot: string): boolean {
 export function dismantle(save: SaveData, uid: string): number {
   const state = equipmentState(save);
   const item = state.bag.find((i) => i.uid === uid);
-  if (!item || item.locked) return 0;
+  if (!item || item.locked || item.refinement?.pending) return 0;
   state.bag = state.bag.filter((i) => i.uid !== uid);
   const coins = qualityDef(item.quality).dismantleCoins + item.level * 100;
   save.coins += coins;
@@ -263,7 +276,7 @@ export function dismantle(save: SaveData, uid: string): number {
 /** 一键分解背包里绿/蓝装，返回 {件数, 铜钱}。 */
 export function dismantleLow(save: SaveData): { count: number; coins: number } {
   const state = equipmentState(save);
-  const low = state.bag.filter((i) => !i.locked && (i.quality === 'green' || i.quality === 'blue'));
+  const low = state.bag.filter((i) => !i.locked && !i.refinement?.pending && (i.quality === 'green' || i.quality === 'blue'));
   let coins = 0;
   for (const item of low) coins += dismantle(save, item.uid);
   return { count: low.length, coins };
@@ -325,11 +338,17 @@ export function filterBag(save: Pick<SaveData, 'equipment'>, filter: BagFilter =
   return (save.equipment?.bag ?? []).filter((i) => (!filter.slot || i.slot === filter.slot)
     && (!filter.quality || i.quality === filter.quality)
     && (filter.locked === undefined || (i.locked === true) === filter.locked))
-    .map((i) => ({ ...i }));
+    .map((i) => ({ ...i, ...(i.refinement ? { refinement: structuredClone(i.refinement) } : {}) }));
 }
-export function setGearLock(save: SaveData, target: { uid: string } | { heroId: string; slot: string }, locked: boolean): boolean {
+export type GearTarget = { uid: string } | { heroId: string; slot: string };
+export function findGear(save: SaveData, target: GearTarget): { piece: EquipPiece; slot: string } | null {
   const item = 'uid' in target ? save.equipment?.bag.find((i) => i.uid === target.uid) : save.heroes[target.heroId]?.equip?.[target.slot];
-  if (!item) return false;
+  const slot = 'uid' in target ? (item as BagItem | undefined)?.slot : target.slot;
+  return item && slot && slotDef(slot) ? { piece: item, slot } : null;
+}
+export function setGearLock(save: SaveData, target: GearTarget, locked: boolean): boolean {
+  const item = findGear(save, target)?.piece;
+  if (!item || (locked && item.refinement?.pending)) return false;
   if (locked) item.locked = true;
   else delete item.locked;
   return true;
