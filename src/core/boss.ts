@@ -1,3 +1,4 @@
+import { AI_ROSTER } from './ai-roster';
 import { recordAchievementBattle } from './achievements';
 import config from '../../config/boss.json';
 import { vipLevel } from './shop';
@@ -53,13 +54,13 @@ function board(day: BossDay, progress: number) {
   const rng = mulberry32(seedOf(day.date));
   const spec = config.ai;
   const scale = 1 + (rng() * 2 - 1) * spec.dailyVariance;
-  const names = [...spec.names];
-  const players = Array.from({ length: spec.count }, (_, i) => {
-    const name = names.splice(Math.floor(rng() * names.length), 1)[0];
+  const roster = [...AI_ROSTER];
+  const players = Array.from({ length: spec.count }, () => {
+    const identity = roster.splice(Math.floor(rng() * roster.length), 1)[0];
     const target = scoreOf(day) * scale * (spec.minScoreFactor + rng() * (spec.maxScoreFactor - spec.minScoreFactor));
     const finish = spec.earliestFinish + rng() * (spec.latestFinish - spec.earliestFinish);
     const fraction = Math.min(1, spec.startProgress + progress * (1 - spec.startProgress) / finish);
-    return { id: `ai-${i}`, name, damage: Math.round(target * fraction), isPlayer: false };
+    return { ...identity, damage: Math.round(target * fraction), isPlayer: false };
   });
   const damage = totalDamage(day);
   const rows: Omit<BossRankEntry, 'rank'>[] = [...players, { id: 'player', name: '你', damage, isPlayer: true }];
