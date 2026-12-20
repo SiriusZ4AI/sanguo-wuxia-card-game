@@ -1,3 +1,4 @@
+import { commitIngotSpend } from './spending';
 import { GACHA, HEROES } from './data';
 import { pick, type Rng } from './rng';
 import type { HeroDef, Rarity, SaveData } from './types';
@@ -25,7 +26,7 @@ function rollRarity(save: SaveData, rng: Rng): { rarity: Rarity; viaPity: boolea
   return { rarity: 'R', viaPity: false };
 }
 
-/** 抽 count 次。调用方负责扣元宝；本函数直接改 save 的武将与保底计数。 */
+/** 抽 count 次。免费/模拟专用底层抽取，不扣款；玩家操作走 recruit。 */
 export function pull(save: SaveData, count: number, rng: Rng, now = Date.now()): PullResult[] {
   const results: PullResult[] = [];
   const { index } = currentUpPool(now);
@@ -51,4 +52,20 @@ export function pull(save: SaveData, count: number, rng: Rng, now = Date.now()):
   const excess = save.gachaHistory.length - UP_POOL.historyLimit;
   if (excess > 0) save.gachaHistory.splice(0, excess);
   return results;
+}
+
+/** Player-facing single or ten pull. Tickets cover the whole action or ingots pay the whole action. */
+export function recruit(save: SaveData, count: number, rng: Rng, now = Date.now()) {
+  if ((count !== 1 && count !== 10) || !Number.isFinite(+new Date(now))) return { ok: false, reason: 'invalid_count' } as const;
+  const withTickets = Number.isSafeInteger(save.tickets) && save.tickets >= count;
+  const cost = withTickets ? 0 : (count === 10 ? GACHA.tenCost : GACHA.singleCost);
+  if (!withTickets && (!Number.isSafeInteger(save.ingots) || save.ingots < cost)) return { ok: false, reason: 'balance' } as const;
+  // Scope the draft to the three structures raw pull can mutate; a failed draw commits nothing.
+  const next = { ...save, gacha: { ...save.gacha }, gachaHistory: [...save.gachaHistory],
+    heroes: Object.fromEntries(Object.entries(save.heroes).map(([id, hero]) => [id, { ...hero }])) };
+  const pulls = pull(next, count, rng, now);
+  if (withTickets) next.tickets -= count;
+  else commitIngotSpend(next, cost);
+  Object.assign(save, next);
+  return { ok: true, pulls, ingotsPaid: cost, ticketsPaid: withTickets ? count : 0 } as const;
 }

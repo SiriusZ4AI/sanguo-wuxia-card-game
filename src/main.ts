@@ -16,13 +16,14 @@ import { MAX_AWAKENING, awakeningBonuses, awakeningRank, awaken, nextAwakeningCo
 import * as artifactModule from './core/artifact';
 import { ARTIFACT, artifactBonuses, artifactForgeCost, artifactGradeCost, artifactItemBonuses, artifactSkillBonus, artifactStarCost, artifactUpgradeCost, availableArtifacts, equipArtifact, forgeArtifact, gradeUpArtifact, isArtifactOwned, starUpArtifact, upgradeArtifact } from './core/artifact';
 import { artifactIcon, curAmount, curIcon } from './icons';
-import { pull, type PullResult} from './core/gacha';
+import { recruit, type PullResult} from './core/gacha';
 import { currentUpPool } from './core/up-pool';
 import { gachaHistory } from './core/gacha-history';
 import { claimAllSevenDay, claimSevenDay, sevenDayStatus } from './core/seven-day';
 import { battlePassStatus, claimAllBattlePass, claimBattlePass, unlockPaidBattlePass } from './core/battle-pass';
 import { buyMysteryShop, mysteryShopStatus, visitMysteryShop } from './core/mystery-shop';
 import { staminaPurchaseStatus, staminaStatus } from './core/stamina';
+import { claimSpending, spendingStatus } from './core/spending';
 import { challengeWeekendDungeon, visitWeekendDungeon, weekendDungeonStatus } from './core/weekend-dungeon';
 import { aiLeaderboardStatus, visitAiLeaderboard, type AiBoard } from './core/ai-leaderboard';
 import { addFriend, claimFriendStamina, friendStatus, previewFriendAssist, sendFriendStamina, startFriendlyExpedition, visitFriends } from './core/friends';
@@ -51,7 +52,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.6.5';
+export const GAME_VERSION = '1.6.6';
 let vibrateOn = localStorage.getItem('sanguo-vibrate') !== '0';
 function buzz(pattern: number | number[]) {
   if (vibrateOn && 'vibrate' in navigator) { try { navigator.vibrate(pattern); } catch { /* 不支持则忽略 */ } }
@@ -231,7 +232,7 @@ function subDot(key: string): boolean {
     case 'shop': { const state = shopState(save);
       if (state.monthlyCardUntil > Date.now() && state.monthlyCardLastClaim !== todayKey()) return true;
       if (vipLevel(save).perks.dailyExtraStamina > 0 && state.vipDailyLastClaim !== todayKey()) return true;
-      return cumulativeStatus(save).some((tier) => tier.reached && !tier.claimed); }
+      return cumulativeStatus(save).some((tier) => tier.reached && !tier.claimed) || spendingStatus(save).hasRedDot; }
     default: return false;
   }
 }
@@ -270,6 +271,7 @@ function claimableCount(): number {
   n += sevenDayStatus(save).claimableCount;
   n += battlePassStatus(save).claimableCount;
   if (arenaSeasonStatus(save).hasRedDot) n++;
+  n += spendingStatus(save).claimableCount;
   return n;
 }
 
@@ -332,6 +334,10 @@ function claimAll(): string {
   }
   for (const receipt of claimAllSevenDay(save, Date.now())) add(receipt.reward, '七日目标');
   { const now = Date.now(); for (const receipt of claimAllBattlePass(save, battlePassStatus(save, now).season, now)) add(receipt.reward, '战令'); }
+  for (const tier of spendingStatus(save).tiers.filter((t) => t.claimable)) {
+    const out = claimSpending(save, tier.amount);
+    if (out.ok) { save = out.save; add(out.reward, '累消里程碑'); }
+  }
   { const now = Date.now(); const prev = arenaSeasonStatus(save, now).previous;
     if (prev?.claimable) { const out = claimArenaSeason(save, prev.season, now); if (out.ok) { save = out.save; add(out.reward, '竞技周结算'); } } }
   if (!got.length) return '现在没有可领取的奖励';
@@ -559,7 +565,7 @@ function viewHome(): string {
     ${entry('heroes:formation', '阵', '布阵', `战力 ${fmt(teamPower())}`)}
     ${entry('campaign', '竞', '战役', `历练剩 ${expeditionLeft()} 次 · 竞技剩 ${arenaLeft} 次`)}
     ${entry('more:daily', '日', '日常', save.signIn.lastDate === todayKey() ? '今日已签到' : '今日未签到', 'daily')}
-    ${entry('summon:shop', curIcon('ingot', 22), '商城', `VIP ${vip.level} · 累充 ¥${shopState(save).totalSpent}${cumulativeStatus(save).some((t) => t.reached && !t.claimed) ? ' · 累充可领' : ''}`, 'shop')}
+    ${entry('summon:shop', curIcon('ingot', 22), '商城', `VIP ${vip.level} · 累充 ¥${shopState(save).totalSpent}${cumulativeStatus(save).some((t) => t.reached && !t.claimed) ? ' · 累充可领' : ''}${spendingStatus(save).claimableCount ? ` · 累消 ${spendingStatus(save).claimableCount} 档可领` : ''}`, 'shop')}
     ${entry('more', '…', '更多', '成就/兑换/存档')}
   </div>
   <h2>江湖新事</h2>
@@ -974,6 +980,18 @@ function viewShop(): string {
       <div class="muted">${rewardText(tier.rewards)}${tier.reached ? '' : ` · 还差 ¥${fmt(tier.amount - state.totalSpent)}`}</div></div>
       <button class="btn small" data-action="claim-cumulative" data-id="${tier.amount}" ${ready ? '' : 'disabled'}>${tier.claimed ? '已领取' : ready ? '领取' : '未达成'}</button></div>`;
   }).join('');
+
+  // 累消里程碑（游戏内元宝实付，与模拟 ¥ 累充分开）
+  const spend = spendingStatus(save);
+  html += `<h2>累消里程碑</h2><div class="card"><div class="row"><div class="grow"><b>已累计实付 ${curIcon('ingot', 16)} ${fmt(spend.total)} 元宝</b>
+    <span class="muted">${spend.next ? `· 距下一档 ${fmt(spend.next.amount)} 还差 ${fmt(spend.next.remaining)}` : '· 八档已全部达成'}</span></div>
+    ${spend.claimableCount ? `<span class="badge">${spend.claimableCount} 档可领</span>` : ''}</div>
+    <div class="vip-bar"><i style="width:${spend.next ? Math.min(100, Math.round(spend.total / spend.next.amount * 100)) : 100}%"></i></div>
+    <div class="muted">仅统计更新后实付的游戏内元宝：元宝招募、元宝装备匣、买体力、神秘商店元宝货架（折后价）计入；招募券/铜钱消费、货币兑换回收、模拟 ¥ 充值与失败扣款不计。八档一次性、长期有效、不重置、无倒计时，正常游玩顺手领即可，不必为填进度多花。</div></div>`
+    + spend.tiers.map((tier) => `<div class="stage ${tier.claimable ? 'claimable' : ''}"><div class="grow">
+      <div class="nm">累计实付 ${fmt(tier.amount)} 元宝 ${tier.claimable ? '<i class="dot-inline"></i>' : ''}</div>
+      <div class="muted">${rewardText(tier.reward)}${tier.reached ? '' : ` · 还差 ${fmt(tier.amount - spend.total)}`}</div></div>
+      <button class="btn small" data-action="claim-spending" data-id="${tier.amount}" ${tier.claimable ? '' : 'disabled'}>${tier.claimed ? '已领取' : tier.claimable ? '领取' : '未达成'}</button></div>`).join('');
 
   // 称号 / 头像框
   if (state.titles.length || state.frames.length) {
@@ -1508,7 +1526,8 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
-<b>v${GAME_VERSION} 竞技场周赛季</b>：AI 竞技场新增每周结算——本地周一 00:00 开季、下周一同一时刻结束；每周至少打 3 场（胜负都算，0 分青铜也发招募券 1 张），按周末段位发周奖（青铜 1 券；白银加技能书/元宝；黄金再加自选碎片；白玉/宗师再加神兵碎片，宗师 1 券/2 自选/2 神兵碎片/3 技能书/45 元宝）。结算在紧接的一周内领取，过期不补；可领时战役页签与竞技入口亮红点，也进一键领取。换季积分保留：300 分及以下原值，300 分以上部分保留 80%（最多掉一段），没打的空周不扣、离线多周只降一次。日常 5 次、胜 +24/负 −12、日常奖励与终生战绩不变；竞技页明示本周场次/门槛、当前段位周奖预览与下周开局分。老存档从首次进竞技页或打完一场开始记当周，不回算旧局、不补发旧季。存档升 v25。<br/>
+<b>v${GAME_VERSION} 累消里程碑</b>：商城新增与累充分开的「累消里程碑」——累计实付游戏内元宝达 6,000 / 15,000 / 30,000 / 60,000 / 120,000 / 240,000 / 480,000 / 960,000 八档，逐档返还招募券/自选碎片/神兵碎片/技能书（全领合计 20 券/25 自选/25 神兵碎片/37 技能书），花出去的元宝也有可见回报。只统计更新后实付：元宝招募、元宝装备匣、买体力、神秘商店元宝货架（折后价）计入；招募券/铜钱消费、货币兑换回收、模拟 ¥ 充值、失败扣款都不计，老存档从 0 起算（历史消费无法区分券/元宝，不推算误发）。八档一次性、长期有效、不重置、无倒计时，可领时商城与招募页签亮红点并进一键领取；商城卡明示已累计、下一档还差多少与计入口径。存档升 v26。<br/>
+<b>v1.6.5 竞技场周赛季</b>：AI 竞技场新增每周结算——本地周一 00:00 开季、下周一同一时刻结束；每周至少打 3 场（胜负都算，0 分青铜也发招募券 1 张），按周末段位发周奖（青铜 1 券；白银加技能书/元宝；黄金再加自选碎片；白玉/宗师再加神兵碎片，宗师 1 券/2 自选/2 神兵碎片/3 技能书/45 元宝）。结算在紧接的一周内领取，过期不补；可领时战役页签与竞技入口亮红点，也进一键领取。换季积分保留：300 分及以下原值，300 分以上部分保留 80%（最多掉一段），没打的空周不扣、离线多周只降一次。日常 5 次、胜 +24/负 −12、日常奖励与终生战绩不变；竞技页明示本周场次/门槛、当前段位周奖预览与下周开局分。老存档从首次进竞技页或打完一场开始记当周，不回算旧局、不补发旧季。存档升 v25。<br/>
 <b>v1.6.4 好友模拟</b>：通关 4-8 后开放——与风云榜同一批 36 位江湖人物交友（初始 3 位，每日最多加 2 位、上限 12 位，加了不能删，挑招牌将合用的）。每天至少一位好友送 2 体力，昨天赠过的人可能回赠一封（最多 2 封/4 体力，未领不累积，一键领取，溢出进储备）；你每天可免费赠 2 位好友（不扣你的体力）。历练开局前可借好友招牌将助战（每日 1 次，替换一名已上阵武将、最高 2 星，敌军按借前原阵缩放；客将不参加缘分/合击、不进图鉴，助战局不记历练与合击成就，碎片只给自己的武将）——缺治疗或前排时再借，完整阵容硬借未必划算，不借完全一样。固定标注「单机模拟 · 非真实玩家」：不联网、不聊天、不亮红点。大厅「江湖新事」与「更多」有入口。老存档默认无好友状态。存档升 v24。<br/>
 <b>v1.6.3 天赋命格</b>：通关 6-6 后开放——每名武将可在详情里三选一命格，也可以不选：攻·破阵（攻击 +2%、生命 −2.5%）、防·守势（生命 +3.5%、防御 +1%、攻击 −2%）、技（速度 +2%、攻击 −2%，再按技能类型给单点/范围/治疗技能系数 +4.5%~5%，名字随技能变点破/连策/回春）。首次免费选，换想法花 2,400 铜钱重置再选（会先确认，不重复扣费）；没有默认必选，按阵容里的活儿选。命格跟武将本人走，无损换将不交换、阵容预设共用当前命格。老存档默认未选。存档升 v23。<br/>
 <b>v1.6.2 装备洗练</b>：通关 4-8 后开放——在武将详情点任意装备（穿戴或背包）即可洗练，每次 4 神兵材料 + 1,800 铜钱，随机出一条非主属性副词条（攻击/生命/防御/速度，品质越高上限越高，红装单件至多 +3%、速度 +1.35%）。先出预览再二选一：采用新词条或保留旧词条（保留不退本次材料，旧词条决议前一直生效），关掉弹窗预览也不会丢；待选时不能分解或新锁定。第 12 次保底可任选一项直接满值，拒绝保底不浪费资格，进度跟着这件装备走。洗练与神兵升级共用神兵材料，首条够用就可收手。老存档装备原样保留。存档升 v22。<br/>
@@ -2318,12 +2337,10 @@ app.addEventListener('click', (e) => {
     }
     case 'pull': {
       const count = Number(id);
-      const cost = count === 10 ? GACHA.tenCost : GACHA.singleCost;
-      if (save.tickets >= count) save.tickets -= count;
-      else if (save.ingots >= cost) save.ingots -= cost;
-      else { toast('元宝和招募券都不够'); break; }
       const pullNow = Date.now();
-      lastPull = pull(save, count, mulberry32(pullNow % 2147483647), pullNow);
+      const out = recruit(save, count, mulberry32(pullNow % 2147483647), pullNow);
+      if (!out.ok) { toast(out.reason === 'balance' ? '元宝和招募券都不够' : '招募次数无效'); break; }
+      lastPull = out.pulls;
       recordDaily(save, 'pulls', count);
       persist();
       const ssr = lastPull.filter((r) => r.hero.rarity === 'SSR');
@@ -2370,6 +2387,15 @@ app.addEventListener('click', (e) => {
       persist(); render();
       playSound('buy');
       toast(`累充奖励：${rewardText(claimed.reward)}${claimed.items.length ? `（${claimed.items.map((i) => `「${pieceName(i.slot, i)}」`).join('、')}进背包）` : ''}`);
+      break;
+    }
+    case 'claim-spending': {
+      const out = claimSpending(save, Number(id));
+      if (!out.ok) { toast(out.reason === 'claimed' ? '这一档已经领过了' : out.reason === 'not_reached' ? '累消还没到这一档' : out.reason === 'overflow' ? '余额已达上限，先消耗一些再领' : '累消档位无效'); break; }
+      save = out.save;
+      persist(); render();
+      playSound('buy');
+      toast(`累消里程碑（累计实付 ${fmt(out.amount)} 元宝）：${rewardText(out.reward)}`);
       break;
     }
     case 'claim-vip-daily': {

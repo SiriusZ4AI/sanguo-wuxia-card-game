@@ -1,3 +1,4 @@
+import { commitIngotSpend } from './spending';
 import { DAILY } from './data';
 import { todayKey } from './day-key';
 import type { SaveData } from './types';
@@ -78,7 +79,7 @@ export function staminaPurchaseStatus(save: SaveData, now = Date.now(), extraLim
   const used = save.staminaBuys.date === date ? save.staminaBuys.count : 0;
   const grant = staminaGrantPreview(save, amount, now);
   const reason = save.staminaBuys.date > date ? 'clock' : used >= limit ? 'limit' :
-    save.ingots < cost ? 'balance' : !grant.purchaseAllowed ? 'reserve_limit' : null;
+    (!Number.isSafeInteger(save.ingots) || save.ingots < cost) ? 'balance' : !grant.purchaseAllowed ? 'reserve_limit' : null;
   return { ...grant, date, cost, amount, limit, used, reason, canBuy: reason === null };
 }
 
@@ -89,7 +90,7 @@ export function buyStamina(save: SaveData, now = Date.now(), extraLimit = 0): st
   if (offer.reason === 'balance') return '元宝不够';
   if (offer.reason === 'reserve_limit') return '储备体力偏多，先消耗一些再买';
   grantStamina(save, offer.amount, now);
-  save.ingots -= offer.cost;
+  commitIngotSpend(save, offer.cost);
   save.staminaBuys = { date: offer.date, count: offer.used + 1 };
   return null;
 }

@@ -1,0 +1,12 @@
+{
+  "tiers": [
+    { "amount": 6000, "reward": { "tickets": 1, "shardChoice": 0, "artifactShards": 0, "skillBooks": 0 } },
+    { "amount": 15000, "reward": { "tickets": 1, "shardChoice": 0, "artifactShards": 0, "skillBooks": 2 } },
+    { "amount": 30000, "reward": { "tickets": 1, "shardChoice": 2, "artifactShards": 0, "skillBooks": 2 } },
+    { "amount": 60000, "reward": { "tickets": 2, "shardChoice": 0, "artifactShards": 2, "skillBooks": 3 } },
+    { "amount": 120000, "reward": { "tickets": 2, "shardChoice": 3, "artifactShards": 3, "skillBooks": 4 } },
+    { "amount": 240000, "reward": { "tickets": 3, "shardChoice": 4, "artifactShards": 4, "skillBooks": 6 } },
+    { "amount": 480000, "reward": { "tickets": 4, "shardChoice": 6, "artifactShards": 6, "skillBooks": 8 } },
+    { "amount": 960000, "reward": { "tickets": 6, "shardChoice": 10, "artifactShards": 10, "skillBooks": 12 } }
+  ]
+}

@@ -1,3 +1,4 @@
+import { commitIngotSpend } from './spending';
 import config from '../../config/mystery-shop.json';
 import exchange from '../../config/exchange.json';
 import { getHighestClearedChapter } from './achievements';
@@ -95,7 +96,7 @@ function projectMysteryShop(save: SaveData, now: number) {
   const state = canOpen ? (previous?.date === date ? previous : { date, seed: rackSeed(save, date), bought: [] }) : null;
   const slots = state ? rack(state).map((slot) => {
     const stamina = slot.item === 'stamina' ? staminaGrantPreview(save, slot.amount, now) : null;
-    const affordable = save[slot.currency] >= slot.price;
+    const affordable = Number.isSafeInteger(save[slot.currency]) && save[slot.currency] >= slot.price;
     const reserveBlocked = stamina?.purchaseAllowed === false;
     return { ...slot, stamina, affordable, reserveBlocked, canBuy: !slot.bought && affordable && !reserveBlocked,
       reward: { [slot.item]: slot.amount } as Reward };
@@ -125,7 +126,8 @@ export function buyMysteryShop(save: SaveData, expectedDate: string, slotId: str
   const slot = view.slots.find((row) => row.slotId === slotId && row.id === offerId && row.canBuy);
   if (!slot) return null;
   applyReward(save, slot.reward, now);
-  save[slot.currency] -= slot.price;
+  if (slot.currency === 'ingots') commitIngotSpend(save, slot.price);
+  else save.coins -= slot.price;
   save.mysteryShop = { ...view.state, bought: [...view.state.bought, slotId] };
   return { slotId, offerId, currency: slot.currency, price: slot.price, reward: slot.reward, stamina: slot.stamina };
 }
