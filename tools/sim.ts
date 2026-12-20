@@ -1,3 +1,5 @@
+import { achievementProgress, claimAchievement, recordAchievementBattle } from '../src/core/achievements';
+import { ACTIVITY } from '../src/core/activity';
 import IDLE from '../config/idle.json';
 /** 固定种子：不充值 vs 按商城配置买满（假钱）。 */
 import { BALANCE, DAILY, EQUIPMENT, GACHA, STAGES, heroDef} from '../src/core/data';
@@ -12,6 +14,9 @@ import SHOP from '../config/shop.json';
 import { equipBest, enhanceCostFor, enhancePiece, rollDrop } from '../src/core/equipment';
 import { claimCumulative, cumulativeStatus, grantReward, shopState, vipLevel } from '../src/core/shop';
 
+declare const process: { argv: string[] };
+const WITH_DAILIES = process.argv.includes('--with-dailies');
+const PAIRED_ECONOMY = process.argv.includes('--paired-economy');
 const { players: PLAYERS, days: DAYS, enhancementMinLevel: ENHANCE_AT, enhancementTarget: ENHANCE_TARGET, seedBase: SEED_BASE } = BALANCE.simAssumptions;
 
 // 估值仅取决于等级和模型配置的装备强化。
@@ -54,6 +59,7 @@ const stage = STAGES[stageIdx];
 const formation = bestFormation(save);
 const player = playerFormation({ formation, heroes: save.heroes, artifacts: save.artifacts });
 const result = runBattle(player, enemyFormation(stage.enemies, stage.enemyLevel), rng);
+if (WITH_DAILIES) save.achievements = recordAchievementBattle(save, result).achievements;
 if (result.win) {
 const first =!save.clearedStages.includes(stage.id);
 save.coins += stage.rewards.coins + (first? stage.firstClear.coins: 0);
@@ -155,7 +161,8 @@ function simulate(buyMax: boolean) {
       let runs = BALANCE.simAssumptions.dailyStageRuns;
       while (runs > 0 && nextStage < STAGES.length) {
         runs--;
-        if (!tryStage(save, nextStage, rng, dropRng)) break;
+        const stageRng = PAIRED_ECONOMY ? mulberry32(SEED_BASE + p * 100000 + day * 100 + nextStage) : rng;
+        if (!tryStage(save, nextStage, stageRng, dropRng)) break;
         const stage = STAGES[nextStage++];
         const { chapter } = stage;
         stageDays.get(stage.id)?.push(day);
@@ -175,6 +182,12 @@ function simulate(buyMax: boolean) {
         for (const id of bestFormation(save)) if (id) equipBest(save, id);
       }
       spend(save, rng, dropRng);
+      if (WITH_DAILIES) for (const chest of ACTIVITY.chests) grant(save, chest.reward);
+      if (WITH_DAILIES) for (const item of achievementProgress(save)) {
+        if (!item.claimable) continue;
+        const claimed = claimAchievement(save, item.id)!;
+        Object.assign(save, claimed.save);
+      }
       if (day === 7) {
         day7Power.push(teamPower(save));
         day7SSR.push(Object.keys(save.heroes).filter((id) => heroDef(id).rarity === 'SSR').length);
@@ -198,6 +211,7 @@ function simulate(buyMax: boolean) {
   };
 }
 
+if (WITH_DAILIES) console.log('[活跃奖励压力测试] 每天领满宝箱，另外领取达成的成就。');
 for (const buyMax of [false, true]) {
   const r = simulate(buyMax);
   console.log(`\n[${buyMax ? '每天买满限购（模拟）' : '不充值'}] ${PLAYERS} 人 × ${DAYS} 天`);
