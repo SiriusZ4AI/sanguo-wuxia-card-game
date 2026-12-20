@@ -1,3 +1,5 @@
+import { recordActivity } from './activity';
+import { recordAchievementBattle } from './achievements';
 import config from '../../config/arena.json';
 import { makeCombatant, playerFormation, runBattle } from './battle';
 import { todayKey } from './daily';
@@ -74,6 +76,6 @@ export function playArena(save: SaveData, now: number, seed: number) {
   if (!settlement.ok) return settlement;
   return {
     ...settlement, match, result,
-    save: { ...save, arena: settlement.state, coins: save.coins + settlement.reward.coins, ingots: save.ingots + settlement.reward.ingots },
+    save: recordActivity(recordAchievementBattle({ ...save, arena: settlement.state, coins: save.coins + settlement.reward.coins, ingots: save.ingots + settlement.reward.ingots }, result), 'arena', now),
   };
 }

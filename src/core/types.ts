@@ -35,7 +35,7 @@ export interface StageDef {
   firstClear: { coins: number; ingots: number };
 }
 
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 
 export interface SaveData {
   version: number;
@@ -61,6 +61,8 @@ export interface SaveData {
   codex: import('./codex').CodexState;
   expedition: import('./expedition').ExpeditionState;
   boss: import('./boss').BossState;
+  achievements: import('./achievements').AchievementState;
+  activity: import('./activity').DailyActivityState;
   event?: import('./arena-event').EventState;
   /** 招募券：单抽优先消耗，攒够 10 张可十连 */
   tickets: number;
