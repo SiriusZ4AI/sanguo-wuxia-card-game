@@ -1,3 +1,4 @@
+import { restoreAffinity, validAffinityXp } from './affinity';
 import { restoreSpending } from './spending';
 import { restoreArenaSeason } from './arena-season';
 import { restoreFriends } from './friends';
@@ -53,6 +54,7 @@ export function newSave(now = Date.now()): SaveData {
     arena: newArenaState(),
     arenaSeason: null,
     spending: restoreSpending(null),
+    affinity: restoreAffinity(null),
     codex: newCodexState(),
     friends: null,
     expedition: newExpeditionState(),
@@ -98,10 +100,11 @@ export function migrateSave(raw: unknown): SaveData {
         if (!Number.isInteger(star) || star < BASE_STAR || star > MAX_STAR) throw new Error(`武将 ${id} 星级无效`);
         const awakening = (data.version ?? 0) >= 3 ? (hero.awakening ?? BASE_AWAKENING) : BASE_AWAKENING;
         if (!Number.isInteger(awakening) || awakening < BASE_AWAKENING || awakening > MAX_AWAKENING) throw new Error(`武将 ${id} 突破阶数无效`);
-        const { talent, ...owned } = hero;
+        const { talent, affinityXp, ...owned } = hero;
+        if (data.version! >= 27 && affinityXp !== undefined && !validAffinityXp(affinityXp)) throw new Error(`武将 ${id} 好感无效`);
         const validTalent = data.version! >= 23 && data.clearedStages?.includes(TALENTS.unlockStage) && isTalentBranch(talent);
         return [id, { ...owned, star, awakening, equip: migrateHeroEquip({ ...hero, id }, data.version! >= 6),
-          ...(validTalent ? { talent } : {}) }];
+          ...(validTalent ? { talent } : {}), ...(data.version! >= 27 && affinityXp ? { affinityXp } : {}) }];
       }));
       return heroes;
     })(),
@@ -116,6 +119,7 @@ export function migrateSave(raw: unknown): SaveData {
         : newArenaState(),
     arenaSeason: data.version >= 25 ? restoreArenaSeason(data.arenaSeason) : null,
     spending: restoreSpending(data.version >= 26 ? data.spending : null),
+    affinity: restoreAffinity(data.version >= 27 ? data.affinity : null),
     codex: (data.version ?? 0) >= 4 && data.codex ? restoreCodexState(data.codex) : newCodexState(),
     friends: data.version >= 24 ? restoreFriends(data.friends) : null,
     expedition: (data.version ?? 0) >= 5 && data.expedition !== undefined ? restoreExpeditionState(data.expedition) : newExpeditionState(),

@@ -1,3 +1,4 @@
+import { AFFINITY, AFFINITY_MAX_XP, affinityLevel, affinityStatus, awardDungeonGift, giveAffinityGift } from '../src/core/affinity';
 import { claimSpending, spendingStatus } from '../src/core/spending';
 import { ARENA_SEASON, arenaSeasonStatus, claimArenaSeason } from '../src/core/arena-season';
 import { selectTalent, TALENTS, TALENT_BRANCHES, type TalentBranch } from '../src/core/talents';
@@ -67,6 +68,9 @@ const SEASON_REWARDS = SEASON_CEILING || process.argv.includes('--with-arena-sea
 const SEASON_PAIRED = SEASON_REWARDS || process.argv.includes('--arena-season-baseline');
 const SPENDING_REWARDS = process.argv.includes('--with-spending');
 const SPENDING_PAIRED = SPENDING_REWARDS || process.argv.includes('--spending-baseline');
+const AFFINITY_STRESS = process.argv.includes('--affinity-ceiling');
+const AFFINITY_GIFTS = process.argv.includes('--with-affinity');
+const AFFINITY_REPORT = AFFINITY_STRESS || AFFINITY_GIFTS || process.argv.includes('--affinity-baseline');
 const LEADERBOARD_REPORT = process.argv.includes('--ai-leaderboard-report');
 const BOARD_DAYS = [1, 7, 14, 28];
 const TALENT_PROBE = process.argv.find(arg => arg.startsWith('--talent='))?.slice('--talent='.length);
@@ -94,7 +98,7 @@ const { players: PLAYERS, days: DAYS, enhancementMinLevel: ENHANCE_AT, enhanceme
 // 估值仅取决于等级和模型配置的装备强化。
 const powerCache = new Map<string, number>();
 function simPower(hero: SaveData['heroes'][string]): number {
-  const key = `${hero.id}:${hero.level}:${hero.talent ?? ""}:${EQUIPMENT.slots.map((slot) => { const piece = hero.equip?.[slot.id]; return piece ? `${piece.quality}${piece.level}${piece.setId}/${piece.refinement?.affix?.stat ?? ''}:${piece.refinement?.affix?.bp ?? 0}` : '-'; }).join(',')}`;
+  const key = `${hero.id}:${hero.level}:${hero.talent ?? ""}:${affinityLevel(hero.affinityXp)}:${EQUIPMENT.slots.map((slot) => { const piece = hero.equip?.[slot.id]; return piece ? `${piece.quality}${piece.level}${piece.setId}/${piece.refinement?.affix?.stat ?? ''}:${piece.refinement?.affix?.bp ?? 0}` : '-'; }).join(',')}`;
   const cached = powerCache.get(key);
   if (cached !== undefined) return cached;
   const value = powerOf(hero);
@@ -244,6 +248,7 @@ function simulate(buyMax: boolean) {
   const weekend = { attempts: 0, wins: 0, skillBooks: 0, shardChoice: 0, artifactShards: 0 };
   let overflowLost = 0, overflowSpent = 0, overflowAtEnd = 0, recycled = 0;
   let passXpAtFirstEnd = 0;
+  const affinity = { eligible: 0, drops: 0, given: 0, preferred: 0, firstStory: 0, microStats: 0, max: 0 };
   const spending = { receipts: 0, tickets: 0, shardChoice: 0, artifactShards: 0, skillBooks: 0, participants: 0 };
   const endSpend: number[] = [];
   const spendingTiers: Record<number, number> = {};
@@ -264,6 +269,7 @@ function simulate(buyMax: boolean) {
     const save = newSave(MYSTERY_SCENARIO ? simStart + p : SEVEN_DAY_SCENARIO ? simStart : 0);
     let nextStage = 0;
     let seasonEligible = false;
+    let affinityTarget: string | null = null;
     const signatures = new Set<number>();
     let probeArena = { ...save.arena };
     let probeTower = 0;
@@ -332,6 +338,10 @@ function simulate(buyMax: boolean) {
           if (slot.item === 'stamina') staminaFromShop += slot.amount;
         }
       }
+      const applyAffinityCeiling = () => {
+        if (!AFFINITY_STRESS || !save.clearedStages.includes(AFFINITY.unlockStage)) return;
+        for (const hero of Object.values(save.heroes)) hero.affinityXp = AFFINITY_MAX_XP;
+      };
       // Wash one worn piece per day, prioritize atk on a non-weapon. Respect the real costs and preserve older good rolls.
       // Spending before growth creates a true copper/material opportunity cost.
       if (TALENT_PROBE && save.clearedStages.includes(TALENTS.unlockStage)) {
@@ -406,12 +416,14 @@ function simulate(buyMax: boolean) {
         if (runs) spendStamina(save, runs * DAILY.stamina.stageCost, now);
         overflowSpent += previousReserve - save.staminaReserve;
       }
+      applyAffinityCeiling();
       while (runs > 0 && nextStage < STAGES.length) {
         runs--;
         const stageRng = PAIRED_ECONOMY ? mulberry32(SEED_BASE + p * 100000 + day * 100 + nextStage) : rng;
         passStages++;
         if (!tryStage(save, nextStage, stageRng, dropRng, day, signatures)) break;
         const stage = STAGES[nextStage++];
+        applyAffinityCeiling();
         if (WITH_TRAINING) applyReward(save, { artifactShards: ARTIFACT.drops.stageFirstClear });
         const { chapter } = stage;
         stageDays.get(stage.id)?.push(day);
@@ -444,6 +456,7 @@ function simulate(buyMax: boolean) {
           const coins = Math.round(r.coins * (1 + vip.sweepBonusPct)) + r.trainingCredits * DUNGEONS.trainingCreditCopperValue +
             r.artifactMaterials * EXPEDITION.settlement.materialCopperValue;
           grant(save, { coins, ingots: 0 }, DUNGEON_CEILING ? vip.dailyLimit : 1);
+          if (AFFINITY_GIFTS && awardDungeonGift(save, dungeon.id, now)) affinity.drops++;
         }
       }
       if (WITH_TRAINING && runs > 0) {
@@ -453,6 +466,7 @@ function simulate(buyMax: boolean) {
         for (const d of wanted) {
           const tier = [...d.tiers].reverse().find(t => chapter >= t.unlockChapter)!;
           for (let j = 0; j < limit; j++) applyReward(save, dungeonTierReward(d.id, tier));
+          if (limit && AFFINITY_GIFTS && awardDungeonGift(save, d.id, now)) affinity.drops++;
           runs -= limit;
         }
         focus ??= focusArtifact(save, bestFormation(save).filter((id): id is string => !!id));
@@ -568,10 +582,34 @@ function simulate(buyMax: boolean) {
         const reward = arenaBalance.record({ ...save, formation: bestFormation(save) }, p, day);
         if (ARENA_INCOME) applyReward(save, reward[ARENA_INCOME], now);
       }
+      if (AFFINITY_GIFTS && save.clearedStages.includes(AFFINITY.unlockStage)) {
+        // Stick to the first front-line favorite, rather than spreading gifts across power swaps.
+        affinityTarget ??= bestFormation(save)[0];
+        if (affinityTarget) {
+          for (let turn = 0; turn < AFFINITY.dailyGiftLimit; turn++) {
+            const status = affinityStatus(save, affinityTarget, now);
+            const gift = status.gifts.filter(g => g.count > 0).sort((a, b) => b.xp - a.xp)[0];
+            if (!gift || status.maxed || status.used >= status.dailyLimit) break;
+            const result = giveAffinityGift(save, { heroId: affinityTarget, giftId: gift.id,
+              expectedDate: status.date, expectedUsed: status.used }, now);
+            if (!result.ok) throw new Error(result.reason);
+            Object.assign(save, result.save);
+            affinity.given++;
+            affinity.preferred += Number(gift.preferred);
+          }
+        }
+      }
       if (day === 7) {
         day7Power.push(teamPower(save));
         day7SSR.push(Object.keys(save.heroes).filter((id) => heroDef(id).rarity === 'SSR').length);
       }
+    }
+    if (AFFINITY_REPORT) {
+      if (save.clearedStages.includes(AFFINITY.unlockStage)) affinity.eligible++;
+      const peak = Math.max(0, ...Object.values(save.heroes).map(h => affinityLevel(h.affinityXp)));
+      affinity.firstStory += Number(peak >= 1);
+      affinity.microStats += Number(peak >= 2);
+      affinity.max += Number(peak === AFFINITY.levels.length - 1);
     }
     if (SPENDING_PAIRED) {
       const status = spendingStatus(save);
@@ -611,7 +649,7 @@ function simulate(buyMax: boolean) {
       chapter, medianDay: median(days, PLAYERS), rate: Math.round(days.length / PLAYERS * 100),
     })),
     hasThreeStars, hasFiveStars, castThree, castFive, overflowLost, overflowSpent, overflowAtEnd, recycled,
-    sevenDayEligible, weekend, arenaSeason, spending, endSpend: median(endSpend), spendingTiers, refine, talentReached, talentSelections,
+    sevenDayEligible, weekend, arenaSeason, affinity, spending, endSpend: median(endSpend), spendingTiers, refine, talentReached, talentSelections,
     talentPower: Object.fromEntries(talentModes.map(mode => {
       const sample = talentDelta[mode];
       return [mode, { n: sample.length, median: median(sample)?.toFixed(2), min: sample.length ? Math.min(...sample).toFixed(2) : null, max: sample.length ? Math.max(...sample).toFixed(2) : null }];
@@ -659,6 +697,7 @@ for (const buyMax of [false, true]) {
   if (LEADERBOARD_REPORT) for (const [day, boards] of r.boards) console.log(` 江湖榜第 ${day} 天 (名次/玩家/AI中段/AI榜首中位数): ${JSON.stringify(boards)}`);
   if (SEASON_PAIRED) console.log(` 竞技赛季合计：${JSON.stringify(r.arenaSeason)}`);
   if (SPENDING_PAIRED) console.log(` 累消：期末元宝支出中位 ${r.endSpend}，达档人数 ${JSON.stringify(r.spendingTiers)}，实领合计 ${JSON.stringify(r.spending)}`);
+  if (AFFINITY_REPORT) console.log(` 好感（${AFFINITY_STRESS ? '解锁即全队满级' : AFFINITY_GIFTS ? '自然送礼' : '无加成对照'}）：${JSON.stringify(r.affinity)}`);
   if (r.arenaBalance) console.log(` 竞技复核（反事实逐档，收益回流=${ARENA_INCOME ?? '否'}） ${JSON.stringify(r.arenaBalance)}`);
   r.chapters.forEach((c) => console.log(` 第 ${c.chapter} 章：中位第 ${c.medianDay ?? ('>' + DAYS)} 天推完（${DAYS} 天内完成率 ${c.rate}%）`));
   if (SEVEN_DAY_SCENARIO) console.log(` 七日所有目标达成：${r.sevenDayEligible}/${PLAYERS}（模型不额外回刷）`);

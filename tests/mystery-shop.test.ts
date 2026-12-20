@@ -96,7 +96,7 @@ it('v17 旧档不造商店购买记录，保留战令、预设和原钱包', () 
   old.formationPresetNames = ['推图', '竞技', '讨伐'];
   old.battlePass = { season: 0, xp: 91, lastDate: '2026-12-21', lastPoints: 31, paidUnlocked: true, claimedFree: [1], claimedPaid: [] };
   const migrated = migrateSave({ ...old, version: 17, mysteryShop: undefined });
-  expect(migrated.version).toBe(26);
+  expect(migrated.version).toBe(27);
   expect(migrated.mysteryShop).toBeNull();
   expect(migrated.battlePass).toEqual(old.battlePass);
   expect(migrated.formationPresetNames).toEqual(old.formationPresetNames);
