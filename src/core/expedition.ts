@@ -1,3 +1,4 @@
+import { AI_ROSTER } from './ai-roster';
 import { legacyMaterialSellRate } from './exchange';
 import { recordActivity } from './activity';
 import { recordAchievementBattle, recordExpeditionWin } from './achievements';
@@ -20,6 +21,7 @@ type Phase = 'route' | 'battle' | 'event' | 'shop' | 'draft' | 'won' | 'lost';
 export interface ExpeditionRun {
   seed: number; chapter: number; squad: Combatant[]; map: ExpeditionNode[][]; phase: Phase;
   floor: number; lane: number; nodeId?: string; vigor: number; silver: number; boosts: string[];
+  assist?: { id: string; slot: number; basePower: number };
   revivesUsed: number; draft: string[]; cleared: number; retry: boolean;
 }
 export interface ExpeditionState { date: string; started: number; materials: number; run?: ExpeditionRun }
@@ -98,7 +100,8 @@ export function runBoosts(run: ExpeditionRun) {
 export function expeditionBattleTeam(run: ExpeditionRun): Combatant[] {
   const b = runBoosts(run);
   return run.squad.map((unit) => {
-    const linked = heroDef(unit.id).tags.filter((tag) => run.squad.some((other) => other.id !== unit.id && heroDef(other.id).tags.includes(tag))).length > 0;
+    const linked = !unit.borrowedFrom && heroDef(unit.id).tags.some(tag =>
+      run.squad.some(other => !other.borrowedFrom && other.id !== unit.id && heroDef(other.id).tags.includes(tag)));
     const hp = Math.max(1, Math.round(unit.maxHp * (1 + b.hp) * run.vigor / config.startingVigor));
     return { ...unit, maxHp: hp, hp, atk: Math.round(unit.atk * (1 + b.atk + (linked ? b.bond : 0))),
       def: Math.round(unit.def * (1 + b.def)), speed: Math.round(unit.speed * (1 + b.speed)),
@@ -106,7 +109,7 @@ export function expeditionBattleTeam(run: ExpeditionRun): Combatant[] {
   });
 }
 
-function power(team: Combatant[]): number {
+export function expeditionTeamPower(team: Combatant[]): number {
   return team.reduce((sum, u) => sum + u.atk * 6 + u.maxHp * 0.6 + u.def * 4 + u.speed * 2, 0);
 }
 
@@ -116,7 +119,7 @@ export function expeditionEnemy(run: ExpeditionRun, node: ExpeditionNode): Comba
   const base = config.chapterLevelBase[Math.min(run.chapter, config.chapterLevelBase.length - 1)];
   const level = Math.max(config.minimumEnemyLevel, base + (node.floor - 1) * config.floorLevelStep + rule.level);
   const original = enemyFormation(node.enemies, level);
-  const factor = rule.factor * (node.kind === 'boss' ? config.bossChapterFactors[Math.min(run.chapter, config.bossChapterFactors.length - 1)] : 1) * clamp(power(run.squad) * config.scale.teamPowerRatio / power(original), config.scale.minimum, config.scale.maximum);
+  const factor = rule.factor * (node.kind === 'boss' ? config.bossChapterFactors[Math.min(run.chapter, config.bossChapterFactors.length - 1)] : 1) * clamp((run.assist?.basePower ?? expeditionTeamPower(run.squad)) * config.scale.teamPowerRatio / expeditionTeamPower(original), config.scale.minimum, config.scale.maximum);
   return original.map((enemy) => {
     const hp = Math.max(1, Math.round(enemy.maxHp * factor));
     return { ...enemy, maxHp: hp, hp, atk: Math.max(1, Math.round(enemy.atk * factor)), def: Math.round(enemy.def * factor) };
@@ -202,7 +205,7 @@ export function stepExpedition(save: SaveData, action: ExpeditionAction) {
   const step = advanceExpedition(save.expedition.run, action);
   if (!step) return null;
   const next = { ...save, expedition: { ...save.expedition, run: step.run } };
-  return { save: step.battle ? recordAchievementBattle(next, step.battle) : next, battle: step.battle };
+  return { save: step.battle && !step.run.assist ? recordAchievementBattle(next, step.battle) : next, battle: step.battle };
 }
 
 export function settleExpedition(save: SaveData, shardHeroId?: string, now = Date.now()) {
@@ -215,14 +218,15 @@ export function settleExpedition(save: SaveData, shardHeroId?: string, now = Dat
     shards: won ? table.final.shards : Number(run.cleared >= table.lossFloorShards),
     materials: won ? table.final.materials : 0,
     artifactShards: won ? ARTIFACT.drops.expeditionWin : ARTIFACT.drops.expeditionLoss };
-  const id = shardHeroId ?? run.squad[0]?.id;
+  const local = run.squad.filter(unit=>!unit.borrowedFrom);
+  const id = shardHeroId ?? local[0]?.id;
   const equipCount = won ? EQUIPMENT.drops.expedition.winCount
     : run.cleared >= EQUIPMENT.drops.expedition.lossMinCleared ? EQUIPMENT.drops.expedition.lossCount : 0;
-  if (reward.shards && (!id || !Object.hasOwn(save.heroes, id) || !run.squad.some((unit) => unit.id === id))) return null;
+  if (reward.shards && (!id || !Object.hasOwn(save.heroes, id) || !local.some((unit) => unit.id === id))) return null;
   const heroes = reward.shards && id ? { ...save.heroes, [id]: { ...save.heroes[id], shards: save.heroes[id].shards + reward.shards } } : save.heroes;
   const { run: _done, ...keep } = save.expedition;
   const settled: SaveData = { ...save, heroes, coins: save.coins + reward.coins, ingots: save.ingots + reward.ingots,
-    equipment: save.equipment ? { bag: [...save.equipment.bag], nextUid: save.equipment.nextUid } : save.equipment,
+    equipment: save.equipment ? { ...save.equipment, bag: [...save.equipment.bag] } : save.equipment,
     artifactShards: (save.artifactShards ?? 0) + reward.artifactShards,
     expedition: { ...keep, materials: keep.materials + reward.materials } };
   const equipment: BagItem[] = [];
@@ -231,7 +235,7 @@ export function settleExpedition(save: SaveData, shardHeroId?: string, now = Dat
     const item = rollDrop(settled, dropRng, 'expedition', run.chapter);
     if (item) equipment.push(item);
   }
-  const counted = won ? recordExpeditionWin(settled) : settled;
+  const counted = won && !run.assist ? recordExpeditionWin(settled) : settled;
   return { reward: { ...reward, equipment }, save: run.cleared > 0 ? recordActivity(counted, 'expedition', now) : counted };
 }
 
@@ -251,5 +255,13 @@ export function restoreExpeditionState(state: ExpeditionState): ExpeditionState 
       !Array.isArray(r.boosts) || !Array.isArray(r.draft) || !Number.isSafeInteger(r.seed) ||
       !Number.isInteger(r.floor) || r.floor < 0 || r.floor > config.floors ||
       !['route','battle','event','shop','draft','won','lost'].includes(r.phase))) throw new Error('历练进行中存档格式损坏');
+  if (r) {
+    const guests = r.squad.filter(u=>u?.borrowedFrom);
+    if (r.assist ? (!AI_ROSTER.some(a=>a.id===r.assist!.id) || guests.length!==1 || r.squad.length<2 ||
+      guests[0].side!=='player' || guests[0].borrowedFrom!==r.assist.id || guests[0].slot!==r.assist.slot ||
+      !Number.isInteger(r.assist.slot) || r.assist.slot<0 || r.assist.slot>4 ||
+      !Number.isFinite(r.assist.basePower) || r.assist.basePower<=0)
+      : guests.length!==0) throw new Error('历练助战存档无效');
+  }
   return state;
 }

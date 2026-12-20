@@ -1,3 +1,4 @@
+import { restoreFriends } from './friends';
 import { isTalentBranch, TALENTS } from './talents';
 import { restoreLeaderboardDate } from './ai-leaderboard';
 import { restoreWeekendDungeon } from './weekend-dungeon';
@@ -49,6 +50,7 @@ export function newSave(now = Date.now()): SaveData {
     artifacts: newArtifactState(),
     arena: newArenaState(),
     codex: newCodexState(),
+    friends: null,
     expedition: newExpeditionState(),
     dungeons: newDungeonState(),
     activity: newActivityState(),
@@ -109,6 +111,7 @@ export function migrateSave(raw: unknown): SaveData {
             points: data.arena.points, wins: 0, losses: 0 }
         : newArenaState(),
     codex: (data.version ?? 0) >= 4 && data.codex ? restoreCodexState(data.codex) : newCodexState(),
+    friends: data.version >= 24 ? restoreFriends(data.friends) : null,
     expedition: (data.version ?? 0) >= 5 && data.expedition !== undefined ? restoreExpeditionState(data.expedition) : newExpeditionState(),
     boss: data.version >= 8 ? restoreBossState(data.boss!) : newBossState(),
     achievements: data.version >= 9 ? restoreAchievementState(data.achievements!) : newAchievementState(),

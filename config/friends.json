@@ -1,0 +1,17 @@
+{
+  "unlockStage": "4-8",
+  "initialIds": ["wulin-01", "wulin-12", "wulin-23"],
+  "maxFriends": 12,
+  "dailyAdds": 2,
+  "dailySends": 2,
+  "dailyClaims": 2,
+  "staminaPerGift": 2,
+  "dailyBorrows": 1,
+  "maxGuestStar": 2,
+  "slotPowerLimit": 1.05,
+  "powerFloorFraction": 0.96,
+  "teamPowerLimit": 0.22,
+  "levelBase": 4,
+  "powerPerLevel": 2200,
+  "starPower": [0, 24000, 44000]
+}

@@ -1,3 +1,4 @@
+import { FRIENDS, claimFriendStamina, friendStatus, sendFriendStamina } from '../src/core/friends';
 import { selectTalent, TALENTS, TALENT_BRANCHES, type TalentBranch } from '../src/core/talents';
 import { REFINEMENT, refinementStatus, settleRefinement, startRefinement } from '../src/core/refinement';
 import { newArenaBalanceAudit } from './arena-balance-audit';
@@ -71,6 +72,7 @@ function simTalent(id: string, mode: TalentProbe): TalentBranch {
   const hero = heroDef(id);
   return hero.skill.kind === 'heal' ? 'tech' : ['坦克','猛将'].includes(hero.role) ? 'guard' : 'attack';
 }
+const WITH_FRIENDS = process.argv.includes('--with-friends');
 const WITH_REFINEMENT = process.argv.includes('--with-refinement');
 const WITH_WEEKEND_DUNGEON = process.argv.includes('--with-weekend-dungeon');
 const WEEKEND_CEILING = process.argv.includes('--weekend-dungeon-ceiling');
@@ -233,6 +235,7 @@ function simulate(buyMax: boolean) {
   const talentDelta: Record<TalentProbe, number[]> = { role: [], attack: [], guard: [], tech: [] };
   let talentReached = 0;
   let talentSelections = 0;
+  const gifts = { earned: 0, active: 0, reserve: 0, runs: 0, days: 0, eligible: 0 };
   const refine = { attempts: 0, adopts: 0, max: 0, reached: 0 };
   const weekend = { attempts: 0, wins: 0, skillBooks: 0, shardChoice: 0, artifactShards: 0 };
   let overflowLost = 0, overflowSpent = 0, overflowAtEnd = 0, recycled = 0;
@@ -249,6 +252,7 @@ function simulate(buyMax: boolean) {
     const refineRng = mulberry32((SEED_BASE + p) ^ 0x267e4011);
     let focus: ReturnType<typeof focusArtifact> = null;
     const save = newSave(MYSTERY_SCENARIO ? simStart + p : SEVEN_DAY_SCENARIO ? simStart : 0);
+    let friendCarry = 0;
     let nextStage = 0;
     const signatures = new Set<number>();
     let probeArena = { ...save.arena };
@@ -316,6 +320,19 @@ function simulate(buyMax: boolean) {
       }
       spend(save, rng, dropRng, now);
       let runs = BALANCE.simAssumptions.dailyStageRuns + Math.floor(staminaFromShop / DAILY.stamina.stageCost);
+      if (WITH_FRIENDS && save.clearedStages.includes(FRIENDS.unlockStage)) {
+        const view = friendStatus(save, now);
+        gifts.days++;
+        for (const p of view.people.filter(p=>p.friend).slice(0, FRIENDS.dailySends)) sendFriendStamina(save, p.id, view.date, now);
+        const gift=claimFriendStamina(save,view.date,now);
+        if (gift.ok) {
+          gifts.earned += gift.value.stamina; gifts.active += gift.value.activeAdded; gifts.reserve += gift.value.reserveAdded;
+          friendCarry += gift.value.stamina;
+          const extra=Math.floor(friendCarry / DAILY.stamina.stageCost);
+          friendCarry -= extra*DAILY.stamina.stageCost;
+          gifts.runs += extra; runs += extra;
+        }
+      }
       if (OVERFLOW_SIM && OVERFLOW_BASELINE) {
         overflowLost += save.staminaReserve;
         save.staminaReserve = 0;
@@ -513,6 +530,7 @@ function simulate(buyMax: boolean) {
         day7SSR.push(Object.keys(save.heroes).filter((id) => heroDef(id).rarity === 'SSR').length);
       }
     }
+    if (save.clearedStages.includes(FRIENDS.unlockStage)) gifts.eligible++;
     if (save.clearedStages.includes(REFINEMENT.unlockStage)) refine.reached++;
     if (OVERFLOW_SIM) overflowAtEnd += save.staminaReserve;
     if (signatures.has(3)) castThree++;
@@ -544,7 +562,7 @@ function simulate(buyMax: boolean) {
       chapter, medianDay: median(days, PLAYERS), rate: Math.round(days.length / PLAYERS * 100),
     })),
     hasThreeStars, hasFiveStars, castThree, castFive, overflowLost, overflowSpent, overflowAtEnd, recycled,
-    sevenDayEligible, weekend, refine, talentReached, talentSelections,
+    sevenDayEligible, weekend, refine, gifts, talentReached, talentSelections,
     talentPower: Object.fromEntries(talentModes.map(mode => {
       const sample = talentDelta[mode];
       return [mode, { n: sample.length, median: median(sample)?.toFixed(2), min: sample.length ? Math.min(...sample).toFixed(2) : null, max: sample.length ? Math.max(...sample).toFixed(2) : null }];
@@ -586,6 +604,7 @@ for (const buyMax of [false, true]) {
   if (OVERFLOW_SIM) console.log(` 体力储备（每人平均）：旧版截断损失 ${(r.overflowLost / PLAYERS).toFixed(1)}，动用储备 ${(r.overflowSpent / PLAYERS).toFixed(1)}，期末储备 ${(r.overflowAtEnd / PLAYERS).toFixed(1)}；回收自选碎片合计 ${r.recycled}`);
   if (WITH_WEEKEND_DUNGEON || WEEKEND_CEILING) console.log(` 周常：尝试 ${r.weekend.attempts}，实打或压力发放 ${r.weekend.wins} 箱；书/自选/神兵碎片 ${r.weekend.skillBooks}/${r.weekend.shardChoice}/${r.weekend.artifactShards}`);
   console.log(` 天赋（${TALENT_PROBE ?? '不选基线'}）：开放 ${r.talentReached}/${PLAYERS}，实际选 ${r.talentSelections}；五人同阵战力差% ${JSON.stringify(r.talentPower)}`);
+  if (WITH_FRIENDS) console.log(` 好友：开放 ${r.gifts.eligible}/${PLAYERS}；已开放人日 ${r.gifts.days}，到账 ${r.gifts.earned}（现槽 ${r.gifts.active}／储备 ${r.gifts.reserve}），每人日 ${(r.gifts.earned / (PLAYERS * DAYS)).toFixed(2)}，额外推图预算 ${r.gifts.runs} 场。`);
   if (WITH_REFINEMENT) console.log(` 洗练：开放 ${r.refine.reached}/${PLAYERS} 人，投入 ${r.refine.attempts} 次/${r.refine.attempts * REFINEMENT.cost.artifactMaterials} 材料/${r.refine.attempts * REFINEMENT.cost.coins} 铜钱；采用 ${r.refine.adopts} 次、满值所选词条 ${r.refine.max} 次。`);
   if (LEADERBOARD_REPORT) for (const [day, boards] of r.boards) console.log(` 江湖榜第 ${day} 天 (名次/玩家/AI中段/AI榜首中位数): ${JSON.stringify(boards)}`);
   if (r.arenaBalance) console.log(` 竞技复核（反事实逐档，收益回流=${ARENA_INCOME ?? '否'}） ${JSON.stringify(r.arenaBalance)}`);
