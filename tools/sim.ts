@@ -1,6 +1,8 @@
 import { awardEliteVictory, ELITE_STAGES, eliteUnlocked } from '../src/core/elite';
 import { collectionBonus } from '../src/core/collection';
-import { applyReward } from '../src/core/daily';
+import { applyReward, todayKey } from '../src/core/daily';
+import { battlePassStatus, claimAllBattlePass, unlockPaidBattlePass } from '../src/core/battle-pass';
+import { BATTLE_PASS, syncBattlePass } from '../src/core/battle-pass-progress';
 import { ARTIFACT } from '../src/core/artifact';
 import { focusArtifact, upgradeFocus } from './material-ledger';
 import { getHighestClearedChapter, achievementProgress, claimAchievement, recordAchievementBattle } from '../src/core/achievements';
@@ -40,6 +42,9 @@ const SEVEN_DAY_CEILING = process.argv.includes('--seven-day-ceiling');
 const SEVEN_DAY_REWARDS = process.argv.includes('--with-seven-day');
 const SEVEN_DAY_SCENARIO = SEVEN_DAY_CEILING || SEVEN_DAY_REWARDS || process.argv.includes('--seven-day-baseline');
 const arenaGoalDay = SEVEN_DAY.goals.find((goal) => goal.metric === 'arenaMatches')?.day;
+const PASS_CEILING = process.argv.includes('--battle-pass-ceiling');
+const PASS_REWARDS = process.argv.includes('--with-battle-pass');
+const PASS_SCENARIO = PASS_CEILING || PASS_REWARDS || process.argv.includes('--battle-pass-baseline');
 const PAIRED_ECONOMY = process.argv.includes('--paired-economy');
 const { players: PLAYERS, days: DAYS, enhancementMinLevel: ENHANCE_AT, enhancementTarget: ENHANCE_TARGET, seedBase: SEED_BASE } = BALANCE.simAssumptions;
 
@@ -175,6 +180,7 @@ function simulate(buyMax: boolean) {
   const stageDays = new Map(STAGES.filter((s) => s.chapter >= 4).map((s) => [s.id, [] as number[]]));
   let chapter4EntryCount = 0;
   let sevenDayEligible = 0;
+  let passXpAtFirstEnd = 0;
   const day7Power: number[] = [];
   const day7SSR: number[] = [];
   for (let p = 0; p < PLAYERS; p++) {
@@ -186,6 +192,8 @@ function simulate(buyMax: boolean) {
     let nextStage = 0;
     for (let day = 1; day <= DAYS; day++) {
       const now = simStart + (day - 1) * DAY_MS;
+      const beforePulls = save.gacha.totalPulls;
+      let passStages = 0;
       const signIn = DAILY.signInRewards[(day - 1) % DAILY.signInRewards.length] as Partial<Reward>;
       grant(save, { coins: signIn.coins ?? 0, ingots: signIn.ingots ?? 0 });
       if (SEVEN_DAY_SCENARIO) save.signIn.totalDays++;
@@ -196,6 +204,7 @@ function simulate(buyMax: boolean) {
       while (runs > 0 && nextStage < STAGES.length) {
         runs--;
         const stageRng = PAIRED_ECONOMY ? mulberry32(SEED_BASE + p * 100000 + day * 100 + nextStage) : rng;
+        passStages++;
         if (!tryStage(save, nextStage, stageRng, dropRng)) break;
         const stage = STAGES[nextStage++];
         if (WITH_TRAINING) applyReward(save, { artifactShards: ARTIFACT.drops.stageFirstClear });
@@ -248,6 +257,7 @@ function simulate(buyMax: boolean) {
         // 已通关扫荡必定发放重复奖励，不能用重新模拟战斗代替。VIP 扫荡加成与扫荡掉装入模。
         const bonus = 1 + (buyMax ? vipLevel(save).perks.sweepBonusPct : 0);
         const stage = STAGES[nextStage - 1];
+        passStages += runs;
         save.coins += Math.round(stage.rewards.coins * bonus) * runs;
         save.ingots += Math.round(stage.rewards.ingots * bonus) * runs;
         for (let i = 0; i < runs; i++) rollDrop(save, dropRng, 'sweep', stage.chapter);
@@ -271,6 +281,26 @@ function simulate(buyMax: boolean) {
         } else if (SEVEN_DAY_REWARDS) claimAllSevenDay(save, now);
         if (day === SEVEN_DAY.windowDays && sevenDayStatus(save, now).goals.every((goal) => goal.completed)) sevenDayEligible++;
       }
+      if (PASS_SCENARIO) {
+        // 单独投影本日模拟完成的来源；不修改其他日常/成就状态，也不额外发活跃宝箱。
+        const date = todayKey(now);
+        const xpInput = {
+          ...save,
+          signIn: { ...save.signIn, lastDate: date },
+          daily: { ...save.daily, date, pulls: PASS_CEILING ? ACTIVITY.sources.recruit.cap : save.gacha.totalPulls - beforePulls,
+            stages: PASS_CEILING ? ACTIVITY.sources.stage.cap : passStages,
+            claimed: PASS_CEILING ? DAILY.dailyTasks.map((task) => task.id) : [] },
+          activity: PASS_CEILING ? { ...save.activity, date, expedition: ACTIVITY.sources.expedition.cap,
+            arena: ACTIVITY.sources.arena.cap } : save.activity,
+        };
+        save.battlePass = syncBattlePass(xpInput, now).battlePass;
+        const pass = battlePassStatus(save, now);
+        if (PASS_CEILING || PASS_REWARDS) {
+          if (buyMax && !pass.paidUnlocked) unlockPaidBattlePass(save, pass.season, now);
+          claimAllBattlePass(save, pass.season, now);
+        }
+        if (pass.endsAt <= now + DAY_MS && day <= BATTLE_PASS.seasonDays) passXpAtFirstEnd += pass.xp;
+      }
       if (day === 7) {
         day7Power.push(teamPower(save));
         day7SSR.push(Object.keys(save.heroes).filter((id) => heroDef(id).rarity === 'SSR').length);
@@ -287,6 +317,7 @@ function simulate(buyMax: boolean) {
       chapter, medianDay: median(days, PLAYERS), rate: Math.round(days.length / PLAYERS * 100),
     })),
     sevenDayEligible,
+    passXpAtFirstEnd,
     day7Power: median(day7Power),
     day7SSR: median(day7SSR),
     expansion: [...stageDays].map(([id, days]) => ({id, medianDay: median(days, PLAYERS), rate: Math.round(days.length / PLAYERS * 100)})),
@@ -302,11 +333,17 @@ if (SEVEN_DAY_SCENARIO) console.log(
   `[七日] 双方同样签到/记录主线星级/第 ${arenaGoalDay} 日打一场竞技；` +
   (SEVEN_DAY_CEILING ? '按最早解锁日给全量预算' : SEVEN_DAY_REWARDS ? '按实战进度领取' : '不领取七日奖基线')
 );
+if (PASS_SCENARIO) console.log(
+  PASS_CEILING ? '[战令] 每日满活跃压力；买满组解锁模拟付费轨，零氪只领免费轨。'
+    : PASS_REWARDS ? '[战令] 签到/战役或扫荡/已有招募计活跃，买满组解锁双轨。'
+    : '[战令] 同样活跃来源，不领奖基线。'
+);
 for (const buyMax of [false, true]) {
   const r = simulate(buyMax);
   console.log(`\n[${buyMax ? '每天买满限购（模拟）' : '不充值'}] ${PLAYERS} 人 × ${DAYS} 天`);
   r.chapters.forEach((c) => console.log(` 第 ${c.chapter} 章：中位第 ${c.medianDay ?? ('>' + DAYS)} 天推完（${DAYS} 天内完成率 ${c.rate}%）`));
   if (SEVEN_DAY_SCENARIO) console.log(` 七日所有目标达成：${r.sevenDayEligible}/${PLAYERS}（模型不额外回刷）`);
+  if (PASS_SCENARIO) console.log(` 首期结束平均战令经验：${Math.round(r.passXpAtFirstEnd / PLAYERS)}`);
   if (buyMax) console.log(` 第 6 章逐关 ${DAYS} 天口径：${r.expansion.filter((s) => s.id.startsWith('6-')).map((s) => `${s.id}=${s.rate}%`).join(' / ')}`);
   console.log(` 第 4 章首关：${DAYS} 天内进入并打过比例 ${r.chapter4EntryRate}%`);
   console.log(` 第 7 天（全体 ${r.day7N} 人）：战力中位 ${r.day7Power}，SSR 中位 ${r.day7SSR}`);

@@ -1,10 +1,9 @@
 import { DAILY } from './data';
 import type { SaveData } from './types';
 
-export function todayKey(now = Date.now()): string {
-  const d = new Date(now);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
+import { todayKey } from './day-key';
+export { todayKey } from './day-key';
+import { syncBattlePass } from './battle-pass-progress';
 
 /** 按时间恢复体力（上限内），返回当前体力。 */
 export function refreshStamina(save: SaveData, now = Date.now()): number {
@@ -52,6 +51,7 @@ function ensureDaily(save: SaveData, now = Date.now()) {
 export function recordDaily(save: SaveData, kind: 'pulls' | 'stages' | 'levelups', n = 1, now = Date.now()) {
   ensureDaily(save, now);
   save.daily[kind] += n;
+  if (kind !== 'levelups') syncBattlePass(save, now);
 }
 
 export interface Reward {
@@ -85,6 +85,7 @@ export function signIn(save: SaveData, now = Date.now()): Reward | null {
   const reward = DAILY.signInRewards[save.signIn.totalDays % DAILY.signInRewards.length] as Reward;
   save.signIn.lastDate = today;
   save.signIn.totalDays++;
+  syncBattlePass(save, now);
   applyReward(save, reward);
   return reward;
 }
@@ -103,6 +104,7 @@ export function claimTask(save: SaveData, taskId: string, now = Date.now()): Rew
   if (!task || save.daily.claimed.includes(taskId)) return null;
   if (taskProgress(save, taskId, now) < task.target) return null;
   save.daily.claimed.push(taskId);
+  syncBattlePass(save, now);
   applyReward(save, task.reward as Reward);
   return task.reward as Reward;
 }

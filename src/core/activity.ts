@@ -1,11 +1,10 @@
-import config from '../../config/activity.json';
-import { DAILY } from './data';
+import { ACTIVITY as config, activityScore, type ActivityKind } from './activity-score';
+import { syncBattlePass } from './battle-pass-progress';
 import { applyReward } from './daily';
 import { todayKey } from './daily';
 import type { SaveData } from './types';
 
-export const ACTIVITY = config;
-export type ActivityKind = keyof typeof config.sources;
+export { ACTIVITY, type ActivityKind } from './activity-score';
 export interface DailyActivityState { date: string; expedition: number; arena: number; claimed: string[] }
 export function newActivityState(): DailyActivityState { return { date: '', expedition: 0, arena: 0, claimed: [] }; }
 
@@ -16,19 +15,7 @@ function daily(save: SaveData, date: string): DailyActivityState {
 export function activityState(save: SaveData, now = Date.now()) {
   const date = todayKey(now);
   const state = daily(save, date);
-  const locked = state.date > date;
-  const tasks = save.daily.date === date ? save.daily : null;
-  const knownClaims = tasks ? DAILY.dailyTasks.filter(t => tasks.claimed.includes(t.id)).length : 0;
-  const values: Record<ActivityKind, number> = {
-    signIn: Number(save.signIn.lastDate === date), dailyTask: knownClaims, stage: tasks?.stages ?? 0, recruit: tasks?.pulls ?? 0,
-    expedition: locked ? 0 : state.expedition, arena: locked ? 0 : state.arena,
-  };
-  const sources = (Object.keys(config.sources) as ActivityKind[]).map(kind => {
-    const spec = config.sources[kind];
-    const count = Math.max(0, Math.min(values[kind], spec.cap));
-    return { kind, count, cap: spec.cap, points: count * spec.points };
-  });
-  const points = Math.min(config.maxPoints, sources.reduce((n, row) => n + row.points, 0));
+  const { locked, sources, points } = activityScore(save, date);
   return { date, points, maxPoints: config.maxPoints, locked, sources, claimed: locked ? [] : state.claimed.slice(),
     chests: config.chests.map(c => ({ ...c, claimed: !locked && state.claimed.includes(c.id),
       claimable: !locked && points >= c.points && !state.claimed.includes(c.id) })) };
@@ -40,7 +27,7 @@ export function recordActivity(save: SaveData, kind: ActivityKind, now = Date.no
   const date = todayKey(now);
   const state = daily(save, date);
   if (state.date > date || state[kind] >= config.sources[kind].cap) return save;
-  return { ...save, activity: { ...state, [kind]: state[kind] + 1 } };
+  return syncBattlePass({ ...save, activity: { ...state, [kind]: state[kind] + 1 } }, now);
 }
 
 export function claimActivityChest(save: SaveData, tier: string | number, now = Date.now()) {
