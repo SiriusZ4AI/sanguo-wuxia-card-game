@@ -1,3 +1,4 @@
+import { isTalentBranch, talentOption, type TalentBranch } from './talents';
 import { collectionBonus, withCollectionStats } from './collection';
 import { trainingSkillBonus } from './skills';
 import { BALANCE, DAILY, heroDef } from './data';
@@ -55,9 +56,9 @@ playerTeam: Combatant[];
 enemyTeam: Combatant[];
 }
 
-export function makeCombatant(id: string, level: number, side: 'player' | 'enemy', slot: number, star?: number, equip?: Record<string, import('./equipment').EquipPiece>): Combatant {
+export function makeCombatant(id: string, level: number, side: 'player' | 'enemy', slot: number, star?: number, equip?: Record<string, import('./equipment').EquipPiece>, talent?: TalentBranch): Combatant {
 const def = heroDef(id);
-const s = statsAt(id, level, star, equip);
+const s = statsAt(id, level, star, equip, side === 'player' ? talent : undefined);
 return {
 id, name: def.name, side, slot, level,
 atk: s.atk, def: s.def, speed: s.speed, maxHp: s.hp, hp: s.hp,
@@ -80,7 +81,7 @@ export function playerFormation(save: Pick<SaveData, 'formation' | 'heroes' | 'a
   return ids.flatMap((id, slot) => {
     if (!id) return [];
     const hero = save.heroes[id];
-    const fighter = makeCombatant(id, hero.level, 'player', slot, starOf(hero), hero.equip);
+    const fighter = makeCombatant(id, hero.level, 'player', slot, starOf(hero), hero.equip, hero.talent);
     const boosted = applyArtifactAndAwakening(
       { atk: fighter.atk, hp: fighter.maxHp, def: fighter.def, speed: fighter.speed },
       awakeningBonuses(hero).stats, artifactBonuses(save.artifacts, id));
@@ -89,7 +90,8 @@ export function playerFormation(save: Pick<SaveData, 'formation' | 'heroes' | 'a
     fighter.speed = boosted.speed;
     fighter.maxHp = boosted.hp;
     fighter.hp = boosted.hp;
-    fighter.skillMultiplier *= 1 + awakeningBonuses(hero).skill + artifactSkillBonus(save.artifacts, id) + trainingSkillBonus(hero);
+    fighter.skillMultiplier *= 1 + awakeningBonuses(hero).skill + artifactSkillBonus(save.artifacts, id) + trainingSkillBonus(hero)
+      + (isTalentBranch(hero.talent) ? talentOption(heroDef(id), hero.talent).effects.skill ?? 0 : 0);
     const boost = bonuses.get(id);
     if (boost) {
       fighter.atk = Math.round(fighter.atk * (1 + (boost.atk ?? 0)));

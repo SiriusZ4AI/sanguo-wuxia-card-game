@@ -1,3 +1,4 @@
+import { selectTalent, TALENTS, TALENT_BRANCHES, type TalentBranch } from '../src/core/talents';
 import { REFINEMENT, refinementStatus, settleRefinement, startRefinement } from '../src/core/refinement';
 import { newArenaBalanceAudit } from './arena-balance-audit';
 import { TOWER } from '../src/core/idle';
@@ -61,6 +62,15 @@ const ARENA_INCOME = process.argv.includes('--arena-income-before') ? 'before' :
 const CHECK_ARENA_BALANCE = !!ARENA_INCOME || process.argv.includes('--arena-balance-audit');
 const LEADERBOARD_REPORT = process.argv.includes('--ai-leaderboard-report');
 const BOARD_DAYS = [1, 7, 14, 28];
+const TALENT_PROBE = process.argv.find(arg => arg.startsWith('--talent='))?.slice('--talent='.length);
+type TalentProbe = 'role' | TalentBranch;
+const talentModes: TalentProbe[] = ['role', ...TALENT_BRANCHES];
+if (TALENT_PROBE && !talentModes.includes(TALENT_PROBE as TalentProbe)) throw new Error('unknown --talent mode');
+function simTalent(id: string, mode: TalentProbe): TalentBranch {
+  if (mode !== 'role') return mode;
+  const hero = heroDef(id);
+  return hero.skill.kind === 'heal' ? 'tech' : ['坦克','猛将'].includes(hero.role) ? 'guard' : 'attack';
+}
 const WITH_REFINEMENT = process.argv.includes('--with-refinement');
 const WITH_WEEKEND_DUNGEON = process.argv.includes('--with-weekend-dungeon');
 const WEEKEND_CEILING = process.argv.includes('--weekend-dungeon-ceiling');
@@ -77,7 +87,7 @@ const { players: PLAYERS, days: DAYS, enhancementMinLevel: ENHANCE_AT, enhanceme
 // 估值仅取决于等级和模型配置的装备强化。
 const powerCache = new Map<string, number>();
 function simPower(hero: SaveData['heroes'][string]): number {
-  const key = `${hero.id}:${hero.level}:${EQUIPMENT.slots.map((slot) => { const piece = hero.equip?.[slot.id]; return piece ? `${piece.quality}${piece.level}${piece.setId}/${piece.refinement?.affix?.stat ?? ''}:${piece.refinement?.affix?.bp ?? 0}` : '-'; }).join(',')}`;
+  const key = `${hero.id}:${hero.level}:${hero.talent ?? ""}:${EQUIPMENT.slots.map((slot) => { const piece = hero.equip?.[slot.id]; return piece ? `${piece.quality}${piece.level}${piece.setId}/${piece.refinement?.affix?.stat ?? ''}:${piece.refinement?.affix?.bp ?? 0}` : '-'; }).join(',')}`;
   const cached = powerCache.get(key);
   if (cached !== undefined) return cached;
   const value = powerOf(hero);
@@ -220,6 +230,9 @@ function simulate(buyMax: boolean) {
   let chapter4EntryCount = 0;
   let hasThreeStars = 0, hasFiveStars = 0, castThree = 0, castFive = 0;
   let sevenDayEligible = 0;
+  const talentDelta: Record<TalentProbe, number[]> = { role: [], attack: [], guard: [], tech: [] };
+  let talentReached = 0;
+  let talentSelections = 0;
   const refine = { attempts: 0, adopts: 0, max: 0, reached: 0 };
   const weekend = { attempts: 0, wins: 0, skillBooks: 0, shardChoice: 0, artifactShards: 0 };
   let overflowLost = 0, overflowSpent = 0, overflowAtEnd = 0, recycled = 0;
@@ -275,6 +288,11 @@ function simulate(buyMax: boolean) {
       }
       // Wash one worn piece per day, prioritize atk on a non-weapon. Respect the real costs and preserve older good rolls.
       // Spending before growth creates a true copper/material opportunity cost.
+      if (TALENT_PROBE && save.clearedStages.includes(TALENTS.unlockStage)) {
+        for (const id of bestFormation(save)) if (id && !save.heroes[id].talent) {
+          if (selectTalent(save, id, simTalent(id, TALENT_PROBE as TalentProbe)).ok) talentSelections++;
+        }
+      }
       const refineIdBeforeDay = save.equipment.nextRefineId;
       if (WITH_REFINEMENT && save.clearedStages.includes(REFINEMENT.unlockStage)) {
         for (const heroId of bestFormation(save)) {
@@ -500,6 +518,19 @@ function simulate(buyMax: boolean) {
     if (signatures.has(3)) castThree++;
     if (signatures.has(5)) castFive++;
     const finalFormation = bestFormation(save);
+    if (save.clearedStages.includes(TALENTS.unlockStage)) {
+      talentReached++;
+      // Compare exact same five heroes, gear, awakening, artifacts and collection; don't auto-swap.
+      const collect = collectionBonus(save);
+      const ids = finalFormation.filter((id): id is string => id !== null);
+      if (ids.length === 5) {
+        const without = ids.reduce((sum, id) => sum + powerOf({ ...save.heroes[id], talent: undefined }, save.artifacts, collect), 0);
+        for (const mode of talentModes) {
+          const withTalent = ids.reduce((sum, id) => sum + powerOf({ ...save.heroes[id], talent: simTalent(id, mode) }, save.artifacts, collect), 0);
+          talentDelta[mode].push(100 * (withTalent / without - 1));
+        }
+      }
+    }
     if (finalFormation.some(id => id && (save.heroes[id].star ?? 0) >= 3)) hasThreeStars++;
     if (finalFormation.some(id => id && (save.heroes[id].star ?? 0) >= 5)) hasFiveStars++;
     if (save.clearedStages.some((id) => id === '4-1')) chapter4EntryCount++;
@@ -513,7 +544,11 @@ function simulate(buyMax: boolean) {
       chapter, medianDay: median(days, PLAYERS), rate: Math.round(days.length / PLAYERS * 100),
     })),
     hasThreeStars, hasFiveStars, castThree, castFive, overflowLost, overflowSpent, overflowAtEnd, recycled,
-    sevenDayEligible, weekend, refine, arenaBalance: arenaBalance?.report(),
+    sevenDayEligible, weekend, refine, talentReached, talentSelections,
+    talentPower: Object.fromEntries(talentModes.map(mode => {
+      const sample = talentDelta[mode];
+      return [mode, { n: sample.length, median: median(sample)?.toFixed(2), min: sample.length ? Math.min(...sample).toFixed(2) : null, max: sample.length ? Math.max(...sample).toFixed(2) : null }];
+    })), arenaBalance: arenaBalance?.report(),
     boards: [...boardStats].map(([day, readings]) => [day, Object.fromEntries(AI_BOARDS.map(key => [key,
       ['rank', 'player', 'middle', 'top'].map(f => median(readings[key].map(r => r[f as keyof typeof r]))),
     ]))]),
@@ -550,6 +585,7 @@ for (const buyMax of [false, true]) {
   console.log(` 专属技能质变：${BATTLE_OPTIONS.signatureSkills ? '开' : '关'}；末日主力至少一名 3/5 星：${r.hasThreeStars}/${r.hasFiveStars} 人（未含压力投影）；在主线战报实际触发 3/5 星：${r.castThree}/${r.castFive} 人`);
   if (OVERFLOW_SIM) console.log(` 体力储备（每人平均）：旧版截断损失 ${(r.overflowLost / PLAYERS).toFixed(1)}，动用储备 ${(r.overflowSpent / PLAYERS).toFixed(1)}，期末储备 ${(r.overflowAtEnd / PLAYERS).toFixed(1)}；回收自选碎片合计 ${r.recycled}`);
   if (WITH_WEEKEND_DUNGEON || WEEKEND_CEILING) console.log(` 周常：尝试 ${r.weekend.attempts}，实打或压力发放 ${r.weekend.wins} 箱；书/自选/神兵碎片 ${r.weekend.skillBooks}/${r.weekend.shardChoice}/${r.weekend.artifactShards}`);
+  console.log(` 天赋（${TALENT_PROBE ?? '不选基线'}）：开放 ${r.talentReached}/${PLAYERS}，实际选 ${r.talentSelections}；五人同阵战力差% ${JSON.stringify(r.talentPower)}`);
   if (WITH_REFINEMENT) console.log(` 洗练：开放 ${r.refine.reached}/${PLAYERS} 人，投入 ${r.refine.attempts} 次/${r.refine.attempts * REFINEMENT.cost.artifactMaterials} 材料/${r.refine.attempts * REFINEMENT.cost.coins} 铜钱；采用 ${r.refine.adopts} 次、满值所选词条 ${r.refine.max} 次。`);
   if (LEADERBOARD_REPORT) for (const [day, boards] of r.boards) console.log(` 江湖榜第 ${day} 天 (名次/玩家/AI中段/AI榜首中位数): ${JSON.stringify(boards)}`);
   if (r.arenaBalance) console.log(` 竞技复核（反事实逐档，收益回流=${ARENA_INCOME ?? '否'}） ${JSON.stringify(r.arenaBalance)}`);

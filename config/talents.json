@@ -1,0 +1,17 @@
+{
+  "unlockStage": "6-6",
+  "resetCoins": 2400,
+  "branches": {
+    "attack": { "name": "破阵", "effects": { "atk": 0.02, "hp": -0.025 } },
+    "guard": { "name": "守势", "effects": { "hp": 0.035, "def": 0.01, "atk": -0.02 } },
+    "tech": {
+      "name": "先机",
+      "effects": { "atk": -0.02, "speed": 0.02 },
+      "skills": {
+        "focused": { "name": "点破", "skill": 0.05 },
+        "area": { "name": "连策", "skill": 0.045 },
+        "heal": { "name": "回春", "skill": 0.05 }
+      }
+    }
+  }
+}
