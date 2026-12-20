@@ -38,7 +38,7 @@ export interface StageDef {
   firstClear: { coins: number; ingots: number };
 }
 
-export const SAVE_VERSION = 17;
+export const SAVE_VERSION = 18;
 
 export interface SaveData {
   version: number;
@@ -61,6 +61,7 @@ export interface SaveData {
   daily: { date: string; pulls: number; stages: number; levelups: number; claimed: string[] };
   artifacts: import('./artifact').ArtifactState;
   shop?: import('./shop').ShopState;
+  mysteryShop: import('./mystery-shop').MysteryShopProgress | null;
   idle?: { lastClaimAt: number; shardBank: number };
   towerCleared?: number;
   eliteCleared?: string[];

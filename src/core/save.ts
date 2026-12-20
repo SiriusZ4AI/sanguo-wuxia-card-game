@@ -16,6 +16,7 @@ import { migrateHeroEquip, newEquipmentState, restoreEquipmentState, starterEqui
 import { restoreShopState } from './shop';
 import { restoreGachaHistory } from './gacha-history';
 import { restoreBattlePass } from './battle-pass-progress';
+import { restoreMysteryShop } from './mystery-shop';
 import { restoreSevenDay } from './seven-day';
 import { restoreStageStars } from './stage-stars';
 
@@ -48,6 +49,7 @@ export function newSave(now = Date.now()): SaveData {
     dungeons: newDungeonState(),
     activity: newActivityState(),
     battlePass: null,
+    mysteryShop: null,
     achievements: newAchievementState(),
     boss: newBossState(),
     stamina: DAILY.stamina.max,
@@ -102,6 +104,7 @@ export function migrateSave(raw: unknown): SaveData {
     achievements: data.version >= 9 ? restoreAchievementState(data.achievements!) : newAchievementState(),
     activity: data.version >= 9 ? restoreActivityState(data.activity!) : newActivityState(),
     battlePass: data.version >= 17 ? restoreBattlePass(data.battlePass) : null,
+    mysteryShop: data.version >= 18 ? restoreMysteryShop(data.mysteryShop) : null,
     dungeons: data.version >= 10 ? restoreDungeonState(data.dungeons!) : newDungeonState(),
     formation: Array.isArray(data.formation) && data.formation.length === 5 ? data.formation : base.formation,
     clearedStages: data.clearedStages ?? [],
