@@ -1,3 +1,5 @@
+import { actionRng, type Rng } from './core/rng';
+import { awardStageLoot } from './core/loot';
 import { awardEliteVictory, eliteUnlocked } from './core/elite';
 import { collectionBonus } from './core/collection';
 import './style.css';
@@ -1179,14 +1181,14 @@ function viewBattle(): string {
     </div></div></div>`;
 }
 
-function startBattle(title: string, subtitle: string, enemies: string[], enemyLevel: number, onWin: () => string, onLose?: () => string, enemyTeam?: ReturnType<typeof enemyFormation>, nextStageId?: string) {
+function startBattle(title: string, subtitle: string, enemies: string[], enemyLevel: number, onWin: (lootRng: Rng) => string, onLose?: () => string, enemyTeam?: ReturnType<typeof enemyFormation>, nextStageId?: string) {
   const ids = save.formation.filter((id): id is string => !!id && !!save.heroes[id]);
   if (!ids.length) { toast('先布阵上阵武将'); tab = 'formation'; render(); return; }
   const player = playerFormation(save);
   const enemy = enemyTeam ?? enemyFormation(enemies, enemyLevel);
   const seed = (Date.now() % 2147483647) ^ (title.charCodeAt(0) * 1000 + enemyLevel);
   const result = runBattle(player, enemy, mulberry32(seed));
-  const rewardText = result.win ? onWin() : (onLose ? onLose() : '');
+  const rewardText = result.win ? onWin(actionRng(seed,'loot')) : (onLose ? onLose() : '');
   persist();
   battleView = { title, subtitle, result, step: autoSkipBattle ? result.events.length : 0, rewardText, nextStageId: result.win ? nextStageId : undefined };
   render();
@@ -1213,16 +1215,14 @@ function challenge(stage: StageDef) {
   if (!spendStamina(save, DAILY.stamina.stageCost)) { toast('体力不够，去日常页买体力或等恢复'); tab = 'daily'; render(); return; }
   recordDaily(save, 'stages');
   eventState(save).mainBattles++;
-  startBattle(stage.name, stage.chapterName, stage.enemies, stage.enemyLevel, () => {
+  startBattle(stage.name, stage.chapterName, stage.enemies, stage.enemyLevel, lootRng => {
     const first = !save.clearedStages.includes(stage.id);
     const coins = stage.rewards.coins + (first ? stage.firstClear.coins : 0);
     const ingots = stage.rewards.ingots + (first ? stage.firstClear.ingots : 0);
     save.coins += coins;
     save.ingots += ingots;
     if (first) save.clearedStages.push(stage.id);
-    const drop = rollDrop(save, mulberry32((Date.now() % 2147483647) ^ stage.id.length * 7919), 'stage', stage.chapter);
-    const aShards = (first ? ARTIFACT.drops.stageFirstClear : 0) + (Math.random() < ARTIFACT.drops.stageChance ? ARTIFACT.drops.stageAmount : 0);
-    save.artifactShards = (save.artifactShards ?? 0) + aShards;
+    const {drop,aShards}=awardStageLoot(save,stage.chapter,first,lootRng);
     return `${first ? '首通！' : ''}获得 铜钱 +${fmt(coins)} · 元宝 +${ingots}${aShards ? ` · 神兵碎片 +${aShards}` : ''}${drop ? ` · 掉落装备「${pieceName(drop.slot, drop)}」(${qualityDef(drop.quality).name}装，进背包)` : ''}`;
   }, undefined, stageEnemyFormation(stage), STAGES[STAGES.findIndex((s) => s.id === stage.id) + 1]?.id);
 }
@@ -1230,13 +1230,13 @@ function challenge(stage: StageDef) {
 function challengeTower(floorNum: number) {
   const floor = TOWER.floors.find((f) => f.floor === floorNum);
   if (!floor) return;
-  startBattle(`试炼塔 ${floor.floor} 层${floor.boss ? ' · BOSS' : ''}`, '试炼塔', floor.enemies, floor.enemyLevel, () => {
+  startBattle(`试炼塔 ${floor.floor} 层${floor.boss ? ' · BOSS' : ''}`, '试炼塔', floor.enemies, floor.enemyLevel, lootRng => {
     const first = (save.towerCleared ?? 0) < floor.floor;
     if (first) {
       save.towerCleared = floor.floor;
       save.coins += floor.firstClear.coins;
       save.ingots += floor.firstClear.ingots;
-      const drop = rollDrop(save, mulberry32((Date.now() % 2147483647) ^ floor.floor * 104729), 'tower', 4);
+      const drop = rollDrop(save, lootRng, 'tower', 4);
       save.artifactShards = (save.artifactShards ?? 0) + ARTIFACT.drops.towerFirstClear;
       return `首通！获得 铜钱 +${fmt(floor.firstClear.coins)} · 元宝 +${floor.firstClear.ingots} · 神兵碎片 +${ARTIFACT.drops.towerFirstClear}${drop ? ` · 掉落装备「${pieceName(drop.slot, drop)}」` : ''}`;
     }
@@ -1250,8 +1250,8 @@ function challengeElite(eliteId: string) {
   if (!spendStamina(save, DAILY.stamina.stageCost)) { toast('体力不够，去日常页买体力或等恢复'); tab = 'daily'; render(); return; }
   recordDaily(save, 'stages');
   eventState(save).mainBattles++;
-  startBattle(elite.name, `第${elite.chapter}章精英`, elite.enemies, elite.enemyLevel, () => {
-    const reward = awardEliteVictory(save, elite.id, mulberry32((Date.now() % 2147483647) ^ elite.id.length * 31337));
+  startBattle(elite.name, `第${elite.chapter}章精英`, elite.enemies, elite.enemyLevel, lootRng => {
+    const reward = awardEliteVictory(save, elite.id, lootRng);
     if (!reward) return '精英关尚未解锁';
     const {first, coins, ingots, aShards, drop} = reward;
     return `${first ? '首通！' : ''}获得 铜钱 +${fmt(coins)} · 元宝 +${ingots} · 神兵碎片 +${aShards}${drop ? ` · 掉落装备「${pieceName(drop.slot, drop)}」(${qualityDef(drop.quality).name}装，进背包)` : ''}`;
@@ -1616,13 +1616,14 @@ app.addEventListener('click', (e) => {
       const bonus = 1 + vipLevel(save).perks.sweepBonusPct;
       let times = 0, coins = 0, ingots = 0;
       const drops: BagItem[] = [];
+      const lootRng=actionRng(Date.now(),'sweep:'+stage.id);
       while (times < 10 && spendStamina(save, DAILY.stamina.sweepCost)) {
         times++;
         recordDaily(save, 'stages');
         eventState(save).mainBattles++;
         coins += Math.round(stage.rewards.coins * bonus);
         ingots += Math.round(stage.rewards.ingots * bonus);
-        const drop = rollDrop(save, mulberry32((Date.now() % 2147483647) ^ (times * 2654435761)), 'sweep', stage.chapter);
+        const drop = rollDrop(save, lootRng, 'sweep', stage.chapter);
         if (drop) drops.push(drop);
       }
       save.coins += coins; save.ingots += ingots;
@@ -1642,7 +1643,7 @@ app.addEventListener('click', (e) => {
       const ingots = Math.round(stage.rewards.ingots * bonus);
       save.coins += coins;
       save.ingots += ingots;
-      const drop = rollDrop(save, mulberry32(Date.now() % 2147483647), 'sweep', stage.chapter);
+      const drop = rollDrop(save, actionRng(Date.now(),'sweep:'+stage.id), 'sweep', stage.chapter);
       persist(); render();
       toast(`扫荡 ${stage.name}：铜钱 +${fmt(coins)} · 元宝 +${ingots}${drop ? ` · 掉落装备「${pieceName(drop.slot, drop)}」` : ''}`);
       break;

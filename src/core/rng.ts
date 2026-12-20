@@ -15,3 +15,10 @@ export function mulberry32(seed: number): Rng {
 export function pick<T>(rng: Rng, arr: readonly T[]): T {
   return arr[Math.floor(rng() * arr.length)];
 }
+
+/** Independent deterministic streams for battle rolls and loot from the same action. */
+export function actionRng(seed:number, domain:string):Rng {
+  let h=seed>>>0;
+  for(let i=0;i<domain.length;i++) h=Math.imul(h^domain.charCodeAt(i),16777619);
+  return mulberry32(h);
+}
