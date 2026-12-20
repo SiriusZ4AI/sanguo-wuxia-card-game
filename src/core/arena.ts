@@ -2,7 +2,7 @@ import { collectionBonus } from './collection';
 import { recordActivity } from './activity';
 import { recordAchievementBattle } from './achievements';
 import config from '../../config/arena.json';
-import { makeCombatant, playerFormation, runBattle } from './battle';
+import { makeCombatant, playerFormation, runBattle, type BattleOptions } from './battle';
 import { todayKey } from './daily';
 import { powerOf } from './progression';
 import { mulberry32 } from './rng';
@@ -66,7 +66,7 @@ export function settleArena(state: ArenaState, outcome: Outcome, now: number): A
 }
 
 /** 离线开战 + 结算。UI 消费返回的新存档一次，再播放战报。 */
-export function playArena(save: SaveData, now: number, seed: number, opponentId?: string) {
+export function playArena(save: SaveData, now: number, seed: number, opponentId?: string, options?: BattleOptions) {
   if (arenaDailyState(save.arena, now).challenges >= config.dailyLimit) return { ok: false, reason: 'daily_limit' } as const;
   const team = playerFormation(save);
   if (team.length === 0) return { ok: false, reason: 'empty_formation' } as const;
@@ -76,7 +76,7 @@ export function playArena(save: SaveData, now: number, seed: number, opponentId?
     power: opponent.formation.reduce((sum, m) => sum + powerOf({ id: m.heroId, level: m.level, star: m.star, shards: 0 }), 0) })))
     .find(m => m.opponent.id === opponentId) : undefined;
   const match = picked ?? matchArenaOpponent(power, seed);
-  const result = runBattle(team, arenaEnemyFormation(match.opponent), mulberry32(seed));
+  const result = runBattle(team, arenaEnemyFormation(match.opponent), mulberry32(seed), options);
   const settlement = settleArena(save.arena, result.win ? 'win' : 'loss', now);
   if (!settlement.ok) return settlement;
   return {
