@@ -1,7 +1,7 @@
 {
   "tracks": [
-    {"metric":"owned","name":"名册","tiers":[{"target":6,"atk":0.001,"hp":0.001},{"target":12,"atk":0.002,"hp":0.002},{"target":24,"atk":0.004,"hp":0.004},{"target":36,"atk":0.007,"hp":0.007}]},
-    {"metric":"stars","name":"星录","tiers":[{"target":8,"atk":0.001,"hp":0},{"target":24,"atk":0.0025,"hp":0},{"target":60,"atk":0.0045,"hp":0}]},
-    {"metric":"awakened","name":"觉醒志","tiers":[{"target":2,"atk":0,"hp":0.001},{"target":6,"atk":0,"hp":0.0025},{"target":12,"atk":0,"hp":0.0045}]}
+    {"metric":"owned","name":"名册","tiers":[{"target":6,"atk":0.004,"hp":0.004},{"target":12,"atk":0.008,"hp":0.008},{"target":24,"atk":0.013,"hp":0.013},{"target":36,"atk":0.02,"hp":0.02}]},
+    {"metric":"stars","name":"星录","tiers":[{"target":8,"atk":0.004,"hp":0},{"target":24,"atk":0.009,"hp":0},{"target":60,"atk":0.018,"hp":0}]},
+    {"metric":"awakened","name":"觉醒志","tiers":[{"target":2,"atk":0,"hp":0.004},{"target":6,"atk":0,"hp":0.009},{"target":12,"atk":0,"hp":0.018}]}
   ]
 }

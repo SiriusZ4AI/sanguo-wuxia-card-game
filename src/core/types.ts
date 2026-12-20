@@ -78,4 +78,6 @@ export interface SaveData {
   skillBooks: number;
   /** 多套阵容预设（3 套 × 5 槽） */
   formationPresets: (string | null)[][];
+  /** 阵容预设名（可重命名/用途标签），缺省用阵容一/二/三 */
+  formationPresetNames?: string[];
 }

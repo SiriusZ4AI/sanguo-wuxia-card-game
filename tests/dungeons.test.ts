@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { DUNGEONS, challengeDungeon, dungeonState, newDungeonState, trainDungeonHero } from '../src/core/dungeons';
+import { DUNGEONS, challengeDungeon, dungeonState, dungeonTierReward, newDungeonState, trainDungeonHero } from '../src/core/dungeons';
 import { newShopState } from '../src/core/shop';
 import { STAGES } from '../src/core/data';
 import { levelUpCost } from '../src/core/progression';
@@ -61,7 +61,7 @@ it('碎片和神兵材料入原有账户；教习札仅抵正常升级成本', (
   const training = victory(artifact.save,{...fight,dungeonId:'training'});
   training.save.heroes.xiaoqiao = {...training.save.heroes.xiaoqiao,level:1};
   expect(trainDungeonHero(training.save,'xiaoqiao',levelUpCost(1)+1,today)).toBeNull();
-  const credits = training.reward.trainingCredits;
+  const credits = Math.min(training.reward.trainingCredits, levelUpCost(1));
   const trained = trainDungeonHero(training.save,'xiaoqiao',credits,today)!;
   expect(trained.heroes.xiaoqiao.level).toBe(2);
   expect(trained.coins).toBe(training.save.coins - levelUpCost(1) + credits);
@@ -90,4 +90,13 @@ it('复用正式 VIP 的历练次数与扫荡加成，只提高扫荡铜钱', ()
   const b=victory(a.save,sweep);
   expect(b.reward.coins).toBe(Math.round(a.reward.coins*1.3));
   expect(victory(b.save,sweep).save.dungeons.used.gold).toBe(3);
+});
+
+it('副本产出单一数据源：实际掉落与 dungeons.json 配置一致', () => {
+  for (const d of DUNGEONS.dungeons) for (const tier of d.tiers)
+    expect(dungeonTierReward(d.id, tier)).toEqual(tier.reward);
+  const gold = DUNGEONS.dungeons.find(d => d.id === 'gold')!;
+  // 照夜金山定位高产铜钱本：各档 >= 同进度主线扫荡均值 1.5 倍
+  const sweepAvg = [2025, 7625, 13225];
+  gold.tiers.forEach((tier, i) => expect(tier.reward.coins).toBeGreaterThanOrEqual(sweepAvg[i] * 1.5));
 });

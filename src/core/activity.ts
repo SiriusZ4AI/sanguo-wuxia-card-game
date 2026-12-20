@@ -1,5 +1,6 @@
 import config from '../../config/activity.json';
 import { DAILY } from './data';
+import { applyReward } from './daily';
 import { todayKey } from './daily';
 import type { SaveData } from './types';
 
@@ -48,8 +49,9 @@ export function claimActivityChest(save: SaveData, tier: string | number, now = 
   if (!chest) return null;
   const state = daily(save, view.date);
   const { reward } = chest;
-  const next: SaveData = { ...save, ingots: save.ingots + reward.ingots, coins: save.coins + reward.coins,
+  const next: SaveData = { ...save, expedition: { ...save.expedition },
     activity: { ...state, claimed: [...state.claimed, chest.id] } };
+  applyReward(next, reward);
   return { save: next, reward };
 }
 

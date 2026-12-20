@@ -21,10 +21,12 @@
             "taishici"
           ],
           "reward": {
-            "coins": 240,
+            "coins": 3200,
             "trainingCredits": 0,
             "shardChoice": 0,
-            "artifactMaterials": 0
+            "artifactMaterials": 0,
+            "artifactShards": 0,
+            "skillBooks": 0
           }
         },
         {
@@ -39,10 +41,12 @@
             "zhouyu"
           ],
           "reward": {
-            "coins": 460,
+            "coins": 11500,
             "trainingCredits": 0,
             "shardChoice": 0,
-            "artifactMaterials": 0
+            "artifactMaterials": 0,
+            "artifactShards": 0,
+            "skillBooks": 0
           }
         },
         {
@@ -58,10 +62,12 @@
             "huatuo"
           ],
           "reward": {
-            "coins": 700,
+            "coins": 20000,
             "trainingCredits": 0,
             "shardChoice": 0,
-            "artifactMaterials": 0
+            "artifactMaterials": 0,
+            "artifactShards": 0,
+            "skillBooks": 0
           }
         }
       ]
@@ -82,10 +88,12 @@
             "huangzhong"
           ],
           "reward": {
-            "coins": 70,
-            "trainingCredits": 120,
+            "coins": 300,
+            "trainingCredits": 600,
             "shardChoice": 0,
-            "artifactMaterials": 0
+            "artifactMaterials": 0,
+            "artifactShards": 0,
+            "skillBooks": 4
           }
         },
         {
@@ -100,10 +108,12 @@
             "xiaoqiao"
           ],
           "reward": {
-            "coins": 120,
-            "trainingCredits": 240,
+            "coins": 900,
+            "trainingCredits": 1800,
             "shardChoice": 0,
-            "artifactMaterials": 0
+            "artifactMaterials": 0,
+            "artifactShards": 0,
+            "skillBooks": 6
           }
         },
         {
@@ -119,10 +129,12 @@
             "zhugeliang"
           ],
           "reward": {
-            "coins": 180,
-            "trainingCredits": 360,
+            "coins": 1600,
+            "trainingCredits": 3200,
             "shardChoice": 0,
-            "artifactMaterials": 0
+            "artifactMaterials": 0,
+            "artifactShards": 0,
+            "skillBooks": 8
           }
         }
       ]
@@ -143,10 +155,12 @@
             "xiaoqiao"
           ],
           "reward": {
-            "coins": 40,
+            "coins": 200,
             "trainingCredits": 0,
-            "shardChoice": 1,
-            "artifactMaterials": 0
+            "shardChoice": 2,
+            "artifactMaterials": 0,
+            "artifactShards": 0,
+            "skillBooks": 0
           }
         },
         {
@@ -161,10 +175,12 @@
             "ganning"
           ],
           "reward": {
-            "coins": 75,
+            "coins": 600,
             "trainingCredits": 0,
-            "shardChoice": 1,
-            "artifactMaterials": 0
+            "shardChoice": 3,
+            "artifactMaterials": 0,
+            "artifactShards": 0,
+            "skillBooks": 0
           }
         },
         {
@@ -180,10 +196,12 @@
             "sunce"
           ],
           "reward": {
-            "coins": 120,
+            "coins": 1100,
             "trainingCredits": 0,
-            "shardChoice": 2,
-            "artifactMaterials": 0
+            "shardChoice": 5,
+            "artifactMaterials": 0,
+            "artifactShards": 0,
+            "skillBooks": 0
           }
         }
       ]
@@ -204,10 +222,12 @@
             "liubei"
           ],
           "reward": {
-            "coins": 40,
+            "coins": 200,
             "trainingCredits": 0,
             "shardChoice": 0,
-            "artifactMaterials": 1
+            "artifactMaterials": 6,
+            "artifactShards": 10,
+            "skillBooks": 0
           }
         },
         {
@@ -222,10 +242,12 @@
             "taishici"
           ],
           "reward": {
-            "coins": 75,
+            "coins": 600,
             "trainingCredits": 0,
             "shardChoice": 0,
-            "artifactMaterials": 1
+            "artifactMaterials": 8,
+            "artifactShards": 14,
+            "skillBooks": 0
           }
         },
         {
@@ -241,10 +263,12 @@
             "zhugeliang"
           ],
           "reward": {
-            "coins": 120,
+            "coins": 1100,
             "trainingCredits": 0,
             "shardChoice": 0,
-            "artifactMaterials": 2
+            "artifactMaterials": 10,
+            "artifactShards": 20,
+            "skillBooks": 0
           }
         }
       ]

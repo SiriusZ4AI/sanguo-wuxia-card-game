@@ -2,6 +2,7 @@ import config from '../../config/achievements.json';
 import type { BattleResult } from './battle';
 import { BALANCE, HERO_BY_ID, STAGES } from './data';
 import { vipLevel } from './shop';
+import { applyReward } from './daily';
 import type { SaveData } from './types';
 
 export const ACHIEVEMENTS = config.milestones;
@@ -47,8 +48,9 @@ export function claimAchievement(save: SaveData, id: string) {
   const item = achievementProgress(save).find(a => a.id === id && a.claimable);
   if (!item) return null;
   const { reward } = item;
-  const next: SaveData = { ...save, ingots: save.ingots + reward.ingots, coins: save.coins + reward.coins,
+  const next: SaveData = { ...save, expedition: { ...save.expedition },
     achievements: { ...save.achievements, claimed: [...save.achievements.claimed, id] } };
+  applyReward(next, reward);
   return { save: next, reward };
 }
 

@@ -31,32 +31,37 @@
       "id": "trail",
       "points": 20,
       "reward": {
-        "ingots": 2,
-        "coins": 100
+        "ingots": 10,
+        "coins": 500,
+        "skillBooks": 2
       }
     },
     {
       "id": "stride",
       "points": 40,
       "reward": {
-        "ingots": 3,
-        "coins": 150
+        "ingots": 15,
+        "coins": 800,
+        "shardChoice": 2
       }
     },
     {
       "id": "ridge",
       "points": 60,
       "reward": {
-        "ingots": 5,
-        "coins": 200
+        "ingots": 20,
+        "coins": 1200,
+        "artifactShards": 5
       }
     },
     {
       "id": "summit",
       "points": 100,
       "reward": {
-        "ingots": 15,
-        "coins": 350
+        "tickets": 1,
+        "ingots": 30,
+        "coins": 2000,
+        "shardChoice": 5
       }
     }
   ]

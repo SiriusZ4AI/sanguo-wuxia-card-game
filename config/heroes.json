@@ -69,7 +69,7 @@
       "skill": {
         "name": "卧龙出山",
         "kind": "damage",
-        "multiplier": 1.6,
+        "multiplier": 1.85,
         "target": "all"
       },
       "atkFactor": 1,

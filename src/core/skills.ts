@@ -29,10 +29,3 @@ export function upgradeSkill(save: SaveData, heroId: string) {
   return { ok:true, save: next, spent: books, level } as const;
 }
 
-export interface TrainingLoot { skillBooks: number; artifactShards: number; artifactMaterials: number }
-export function trainingLoot(dungeonId: string, tierId: string): TrainingLoot {
-  const tier = (config.dungeonDrops as Record<string, TrainingLoot>)[tierId];
-  return { skillBooks: dungeonId === 'training' ? tier?.skillBooks ?? 0 : 0,
-    artifactShards: dungeonId === 'artifact' ? tier?.artifactShards ?? 0 : 0,
-    artifactMaterials: dungeonId === 'artifact' ? tier?.artifactMaterials ?? 0 : 0 };
-}

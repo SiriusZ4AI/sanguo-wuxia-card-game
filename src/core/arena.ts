@@ -66,13 +66,16 @@ export function settleArena(state: ArenaState, outcome: Outcome, now: number): A
 }
 
 /** 离线开战 + 结算。UI 消费返回的新存档一次，再播放战报。 */
-export function playArena(save: SaveData, now: number, seed: number) {
+export function playArena(save: SaveData, now: number, seed: number, opponentId?: string) {
   if (arenaDailyState(save.arena, now).challenges >= config.dailyLimit) return { ok: false, reason: 'daily_limit' } as const;
   const team = playerFormation(save);
   if (team.length === 0) return { ok: false, reason: 'empty_formation' } as const;
   const collection = collectionBonus(save);
   const power = team.reduce((sum, unit) => sum + powerOf(save.heroes[unit.id], save.artifacts, collection), 0);
-  const match = matchArenaOpponent(power, seed);
+  const picked = opponentId ? config.tiers.flatMap(t => t.opponents.map(opponent => ({ tierId: t.id, opponent,
+    power: opponent.formation.reduce((sum, m) => sum + powerOf({ id: m.heroId, level: m.level, star: m.star, shards: 0 }), 0) })))
+    .find(m => m.opponent.id === opponentId) : undefined;
+  const match = picked ?? matchArenaOpponent(power, seed);
   const result = runBattle(team, arenaEnemyFormation(match.opponent), mulberry32(seed));
   const settlement = settleArena(save.arena, result.win ? 'win' : 'loss', now);
   if (!settlement.ok) return settlement;

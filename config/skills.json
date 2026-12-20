@@ -11,11 +11,6 @@
     {"level":9,"books":18,"bonus":0.08},
     {"level":10,"books":22,"bonus":0.10}
   ],
-  "dungeonDrops": {
-    "scout":{"skillBooks":3,"artifactShards":8,"artifactMaterials":5},
-    "veteran":{"skillBooks":3,"artifactShards":9,"artifactMaterials":6},
-    "master":{"skillBooks":4,"artifactShards":10,"artifactMaterials":7}
-  },
   "economySimulation": {
     "days":28,
     "heroId":"guanyu",

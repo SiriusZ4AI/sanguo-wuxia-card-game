@@ -14,7 +14,7 @@ it('收集取每条最高档并相加；界面、战力和实战共享同一加�
   for(const {id} of HEROES) s.heroes[id]??={id,level:1,shards:0};
   expect(collectionProgress(s).find(r=>r.metric==='owned')).toMatchObject({value:36,current:{target:36},next:null,remaining:0});
   const bonus=collectionBonus(s),b=playerFormation(s);
-  expect(bonus).toEqual({atk:0.007,hp:0.007});
+  expect(bonus).toEqual({atk:0.02,hp:0.02});
   expect(b[0].atk).toBe(Math.round(a[0].atk*(1+bonus.atk)));
   expect(b[0].hp).toBe(Math.round(a[0].hp*(1+bonus.hp)));
   const unit=s.heroes[s.formation[0]!];

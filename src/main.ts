@@ -3,7 +3,7 @@ import './style.css';
 import { portraitSVG } from './portrait';
 import { isMuted, playSound, toggleMuted } from './sound';
 import { EVENT, claimEventTask, eventMetric, eventState, exchangeEvent } from './core/arena-event';
-import { ARENA, arenaDailyState, arenaRank } from './core/arena';
+import { ARENA, arenaDailyState, arenaRank, playArena } from './core/arena';
 import { claimCodex, codexProgress } from './core/codex';
 import { BALANCE, DAILY, GACHA, HEROES, HERO_BY_ID, STAGES, heroDef } from './core/data';
 import { buyStamina, claimTask, recordDaily, refreshStamina, signIn, spendStamina, taskProgress, todayKey } from './core/daily';
@@ -24,7 +24,7 @@ import { challengeDungeon, dungeonState, trainDungeonHero } from './core/dungeon
 import { skillTrainingStatus, upgradeSkill } from './core/skills';
 import { collectionBonus, collectionProgress } from './core/collection';
 import { EXCHANGE, exchangeCurrency, exchangeQuote, recyclableHeroShards } from './core/exchange';
-import { PRESET_NAMES, applyFormationPreset, formationPresetsOf, isCurrentPreset, saveFormationPreset } from './core/formation-presets';
+import { PRESET_TAGS, applyFormationPreset, formationPresetsOf, isCurrentPreset, presetNamesOf, renameFormationPreset, saveFormationPreset } from './core/formation-presets';
 import { levelUpCost, levelUpCostTo, powerOf, statsAt } from './core/progression';
 import { EQUIPMENT as GEAR, dismantle, dismantleLow, enhanceAll, enhanceCostFor, enhancePiece, equipBest, equipFromBag, grantEquipment, pieceBonus, pieceName, pieceScore, qualityDef, rollDrop, setStatus, starterEquip, unequip, type BagItem, type EquipPiece } from './core/equipment';
 import { mulberry32} from './core/rng';
@@ -34,7 +34,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.4.1';
+export const GAME_VERSION = '1.4.2';
 let vibrateOn = localStorage.getItem('sanguo-vibrate') !== '0';
 function buzz(pattern: number | number[]) {
   if (vibrateOn && 'vibrate' in navigator) { try { navigator.vibrate(pattern); } catch { /* 不支持则忽略 */ } }
@@ -236,12 +236,12 @@ function claimableCount(): number {
 
 function claimAll(): string {
   const got: string[] = [];
-  let ingots = 0, coins = 0, tickets = 0, shardChoice = 0, stamina = 0, materials = 0, artifactShards = 0, tokens = 0;
-  const add = (r: { ingots?: number; coins?: number; tickets?: number; shardChoice?: number; stamina?: number; artifactMaterials?: number; artifactShards?: number } | null, label: string) => {
+  let ingots = 0, coins = 0, tickets = 0, shardChoice = 0, stamina = 0, materials = 0, artifactShards = 0, tokens = 0, skillBooks = 0;
+  const add = (r: { ingots?: number; coins?: number; tickets?: number; shardChoice?: number; stamina?: number; artifactMaterials?: number; artifactShards?: number; skillBooks?: number } | null, label: string) => {
     if (!r) return;
     ingots += r.ingots ?? 0; coins += r.coins ?? 0; tickets += r.tickets ?? 0;
     shardChoice += r.shardChoice ?? 0; stamina += r.stamina ?? 0; materials += r.artifactMaterials ?? 0;
-    artifactShards += r.artifactShards ?? 0;
+    artifactShards += r.artifactShards ?? 0; skillBooks += r.skillBooks ?? 0;
     got.push(label);
   };
   add(signIn(save), '签到');
@@ -292,7 +292,7 @@ function claimAll(): string {
   const parts = [...new Set(got)].join('、');
   const extras = [tickets ? `招募券 +${tickets}` : '', shardChoice ? `自选碎片 +${shardChoice}` : '',
     stamina ? `体力 +${stamina}` : '', materials ? `神兵材料 +${materials}` : '',
-    artifactShards ? `神兵碎片 +${artifactShards}` : '',
+    artifactShards ? `神兵碎片 +${artifactShards}` : '', skillBooks ? `技能书 +${skillBooks}` : '',
     tokens ? `${EVENT.currency.label} +${tokens}` : ''].filter(Boolean).join(' · ');
   return `一键领取（${parts}）：元宝 +${ingots} · 铜钱 +${fmt(coins)}${extras ? ` · ${extras}` : ''}`;
 }
@@ -332,7 +332,7 @@ ${awakenShow? viewAwakenShow(awakenShow): ''}
 ${starShow? viewStarShow(starShow.id, starShow.star): ''}
 ${summonShow? viewSummonShow(): ''}
 ${rechargeFx? viewRechargeFx(): ''}
-${battleView? viewBattle(): ''}`;
+${battleView? `<div id="battle-root">${viewBattle()}</div>`: ''}`;
 document.body.style.overflow = (equipView || codexView || awakenShow || starShow || summonShow || battleView) ? 'hidden' : '';
 lastRenderedTab = tab;
 lastDetailHero = detailHero;
@@ -526,20 +526,24 @@ return `<div><div class="slot ${selectedSlot === i? 'sel': ''}" data-action="slo
 };
 const bench = Object.values(save.heroes).sort((a, b) => heroPower(b) - heroPower(a));
 const presets = formationPresetsOf(save);
+const presetNames = presetNamesOf(save);
 const presetPower = (preset: (string | null)[]) => preset.reduce((sum, id) => sum + (id && save.heroes[id] ? heroPower(save.heroes[id]) : 0), 0);
 return `<h2>阵容预设</h2>
 <div class="preset-row">${presets.map((preset, i) => {
   const members = preset.filter((id): id is string => !!id);
   const current = isCurrentPreset(save, i);
   return `<div class="preset-card ${current ? 'current' : ''}">
-    <div class="nm" style="font-weight:800">${PRESET_NAMES[i]}${current ? ' <span class="badge ach-ready">使用中</span>' : ''}</div>
+    <div class="nm" style="font-weight:800">${esc(presetNames[i])}${current ? ' <span class="badge ach-ready">使用中</span>' : ''}</div>
     <div class="muted">${members.length ? members.map((id) => esc(HERO_BY_ID.get(id)?.name ?? id)).join('、') : '空阵容'}<br/>战力 ${fmt(presetPower(preset))}</div>
     <div class="row" style="margin-top:8px">
       <button class="btn small" data-action="preset-apply" data-id="${i}" ${members.length && !current ? '' : 'disabled'}>启用</button>
       <button class="btn ghost small" data-action="preset-save" data-id="${i}">存当前</button>
-    </div></div>`;
+    </div>
+    <div class="row" style="margin-top:6px"><input id="preset-name-${i}" maxlength="12" value="${esc(presetNames[i])}" placeholder="预设名" style="flex:1;min-width:0" />
+      <button class="btn ghost small" data-action="preset-rename" data-id="${i}">改名</button></div>
+    <div class="row wrap" style="margin-top:6px">${PRESET_TAGS.map((t) => `<button class="btn ghost small" data-action="preset-tag" data-id="${i}:${t}">${t}</button>`).join('')}</div></div>`;
 }).join('')}</div>
-<p class="muted">推图、竞技、历练可各存一套：布好阵容点「存当前」，要用时点「启用」一键切换。</p>
+<p class="muted">推图、竞技、讨伐、材料本可各存一套：布好阵容点「存当前」，点用途标签或改名标记这套干什么用，要用时点「启用」一键切换。</p>
 <h2>布阵 · 战力 ${fmt(teamPower())}</h2>
 <div class="slots"><div></div>${slotHtml(0)}${slotHtml(1)}</div>
 <div class="slots">${slotHtml(2)}${slotHtml(3)}${slotHtml(4)}</div>
@@ -936,7 +940,7 @@ function viewActivity(): string {
     <div class="chest-row">${state.chests.map((c) => `
       <div class="chest ${c.claimed ? 'claimed' : c.claimable ? 'ready' : ''}">
         <div class="chest-points">${c.points} 点</div>
-        <div class="muted">元宝 +${c.reward.ingots}<br/>铜钱 +${fmt(c.reward.coins)}</div>
+        <div class="muted">${rewardText(c.reward).split(' · ').join('<br/>')}</div>
         <button class="btn small" data-action="claim-activity" data-id="${c.id}" ${c.claimable ? '' : 'disabled'}>${c.claimed ? '已领取' : c.claimable ? '领取' : '未达成'}</button>
       </div>`).join('')}</div>
     <div style="margin-top:10px">${state.sources.map((src) => `
@@ -958,7 +962,7 @@ function viewAchievements(): string {
     <button class="btn small" data-action="claim-achievements-all" ${claimable.length ? '' : 'disabled'}>一键领取${claimable.length ? `（${claimable.length} 项）` : ''}</button></div>
   ${list.map((a) => `<div class="stage ${a.claimed ? 'ach-done' : ''}"><div class="grow">
       <div class="nm">${esc(a.name)} <span class="badge">${a.group}</span>${a.claimable ? ' <span class="badge ach-ready">可领取</span>' : ''}</div>
-      <div class="muted">${esc(a.description)} · ${Math.min(a.value, a.target)}/${a.target} · 元宝 +${a.reward.ingots} · 铜钱 +${fmt(a.reward.coins)}</div>
+      <div class="muted">${esc(a.description)} · ${Math.min(a.value, a.target)}/${a.target} · ${rewardText(a.reward)}</div>
       ${progressBar(Math.min(a.value, a.target), a.target, 'ach-bar')}</div>
       <button class="btn small" data-action="claim-achievement" data-id="${a.id}" ${a.claimable ? '' : 'disabled'}>${a.claimed ? '已领取' : '领取'}</button></div>`).join('')}`;
 }
@@ -971,7 +975,7 @@ function viewCollection(): string {
   };
   return `<h2>图鉴收集加成</h2>
   <div class="card">
-    <div class="muted">收集、升星、突破都会给<b style="color:var(--ink)">上阵全队</b>加攻击与生命，战斗与战力都真实生效。当前全队攻击 +${pct2(bonus.atk)} · 生命 +${pct2(bonus.hp)}（三线拉满各 +1.15%）。</div>
+    <div class="muted">收集、升星、突破都会给<b style="color:var(--ink)">上阵全队</b>加攻击与生命，战斗与战力都真实生效。当前全队攻击 +${pct2(bonus.atk)} · 生命 +${pct2(bonus.hp)}（三线拉满各 +3.8%）。</div>
     ${tracks.map((t) => {
       const nextBonus = t.next ? `下一档 ${t.next.target}：攻击 +${pct2(t.next.atk)} · 生命 +${pct2(t.next.hp)}，还差 ${t.remaining}` : '已拉满';
       const cur = t.current ? `当前档 ${t.current.target}：攻击 +${pct2(t.current.atk)} · 生命 +${pct2(t.current.hp)}` : '尚未达成第一档';
@@ -1127,7 +1131,8 @@ let html = viewExchange() + `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
-<b>v${GAME_VERSION} 五大新玩法</b>：讨伐首领（每日轮换、模拟同道伤害榜、出刀冲排名、次日定榜领奖）；成就 45 项 + 每日活跃度宝箱；材料副本四本（铜钱/演武场/碎片/神兵，实战首胜后扫荡，教习札抵升级，演武场产技能书）；武将技能可升级（技能书提升技能倍率）；图鉴收集加成（名册/星录/觉醒志三线全队攻血）与货币兑换（固定汇率、满星碎片回收）。大厅新增入口与待办，一键领取覆盖新奖励。<br/>
+<b>v${GAME_VERSION} 奖励体感大改</b>：材料副本奖励全面上调——照夜金山成高产铜钱本（最高档 2 万铜钱），演武场教习札与技能书、拓影谷自选碎片、铁雨坞神兵碎片/材料都加量；每日活跃度宝箱与成就奖励换成招募券/自选碎片/神兵碎片/技能书为主，做满活跃度有招募券，终局成就给招募券+大额材料；图鉴收集加成提到满收藏全队攻血各约 +3.8%，收集真正有感；阵容预设可重命名并打用途标签（推图/竞技/讨伐/材料本/历练）；诸葛亮技能倍率上调。<br/>
+<b>v1.4.1 五大新玩法</b>：讨伐首领（每日轮换、模拟同道伤害榜、出刀冲排名、次日定榜领奖）；成就 45 项 + 每日活跃度宝箱；材料副本四本（铜钱/演武场/碎片/神兵，实战首胜后扫荡，教习札抵升级，演武场产技能书）；武将技能可升级（技能书提升技能倍率）；图鉴收集加成（名册/星录/觉醒志三线全队攻血）与货币兑换（固定汇率、满星碎片回收）。大厅新增入口与待办，一键领取覆盖新奖励。<br/>
 <b>v1.4.1 缘分合击与阵容预设</b>：缘分补全至 14 组覆盖全部武将（含汉中星火、青崖行旅），合击同步 14 组且第 2–3 回合提前触发、兵种克制加强到 +12%；精英关扩到第 6 章（每章两关，通关对应主线章解锁）；SSR/SR/R 技能倍率分档校准；布阵页新增三套阵容预设，一键保存/切换。<br/>
 <b>v1.3.1 体验修复</b>：扫荡与精英关计入限时活动进度；图鉴收集数修正；神兵未装备也显示当前实际加成；竞技页签红点只在有活动奖励可领或历练进行中时亮；一键领取汇总与实际到账一致；战斗中切换倍速立即生效；累充中高档回报加强（¥648 起追加招募券/神兵碎片/自选碎片，充了立刻看得见）；战后新增伤害/治疗/承伤统计。<br/>
 <b>v1.3.0 神兵与货币图标</b>：全部货币/材料图标重做（元宝/铜钱/体力/招募券/碎片/神兵碎片/神兵材料/活动令，国风 SVG 金属质感，顶栏/商城/奖励统一）；神兵改为锻造获取（神兵碎片+材料，推图/精英/历练/商城产出），可升星（解锁专属技能倍率阶梯）与升格（凡品→灵品→仙品→神品，边框特效升级）；旧存档已强化/已装备神兵折算保留并补偿碎片。<br/>
@@ -1535,7 +1540,14 @@ function startBattleTimer() {
       battleView.step = battleView.result.events.length;
       playSound(battleView.result.win ? 'win' : 'lose');
     }
-    render();
+    // 只重绘战斗浮层，不全量重绘整页（真机体感待实测，找不到浮层时回退全量）
+    const root = document.getElementById('battle-root');
+    if (root) {
+      root.innerHTML = viewBattle();
+      const log = document.getElementById('battle-log');
+      if (log) log.scrollTop = log.scrollHeight;
+      hydratePortraits();
+    } else render();
   }, 420 / battleSpeed);
 }
 
@@ -1551,7 +1563,7 @@ function challenge(stage: StageDef) {
     save.ingots += ingots;
     if (first) save.clearedStages.push(stage.id);
     const drop = rollDrop(save, mulberry32((Date.now() % 2147483647) ^ stage.id.length * 7919), 'stage', stage.chapter);
-    const aShards = (first ? ARTIFACT.drops.stageFirstClear : 0) + (Math.random() < ARTIFACT.drops.stageChance ? ARTIFACT.drops.stageAmount : 0);
+    const aShards = (first ? ARTIFACT.drops.stageFirstClear : 0) + (mulberry32((Date.now() % 2147483647) ^ [...stage.id].reduce((n, c) => n * 31 + c.charCodeAt(0), 13))() < ARTIFACT.drops.stageChance ? ARTIFACT.drops.stageAmount : 0);
     save.artifactShards = (save.artifactShards ?? 0) + aShards;
     return `${first ? '首通！' : ''}获得 铜钱 +${fmt(coins)} · 元宝 +${ingots}${aShards ? ` · 神兵碎片 +${aShards}` : ''}${drop ? ` · 掉落装备「${pieceName(drop.slot, drop)}」(${qualityDef(drop.quality).name}装，进背包)` : ''}`;
   }, undefined, stageEnemyFormation(stage), STAGES[STAGES.findIndex((s) => s.id === stage.id) + 1]?.id);
@@ -1899,24 +1911,13 @@ app.addEventListener('click', (e) => {
       render();
       break;
     case 'challenge-arena': {
-      save.arena = arenaDailyState(save.arena, Date.now());
-      if (save.arena.challenges >= ARENA.dailyLimit) { toast('今日竞技场次数用完'); break; }
-      const tier = [...ARENA.tiers].reverse().find((x) => teamPower() >= x.minPower) ?? ARENA.tiers[0];
-      const opp = tier.opponents.find((o) => o.id === id);
-      if (!opp) break;
-      const enemyTeam = opp.formation.map((f, slot) => makeCombatant(f.heroId, f.level, 'enemy', slot, f.star));
-      const settle = (win: boolean) => {
-        const reward = win ? ARENA.rewards.win : ARENA.rewards.loss;
-        const delta = win ? ARENA.points.win : -ARENA.points.loss;
-        save.arena.challenges++;
-        if (win) save.arena.wins++; else save.arena.losses++;
-        save.arena.points = Math.max(ARENA.points.min, save.arena.points + delta);
-        save.ingots += reward.ingots;
-        save.coins += reward.coins;
-        return `${win ? '胜利' : '惜败'}：积分 ${delta > 0 ? '+' : ''}${delta}（${arenaRank(save.arena.points).label} ${save.arena.points} 分）· 元宝 +${reward.ingots} · 铜钱 +${fmt(reward.coins)}`;
-      };
-      const result = startBattle(opp.name, 'AI 竞技场', [], 1, () => settle(true), () => settle(false), enemyTeam);
-      if (result) { save = recordActivity(recordAchievementBattle(save, result), 'arena'); persist(); }
+      const now = Date.now();
+      const seed = (Math.floor(now / 86400000) * 2654435761 ^ save.arena.challenges * 40503 ^ [...id].reduce((n, c) => n * 31 + c.charCodeAt(0), 7)) | 0;
+      const out = playArena(save, now, seed, id);
+      if (!out.ok) { toast(out.reason === 'daily_limit' ? '今日竞技场次数用完' : '先布阵上阵武将'); if (out.reason !== 'daily_limit') tab = 'formation'; render(); break; }
+      save = out.save; persist();
+      showCommittedBattle(out.match.opponent.name, 'AI 竞技场', out.result,
+        `${out.result.win ? '胜利' : '惜败'}：积分 ${out.delta > 0 ? '+' : ''}${out.delta}（${out.rank.label} ${out.state.points} 分）· 元宝 +${out.reward.ingots} · 铜钱 +${fmt(out.reward.coins)}`);
       break;
     }
     case 'challenge-event': {
@@ -2018,14 +2019,26 @@ app.addEventListener('click', (e) => {
     case 'close-battle': battleView = null; render(); break;
     case 'preset-save': {
       const next = saveFormationPreset(save, Number(id));
-      if (next) { save = next; persist(); render(); toast(`已把当前阵容存为${PRESET_NAMES[Number(id)]}`); }
+      if (next) { save = next; persist(); render(); toast(`已把当前阵容存为「${presetNamesOf(save)[Number(id)]}」`); }
+      break;
+    }
+    case 'preset-rename': {
+      const input = document.getElementById(`preset-name-${id}`) as HTMLInputElement | null;
+      const next = renameFormationPreset(save, Number(id), input?.value ?? '');
+      if (next) { save = next; persist(); render(); toast(`预设已改名为「${presetNamesOf(save)[Number(id)]}」`); }
+      break;
+    }
+    case 'preset-tag': {
+      const [idx, tag] = id.split(':');
+      const next = renameFormationPreset(save, Number(idx), tag);
+      if (next) { save = next; persist(); render(); toast(`已标记为「${tag}」阵容`); }
       break;
     }
     case 'preset-apply': {
       const out = applyFormationPreset(save, Number(id));
       if (!out || !out.applied) { toast('这套预设是空的，先布阵再点「存当前」'); break; }
       save = out.save; persist(); render();
-      toast(`已启用${PRESET_NAMES[Number(id)]}（${out.applied} 人上阵，战力 ${fmt(teamPower())}）`);
+      toast(`已启用「${presetNamesOf(save)[Number(id)]}」（${out.applied} 人上阵，战力 ${fmt(teamPower())}）`);
       break;
     }
     case 'auto-formation': autoFormation(); render(); break;
@@ -2148,7 +2161,7 @@ app.addEventListener('click', (e) => {
       const claimed = claimActivityChest(save, id);
       if (!claimed) { toast('活跃度宝箱还不能领'); break; }
       save = claimed.save; persist(); render(); playSound('buy');
-      toast(`活跃度宝箱：元宝 +${claimed.reward.ingots} · 铜钱 +${fmt(claimed.reward.coins)}`);
+      toast(`活跃度宝箱：${rewardText(claimed.reward)}`);
       break;
     }
     case 'ach-filter': achFilter = id; render(); break;

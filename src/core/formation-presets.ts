@@ -56,3 +56,20 @@ export function isCurrentPreset(save: Pick<SaveData, 'formation' | 'formationPre
   const preset = formationPresetsOf(save)[index];
   return !!preset && preset.every((id, i) => id === (save.formation[i] ?? null));
 }
+
+export const PRESET_TAGS = ['推图', '竞技', '讨伐', '材料本', '历练'] as const;
+
+export function presetNamesOf(save: Pick<SaveData, 'formationPresetNames'>): string[] {
+  return Array.from({ length: PRESET_COUNT }, (_, i) => {
+    const name = save.formationPresetNames?.[i];
+    return typeof name === 'string' && name.trim() ? name.trim().slice(0, 12) : PRESET_NAMES[i];
+  });
+}
+
+/** 重命名第 index 套预设（空名恢复默认名），最多 12 字。 */
+export function renameFormationPreset(save: SaveData, index: number, name: string): SaveData | null {
+  if (!Number.isInteger(index) || index < 0 || index >= PRESET_COUNT) return null;
+  const names = presetNamesOf(save);
+  names[index] = name.trim().slice(0, 12) || PRESET_NAMES[index];
+  return { ...save, formationPresetNames: names };
+}
