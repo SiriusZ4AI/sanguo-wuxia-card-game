@@ -15,6 +15,7 @@ import { stageEnemyFormation, playerFormation, runBattle, makeCombatant} from '.
 import { levelUpCost, powerOf} from '../src/core/progression';
 import { mulberry32, type Rng} from '../src/core/rng';
 import { newSave} from '../src/core/save';
+import { DAY_MS, UP_POOL, WEEK_MS } from '../src/core/up-pool';
 import { chapterStarProgress, claimChapterStarChest, recordStageStars } from '../src/core/stage-stars';
 import type { SaveData} from '../src/core/types';
 
@@ -23,6 +24,9 @@ import { equipBest, enhanceCostFor, enhancePiece, rollDrop } from '../src/core/e
 import { claimCumulative, cumulativeStatus, grantReward, shopState, vipLevel } from '../src/core/shop';
 
 declare const process: { argv: string[] };
+const upSimShift = Number(process.argv.find((arg) => arg.startsWith('--up-shift='))?.split('=')[1] ?? 0);
+if (!Number.isSafeInteger(upSimShift)) throw new Error('--up-shift 必须为整数周');
+const simStart = Date.parse(UP_POOL.anchorMonday) + upSimShift * WEEK_MS;
 const TRAINING_MAX = process.argv.includes('--all-training');
 const WITH_ELITES = process.argv.includes('--with-elites');
 const WITH_TRAINING = !process.argv.includes('--legacy-economy');
@@ -92,12 +96,12 @@ for (const id of formation) if (id) equipBest(save, id);
 return result.win;
 }
 
-function spend(save: SaveData, rng: Rng, dropRng: Rng) {
+function spend(save: SaveData, rng: Rng, dropRng: Rng, now: number) {
 // 招募券先抽，元宝全抽十连（不够十连就单抽），铜钱平均升主力 5 人
-while (save.tickets >= 10) { save.tickets -= 10; pull(save, 10, rng);}
-while (save.tickets >= 1) { save.tickets -= 1; pull(save, 1, rng);}
-while (save.ingots >= GACHA.tenCost) { save.ingots -= GACHA.tenCost; pull(save, 10, rng);}
-while (save.ingots >= GACHA.singleCost) { save.ingots -= GACHA.singleCost; pull(save, 1, rng);}
+while (save.tickets >= 10) { save.tickets -= 10; pull(save, 10, rng, now);}
+while (save.tickets >= 1) { save.tickets -= 1; pull(save, 1, rng, now);}
+while (save.ingots >= GACHA.tenCost) { save.ingots -= GACHA.tenCost; pull(save, 10, rng, now);}
+while (save.ingots >= GACHA.singleCost) { save.ingots -= GACHA.singleCost; pull(save, 1, rng, now);}
 for (;;) {
 const team = bestFormation(save).filter((id): id is string =>!!id).map((id) => save.heroes[id]);
 const weakest = team.filter((h) => h.level < BALANCE.maxLevel).sort((a, b) => a.level - b.level)[0];
@@ -174,11 +178,12 @@ function simulate(buyMax: boolean) {
     const save = newSave(0);
     let nextStage = 0;
     for (let day = 1; day <= DAYS; day++) {
+      const now = simStart + (day - 1) * DAY_MS;
       const signIn = DAILY.signInRewards[(day - 1) % DAILY.signInRewards.length] as Partial<Reward>;
       grant(save, { coins: signIn.coins ?? 0, ingots: signIn.ingots ?? 0 });
       if (buyMax) buyDailyMax(save, day, dropRng);
       else save.ingots += BALANCE.simAssumptions.f2pDailyIngots;
-      spend(save, rng, dropRng);
+      spend(save, rng, dropRng, now);
       let runs = BALANCE.simAssumptions.dailyStageRuns;
       while (runs > 0 && nextStage < STAGES.length) {
         runs--;
@@ -192,7 +197,7 @@ function simulate(buyMax: boolean) {
           stats.get(chapter)!.push(day);
           if (buyMax) fundChapter(save, chapter, dropRng);
         }
-        spend(save, rng, dropRng);
+        spend(save, rng, dropRng, now);
       }
       if (WITH_ELITES && runs > 0) {
         const elite = ELITE_STAGES.find(e => e.chapter >= 4 && eliteUnlocked(save,e.id) && !save.eliteCleared?.includes(e.id));
@@ -240,7 +245,7 @@ function simulate(buyMax: boolean) {
         for (let i = 0; i < runs; i++) rollDrop(save, dropRng, 'sweep', stage.chapter);
         for (const id of bestFormation(save)) if (id) equipBest(save, id);
       }
-      spend(save, rng, dropRng);
+      spend(save, rng, dropRng, now);
       if (WITH_DAILIES) for (const chest of ACTIVITY.chests) grant(save, chest.reward);
       if (WITH_DAILIES) for (const item of achievementProgress(save)) {
         if (!item.claimable) continue;

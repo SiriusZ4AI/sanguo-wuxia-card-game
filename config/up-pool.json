@@ -1,0 +1,13 @@
+{
+  "anchorMonday": "2026-12-21T00:00:00+09:00",
+  "featuredSsrShare": 0.2,
+  "historyLimit": 100,
+  "rotation": [
+    ["guanyu", "diaochan"],
+    ["caocao", "guchangfeng"],
+    ["zhugeliang", "sunce"],
+    ["simayi", "shentinglan"],
+    ["zhouyu", "lvbu"],
+    ["liubei", "xiaozhaoye"]
+  ]
+}

@@ -16,6 +16,8 @@ import * as artifactModule from './core/artifact';
 import { ARTIFACT, artifactBonuses, artifactForgeCost, artifactGradeCost, artifactItemBonuses, artifactSkillBonus, artifactStarCost, artifactUpgradeCost, availableArtifacts, equipArtifact, forgeArtifact, gradeUpArtifact, isArtifactOwned, starUpArtifact, upgradeArtifact } from './core/artifact';
 import { artifactIcon, curAmount, curIcon } from './icons';
 import { pull, type PullResult} from './core/gacha';
+import { currentUpPool } from './core/up-pool';
+import { gachaHistory } from './core/gacha-history';
 import { enemyFormation, makeCombatant, playerFormation, runBattle, stageEnemyFormation, type BattleResult } from './core/battle';
 import { bossView, challengeBoss, claimBossReward } from './core/boss';
 import { achievementProgress, claimAchievement, recordAchievementBattle } from './core/achievements';
@@ -37,7 +39,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.5.2';
+export const GAME_VERSION = '1.5.3';
 let vibrateOn = localStorage.getItem('sanguo-vibrate') !== '0';
 function buzz(pattern: number | number[]) {
   if (vibrateOn && 'vibrate' in navigator) { try { navigator.vibrate(pattern); } catch { /* 不支持则忽略 */ } }
@@ -81,6 +83,7 @@ let heroFilter = '全部';
 let battleSpeed = Number(localStorage.getItem('sanguo-battle-speed') ?? 1) || 1;
 let autoSkipBattle = localStorage.getItem('sanguo-auto-skip') === '1';
 let lastPull: PullResult[] | null = null;
+let gachaShowHistory = false;
 let codexView: { id: string; awk: boolean } | null = null;
 let awakenShow: string | null = null;
 let summonShow: { queue: PullResult[]; idx: number } | null = null;
@@ -591,21 +594,40 @@ return html;
 
 function viewGacha(): string {
 const toSSR = GACHA.ssrPity - save.gacha.sinceSSR;
+const now = Date.now();
+const up = currentUpPool(now);
+const pct = (v: number, digits = 2) => `${(v * 100).toFixed(digits).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '')}%`;
+const endText = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(up.endsAt);
+const remainMs = Math.max(0, up.endsAt - now);
+const remainText = remainMs >= 86400000 ? `还剩 ${up.daysRemaining} 天` : `还剩 ${Math.floor(remainMs / 3600000)} 小时 ${Math.floor(remainMs % 3600000 / 60000)} 分`;
 let html = `<div class="gacha-banner"><div class="t">招贤纳士</div>
+<div class="up-pool"><div class="up-title">本周 UP · ${up.featured.map((h) => esc(h.name)).join(' / ')}</div>
+<div class="up-cards">${up.featured.map((h) => `<div class="up-card">${heroCard(h.id, `<div class="sub">本周 UP · ${h.faction} · ${h.role}</div>`)}</div>`).join('')}</div>
+<p class="muted">${remainText} · ${endText}（日本时间）换池，每周一 00:00 轮换两名 SSR，六周覆盖全部 12 名<br/>
+UP 合计占 <b>SSR 结果的 ${pct(up.featuredSsrShare, 0)}</b>（各 ${pct(up.perFeaturedGivenSsr, 0)}）；非保底单抽基础 SSR 仍是 ${pct(up.baseSsrRate, 0)}，其中 UP 合计 ${pct(up.baseFeaturedRate)}（各 ${pct(up.baseFeaturedRate / up.featured.length)}）<br/>
+保底跨周继承不重置；没有「歪了下次必中 UP」的额外保底</p></div>
 <p class="muted">SSR ${GACHA.rates.SSR * 100}% · SR ${GACHA.rates.SR * 100}% · R ${GACHA.rates.R * 100}%<br/>
 ${GACHA.srPity} 抽内必出 SR 以上 · ${GACHA.ssrPity} 抽内必出 SSR（还差 ${toSSR} 抽）· 重复武将转碎片</p>
 <div class="row" style="justify-content:center">
 <button class="btn ghost" data-action="pull" data-id="1" ${save.ingots < GACHA.singleCost && save.tickets < 1? 'disabled': ''}>单抽 ${save.tickets >= 1 ? '招募券×1' : `${curIcon('ingot',14)}${GACHA.singleCost}`}</button>
 <button class="btn" data-action="pull" data-id="10" ${save.ingots < GACHA.tenCost && save.tickets < 10? 'disabled': ''}>十连 ${save.tickets >= 10 ? '招募券×10' : `${curIcon('ingot',14)}${GACHA.tenCost}`}</button>
+<button class="btn ghost" data-action="gacha-history">抽卡记录</button>
 </div>
 <p class="muted">招募券 ${save.tickets} 张（单抽优先用券，攒够 10 张可十连）· 自选碎片 ${save.shardChoice} 枚（武将详情兑换）</p>
 ${save.ingots < GACHA.singleCost && save.tickets < 1? '<p class="muted">元宝不够了——去上方「商城」子页任意金额充值（假钱），或推图首通拿元宝。</p>': ''}
 </div>`;
+if (gachaShowHistory) {
+  const history = gachaHistory(save);
+  const fmtTime = (at: number) => new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(at);
+  html += `<h2>抽卡记录（最近 ${history.length} 抽）</h2>` + (history.length
+    ? `<div class="card gacha-history">${history.map((e) => { const d = heroDef(e.heroId); return `<div class="hist-row"><span class="hist-rarity r-${e.rarity}">${e.rarity}</span><span class="grow">${esc(d.name)}${e.isUpHit ? ' <span class="up-badge">UP 命中</span>' : ''}</span><span class="muted">${fmtTime(e.at)}</span></div>`; }).join('')}</div><p class="muted">只保留最近 100 抽；UP 命中按抽到当时那一周的池子记录，换池后不重算。</p>`
+    : `<div class="card muted">还没有记录——抽一发之后，这里会记下最近 100 抽和当时是否命中 UP。老存档不补造历史。</div>`);
+}
 if (lastPull) {
 html += `<h2>招募结果</h2><div class="hero-grid reveal">${lastPull.map((r, i) =>
       `<div class="reveal-item${r.hero.rarity === 'SSR' ? ' reveal-ssr' : ''}" style="animation-delay:${i * 0.14}s">${heroCard(r.hero.id,
-        `<div class="sub">${r.isNew ? '新武将' : `碎片 +${r.shardsGained}`}${r.viaPity ? ' · 保底' : ''}</div>`)}</div>`).join('')}</div>`;
-} else {
+        `<div class="sub">${r.isNew ? '新武将' : `碎片 +${r.shardsGained}`}${r.viaPity ? ' · 保底' : ''}${r.isUpHit ? ' · <span class="up-badge">UP 命中</span>' : ''}</div>`)}</div>`).join('')}</div>`;
+} else if (!gachaShowHistory) {
 html += `<div class="card muted">卡池共 ${HEROES.length} 名武将：魏、蜀、吴、群雄与江湖侠客。开局送的 ${fmt(BALANCE.starting.ingots)} 元宝正好够一次十连。</div>`;
 }
 return html;
@@ -1244,7 +1266,8 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
-<b>v${GAME_VERSION} 关卡三星与章节宝箱</b>：主线每关三星评价——通关一星、无人倒下与回合达标（各章上限不同）各一星，关卡列表直接显示星数，战报会告诉你差哪一星；每章累计 8/16/24 星开宝箱（神兵碎片/元宝/自选碎片/招募券），宝箱可领时战役页签与大厅推图入口亮红点，也进一键领取。老存档已通关的关卡自动补一星，实战再战补星，扫荡不改星。<br/>
+<b>v${GAME_VERSION} UP 池周轮换与抽卡记录</b>：招募页新增本周 UP 横幅——每周一日本时间 00:00 轮换两名 SSR（六周覆盖全部 12 名），横幅显示两名 UP 立绘、换池倒计时与概率口径（UP 合计占 SSR 结果的 20%，非保底单抽中 UP 合计 0.60%）；保底跨周继承不重置。新增「抽卡记录」：保留最近 100 抽的时间、武将、稀有度与当时是否命中 UP，换池后不重算历史；招募结果与 SSR 演出也会标「UP 命中」。老存档记录从空开始，不补造历史。<br/>
+<b>v1.5.2 关卡三星与章节宝箱</b>：主线每关三星评价——通关一星、无人倒下与回合达标（各章上限不同）各一星，关卡列表直接显示星数，战报会告诉你差哪一星；每章累计 8/16/24 星开宝箱（神兵碎片/元宝/自选碎片/招募券），宝箱可领时战役页签与大厅推图入口亮红点，也进一键领取。老存档已通关的关卡自动补一星，实战再战补星，扫荡不改星。<br/>
 <b>v1.5.1 无损换将与装备细节</b>：武将详情新增「无损换将」——与任意已拥有武将互换等级/星级/突破/技能等级与整套装备，阵位跟着主力走，碎片与神兵不动，抽到新主力不用重练，对调可再换回；装备背包新增槽位/品质/锁定筛选与锁装（锁定件不会被一键穿戴换下、不会被分解，手动穿戴保留锁）；一键强化改为收益优先（武器＞饰品＞防具＞战靴集中强化，不再平摊给战靴）；主线/精英/试炼塔/扫荡/挂机掉落统一走种子随机流。<br/>
 <b>v1.5.0 导航大改</b>：底部 9 页签收口为 5 个（大厅/战役/武将/招募/更多）；战役页是入口卡片网格（主线/精英/材料副本/试炼塔/历练/讨伐/竞技场/限时活动各进独立子页，带状态与红点）；武将页内切换我的武将/布阵/图鉴，招募页内切换招募/商城；日常/活跃度/成就/兑换/存档设置收进「更多」，大厅今日待办可直达签到任务与活跃度。长页拆短，不再划四五屏找功能。<br/>
 <b>v1.4.2 奖励体感大改</b>：材料副本奖励全面上调——照夜金山成高产铜钱本（最高档 2 万铜钱），演武场教习札与技能书、拓影谷自选碎片、铁雨坞神兵碎片/材料都加量；每日活跃度宝箱与成就奖励换成招募券/自选碎片/神兵碎片/技能书为主，做满活跃度有招募券，终局成就给招募券+大额材料；图鉴收集加成提到满收藏全队攻血各约 +3.8%，收集真正有感；阵容预设可重命名并打用途标签（推图/竞技/讨伐/材料本/历练）；诸葛亮技能倍率上调。<br/>
@@ -1535,7 +1558,7 @@ function viewSummonShow(): string {
   <div class="summon-rays"></div><div class="summon-pillar left"></div><div class="summon-pillar right"></div>
   ${sparkles}
   <div class="summon-art r-${d.rarity}">${portraitSVG(d)}${portraitImg(displayPortraitId(d.id))}<span class="frame"></span>${cornersHtml}</div>
-  <div class="summon-badge">${d.rarity}${r.viaPity ? ' · 保底' : ''}</div>
+  <div class="summon-badge">${d.rarity}${r.viaPity ? ' · 保底' : ''}${r.isUpHit ? ' · UP 命中' : ''}</div>
   <div class="summon-name">${nameChars}</div>
   <div class="summon-sub">${d.faction} · ${d.role} · ${r.isNew ? '新武将加入麾下' : `重复转化碎片 +${r.shardsGained}`}</div>
   <div class="summon-skip">${show.idx + 1 < show.queue.length ? `还有 ${show.queue.length - show.idx - 1} 位，点任意处继续` : '点任意处继续'}</div>
@@ -1934,13 +1957,19 @@ app.addEventListener('click', (e) => {
       toast(`${heroDef(detailHero).name} 碎片 +${use}（现有 ${save.heroes[detailHero].shards}）`);
       break;
     }
+    case 'gacha-history': {
+      gachaShowHistory = !gachaShowHistory;
+      render();
+      break;
+    }
     case 'pull': {
       const count = Number(id);
       const cost = count === 10 ? GACHA.tenCost : GACHA.singleCost;
       if (save.tickets >= count) save.tickets -= count;
       else if (save.ingots >= cost) save.ingots -= cost;
       else { toast('元宝和招募券都不够'); break; }
-      lastPull = pull(save, count, mulberry32(Date.now() % 2147483647));
+      const pullNow = Date.now();
+      lastPull = pull(save, count, mulberry32(pullNow % 2147483647), pullNow);
       recordDaily(save, 'pulls', count);
       persist();
       const ssr = lastPull.filter((r) => r.hero.rarity === 'SSR');
@@ -2502,5 +2531,8 @@ app.addEventListener('input', (e) => {
     ? `¥${yuan} → ${curIcon('ingot',14)} ${fmt(yuan * SHOP.topup.ingotsPerYuan * (doubled ? 2 : 1))}${doubled ? '（撞上预设档位，首充双倍）' : ''}，同时计入累充与 VIP`
     : '想充多少充多少，自定义金额同样计入累充与 VIP；金额恰为预设档位时享受该档首充双倍。';
 });
+
+// 切回前台时刷新：UP 池跨周、每日重置等时间状态即时生效
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !battleView && !summonShow) render(); });
 
 render();

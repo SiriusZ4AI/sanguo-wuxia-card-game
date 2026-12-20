@@ -529,3 +529,17 @@ h2[id]{scroll-margin-top:64px}
 .chest-stars{font-weight:900;color:#ffd94d;font-size:13px}
 .chest-state{font-size:11px;color:var(--muted,#b8a888)}
 .chest-btn.claimable .chest-state{color:#ffd94d;font-weight:800}
+
+/* ===== UP 池周轮换与抽卡记录 ===== */
+.up-pool{margin:14px 0 4px}
+.up-title{font-size:17px;font-weight:900;color:#ffd94d;letter-spacing:2px;margin-bottom:10px;text-shadow:0 0 12px #c9a22766}
+.up-cards{display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:300px;margin:0 auto 10px}
+.up-card .hero-card{box-shadow:0 0 16px #c9a22755}
+.up-badge{display:inline-block;background:linear-gradient(155deg,#f6e27a,#b8860b);color:#241a05;font-weight:900;font-size:11px;border-radius:99px;padding:1px 7px;vertical-align:1px}
+.gacha-history{padding:6px 12px}
+.hist-row{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid #ffffff14;font-size:14px}
+.hist-row:last-child{border-bottom:0}
+.hist-rarity{font-weight:900;font-size:12px;min-width:34px;text-align:center;border-radius:6px;padding:2px 0;background:#0006}
+.hist-rarity.r-SSR{color:#ffd94d;box-shadow:inset 0 0 0 1px #c9a227}
+.hist-rarity.r-SR{color:#d7dee8;box-shadow:inset 0 0 0 1px #8a97a8}
+.hist-rarity.r-R{color:#c98d5a;box-shadow:inset 0 0 0 1px #7a5230}
