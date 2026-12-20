@@ -329,28 +329,28 @@
           "formation": [
             {
               "heroId": "xiahoudun",
-              "level": 23,
-              "star": 3
+              "level": 22,
+              "star": 2
             },
             {
               "heroId": "zhangliao",
-              "level": 23,
-              "star": 3
+              "level": 22,
+              "star": 2
             },
             {
               "heroId": "caocao",
-              "level": 22,
-              "star": 3
+              "level": 20,
+              "star": 2
             },
             {
               "heroId": "simayi",
-              "level": 22,
-              "star": 3
+              "level": 20,
+              "star": 2
             },
             {
               "heroId": "huatuo",
-              "level": 21,
-              "star": 3
+              "level": 20,
+              "star": 2
             }
           ]
         },

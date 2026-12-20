@@ -35,15 +35,31 @@ export function arenaDailyState(state: ArenaState, now: number): ArenaState {
   return date > state.date ? { ...state, date, challenges: 0 } : { ...state };
 }
 
+export function arenaTierForPower(playerPower: number) {
+  if (!Number.isFinite(playerPower) || playerPower < 0) throw new Error('竞技场战力参数无效');
+  return [...config.tiers].reverse().find((t) => playerPower >= t.minPower) ?? config.tiers[0];
+}
+
+export function arenaOpponentPower(opponent: Opponent) {
+  return opponent.formation.reduce((sum, m) => sum + powerOf({ id: m.heroId, level: m.level, star: m.star, shards: 0 }), 0);
+}
+
+/** UI and settlement share this tier boundary. "Approach" is a hint, never a win prediction. */
+export function arenaOpponentChoices(playerPower: number) {
+  const tier = arenaTierForPower(playerPower);
+  return { tierId: tier.id, opponents: tier.opponents.map(opponent => ({
+    opponent, power: arenaOpponentPower(opponent),
+    approach: opponent.id === 'grey_banners' ? '进阶试锋：想稳段位可先挑战这一队' : null,
+  })) };
+}
+
 export function matchArenaOpponent(playerPower: number, seed: number) {
-  if (!Number.isFinite(playerPower) || playerPower < 0 || !Number.isSafeInteger(seed)) throw new Error('竞技场匹配参数无效');
-  const tier = [...config.tiers].reverse().find((t) => playerPower >= t.minPower) ?? config.tiers[0];
-  const close = tier.opponents.map((opponent) => ({
-    opponent,
-    power: opponent.formation.reduce((sum, m) => sum + powerOf({ id: m.heroId, level: m.level, star: m.star, shards: 0 }), 0),
-  })).sort((a, b) => Math.abs(a.power - playerPower) - Math.abs(b.power - playerPower))
+  if (!Number.isSafeInteger(seed)) throw new Error('竞技场匹配参数无效');
+  const { tierId, opponents } = arenaOpponentChoices(playerPower);
+  const close = opponents.map(({ opponent, power }) => ({ opponent, power }))
+    .sort((a, b) => Math.abs(a.power - playerPower) - Math.abs(b.power - playerPower))
     .slice(0, config.match.nearbyCandidates);
-  return { tierId: tier.id, ...close[Math.floor(mulberry32(seed)() * close.length)] };
+  return { tierId, ...close[Math.floor(mulberry32(seed)() * close.length)] };
 }
 
 export function arenaEnemyFormation(opponent: Opponent) {
@@ -72,10 +88,11 @@ export function playArena(save: SaveData, now: number, seed: number, opponentId?
   if (team.length === 0) return { ok: false, reason: 'empty_formation' } as const;
   const collection = collectionBonus(save);
   const power = team.reduce((sum, unit) => sum + powerOf(save.heroes[unit.id], save.artifacts, collection), 0);
-  const picked = opponentId ? config.tiers.flatMap(t => t.opponents.map(opponent => ({ tierId: t.id, opponent,
-    power: opponent.formation.reduce((sum, m) => sum + powerOf({ id: m.heroId, level: m.level, star: m.star, shards: 0 }), 0) })))
-    .find(m => m.opponent.id === opponentId) : undefined;
-  const match = picked ?? matchArenaOpponent(power, seed);
+  const choices = arenaOpponentChoices(power);
+  const picked = opponentId === undefined ? undefined : choices.opponents.find(row => row.opponent.id === opponentId);
+  if (opponentId !== undefined && !picked) return { ok: false, reason: 'opponent_unavailable' } as const;
+  const match = picked ? { tierId: choices.tierId, opponent: picked.opponent, power: picked.power }
+    : matchArenaOpponent(power, seed);
   const result = runBattle(team, arenaEnemyFormation(match.opponent), mulberry32(seed), options);
   const settlement = settleArena(save.arena, result.win ? 'win' : 'loss', now);
   if (!settlement.ok) return settlement;

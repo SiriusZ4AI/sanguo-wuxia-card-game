@@ -1,3 +1,4 @@
+import { newArenaBalanceAudit } from './arena-balance-audit';
 import { TOWER } from '../src/core/idle';
 import { AI_BOARDS, aiLeaderboardStatus, type AiBoard } from '../src/core/ai-leaderboard';
 import { challengeWeekendDungeon, weekendDungeonStatus, visitWeekendDungeon } from '../src/core/weekend-dungeon';
@@ -55,6 +56,8 @@ const MYSTERY_CEILING = process.argv.includes('--mystery-supply-ceiling');
 const MYSTERY_BUY = process.argv.includes('--with-mystery-shop');
 const MYSTERY_SCENARIO = MYSTERY_CEILING || MYSTERY_BUY || process.argv.includes('--mystery-shop-baseline');
 const PAIRED_ECONOMY = process.argv.includes('--paired-economy');
+const ARENA_INCOME = process.argv.includes('--arena-income-before') ? 'before' : process.argv.includes('--arena-income-after') ? 'after' : null;
+const CHECK_ARENA_BALANCE = !!ARENA_INCOME || process.argv.includes('--arena-balance-audit');
 const LEADERBOARD_REPORT = process.argv.includes('--ai-leaderboard-report');
 const BOARD_DAYS = [1, 7, 14, 28];
 const WITH_WEEKEND_DUNGEON = process.argv.includes('--with-weekend-dungeon');
@@ -208,6 +211,7 @@ function fundChapter(save: Save, chapter: number, rng: Rng) {
 }
 
 function simulate(buyMax: boolean) {
+  const arenaBalance = CHECK_ARENA_BALANCE ? newArenaBalanceAudit(PLAYERS, SEED_BASE, BATTLE_OPTIONS) : null;
   const chapters = [...new Set(STAGES.map((stage) => stage.chapter))];
   const stats = new Map(chapters.map((chapter) => [chapter, [] as number[]]));
   const stageDays = new Map(STAGES.filter((s) => s.chapter >= 4).map((s) => [s.id, [] as number[]]));
@@ -455,6 +459,10 @@ function simulate(buyMax: boolean) {
           }
         }
       }
+      if (arenaBalance) {
+        const reward = arenaBalance.record({ ...save, formation: bestFormation(save) }, p, day);
+        if (ARENA_INCOME) applyReward(save, reward[ARENA_INCOME], now);
+      }
       if (day === 7) {
         day7Power.push(teamPower(save));
         day7SSR.push(Object.keys(save.heroes).filter((id) => heroDef(id).rarity === 'SSR').length);
@@ -477,7 +485,7 @@ function simulate(buyMax: boolean) {
       chapter, medianDay: median(days, PLAYERS), rate: Math.round(days.length / PLAYERS * 100),
     })),
     hasThreeStars, hasFiveStars, castThree, castFive, overflowLost, overflowSpent, overflowAtEnd, recycled,
-    sevenDayEligible, weekend,
+    sevenDayEligible, weekend, arenaBalance: arenaBalance?.report(),
     boards: [...boardStats].map(([day, readings]) => [day, Object.fromEntries(AI_BOARDS.map(key => [key,
       ['rank', 'player', 'middle', 'top'].map(f => median(readings[key].map(r => r[f as keyof typeof r]))),
     ]))]),
@@ -515,6 +523,7 @@ for (const buyMax of [false, true]) {
   if (OVERFLOW_SIM) console.log(` 体力储备（每人平均）：旧版截断损失 ${(r.overflowLost / PLAYERS).toFixed(1)}，动用储备 ${(r.overflowSpent / PLAYERS).toFixed(1)}，期末储备 ${(r.overflowAtEnd / PLAYERS).toFixed(1)}；回收自选碎片合计 ${r.recycled}`);
   if (WITH_WEEKEND_DUNGEON || WEEKEND_CEILING) console.log(` 周常：尝试 ${r.weekend.attempts}，实打或压力发放 ${r.weekend.wins} 箱；书/自选/神兵碎片 ${r.weekend.skillBooks}/${r.weekend.shardChoice}/${r.weekend.artifactShards}`);
   if (LEADERBOARD_REPORT) for (const [day, boards] of r.boards) console.log(` 江湖榜第 ${day} 天 (名次/玩家/AI中段/AI榜首中位数): ${JSON.stringify(boards)}`);
+  if (r.arenaBalance) console.log(` 竞技复核（反事实逐档，收益回流=${ARENA_INCOME ?? '否'}） ${JSON.stringify(r.arenaBalance)}`);
   r.chapters.forEach((c) => console.log(` 第 ${c.chapter} 章：中位第 ${c.medianDay ?? ('>' + DAYS)} 天推完（${DAYS} 天内完成率 ${c.rate}%）`));
   if (SEVEN_DAY_SCENARIO) console.log(` 七日所有目标达成：${r.sevenDayEligible}/${PLAYERS}（模型不额外回刷）`);
   if (PASS_SCENARIO) console.log(` 首期结束平均战令经验：${Math.round(r.passXpAtFirstEnd / PLAYERS)}`);
