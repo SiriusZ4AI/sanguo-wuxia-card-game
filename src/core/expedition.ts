@@ -1,3 +1,5 @@
+import { recordActivity } from './activity';
+import { recordAchievementBattle, recordExpeditionWin } from './achievements';
 import config from '../../config/expedition.json';
 import { enemyFormation, playerFormation, runBattle, type BattleResult, type Combatant } from './battle';
 import { todayKey } from './daily';
@@ -197,10 +199,12 @@ export function advanceExpedition(run: ExpeditionRun, action: ExpeditionAction):
 export function stepExpedition(save: SaveData, action: ExpeditionAction) {
   if (!save.expedition.run) return null;
   const step = advanceExpedition(save.expedition.run, action);
-  return step ? { save: { ...save, expedition: { ...save.expedition, run: step.run } }, battle: step.battle } : null;
+  if (!step) return null;
+  const next = { ...save, expedition: { ...save.expedition, run: step.run } };
+  return { save: step.battle ? recordAchievementBattle(next, step.battle) : next, battle: step.battle };
 }
 
-export function settleExpedition(save: SaveData, shardHeroId?: string) {
+export function settleExpedition(save: SaveData, shardHeroId?: string, now = Date.now()) {
   const { run } = save.expedition;
   if (!run || (run.phase !== 'won' && run.phase !== 'lost')) return null;
   const won = run.phase === 'won';
@@ -226,7 +230,8 @@ export function settleExpedition(save: SaveData, shardHeroId?: string) {
     const item = rollDrop(settled, dropRng, 'expedition', run.chapter);
     if (item) equipment.push(item);
   }
-  return { reward: { ...reward, equipment }, save: settled };
+  const counted = won ? recordExpeditionWin(settled) : settled;
+  return { reward: { ...reward, equipment }, save: run.cleared > 0 ? recordActivity(counted, 'expedition', now) : counted };
 }
 
 export function redeemExpeditionMaterials(save: SaveData, count: number): SaveData | null {

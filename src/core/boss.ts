@@ -1,3 +1,4 @@
+import { recordAchievementBattle } from './achievements';
 import config from '../../config/boss.json';
 import { vipLevel } from './shop';
 import { playerFormation, runBattle, type Combatant } from './battle';
@@ -133,8 +134,8 @@ export function challengeBoss(save: SaveData, now: number) {
   const battle = runBattle(team, enemies, mulberry32(seedOf(day.date) * (config.dailyAttempts + config.maxVipExtraAttempts) + day.damage.length));
   // HP loss caps overkill; damage to summoned guards does not count toward the world boss.
   const damage = before - Math.max(0, battle.enemyTeam.find((c) => c.id === boss.id)!.hp);
-  const next: SaveData = { ...save, boss: { ...state, day: { ...day, damage: [...day.damage, damage],
-    progress: Math.max(day.progress, dayProgress(day.date, now)) } } };
+  const next = recordAchievementBattle({ ...save, boss: { ...state, day: { ...day, damage: [...day.damage, damage],
+    progress: Math.max(day.progress, dayProgress(day.date, now)) } } }, battle);
   return { save: next, battle, damage, view: bossView(next, now) };
 }
 
