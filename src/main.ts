@@ -29,6 +29,7 @@ import { levelUpCost, levelUpCostTo, powerOf, statsAt } from './core/progression
 import { EQUIPMENT as GEAR, dismantle, dismantleLow, enhanceAll, enhanceCostFor, enhancePiece, equipBest, equipFromBag, filterBag, grantEquipment, pieceBonus, pieceName, pieceScore, qualityDef, rollDrop, setGearLock, setStatus, starterEquip, unequip, type BagItem, type EquipPiece, type QualityId } from './core/equipment';
 import { previewReassignment, reassignHero } from './core/reassignment';
 import { awardStageLoot } from './core/loot';
+import { chapterStarProgress, claimChapterStarChest, getStageStars, recordStageStars, stageStarRoundLimit } from './core/stage-stars';
 import { actionRng, mulberry32, type Rng } from './core/rng';
 import { SAVE_KEY, exportSaveCode, importSaveCode, migrateSave, newSave} from './core/save';
 import type { SaveData, StageDef} from './core/types';
@@ -36,7 +37,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.5.1';
+export const GAME_VERSION = '1.5.2';
 let vibrateOn = localStorage.getItem('sanguo-vibrate') !== '0';
 function buzz(pattern: number | number[]) {
   if (vibrateOn && 'vibrate' in navigator) { try { navigator.vibrate(pattern); } catch { /* 不支持则忽略 */ } }
@@ -183,8 +184,18 @@ function teamPower(): number {
 return save.formation.reduce((sum, id) => sum + (id && save.heroes[id]? heroPower(save.heroes[id]): 0), 0);
 }
 
+const CHAPTERS = [...new Set(STAGES.map((st) => st.chapter))];
+function claimableChapterChests(): number {
+  return CHAPTERS.reduce((n, ch) => n + chapterStarProgress(save, ch).chests.filter((c) => c.claimable).length, 0);
+}
+function starRow(n: number): string {
+  const star = (on: boolean) => `<svg class="stage-star${on ? ' on' : ''}" viewBox="0 0 24 24" width="15" height="15"><path d="M12 2.6l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.5l-5.9 3.1 1.2-6.5L2.5 9.5l6.6-.9z"/></svg>`;
+  return `<span class="stage-stars" title="关卡评价 ${n}/3 星">${[1, 2, 3].map((i) => star(i <= n)).join('')}</span>`;
+}
+
 function subDot(key: string): boolean {
   switch (key) {
+    case 'main': return claimableChapterChests() > 0;
     case 'boss': return bossView(save, Date.now()).pending.length > 0;
     case 'expedition': return !!save.expedition?.run;
     case 'event': { const ev = eventState(save); return EVENT.tasks.some((task) => !ev.claimedTasks.includes(task.id) && eventMetric(save, task.metric) >= task.target); }
@@ -206,7 +217,7 @@ function subDot(key: string): boolean {
 }
 function redDot(t: Tab): boolean {
   if (t === 'home') return claimableCount() > 0;
-  if (t === 'campaign') return subDot('boss') || subDot('expedition') || subDot('event');
+  if (t === 'campaign') return subDot('main') || subDot('boss') || subDot('expedition') || subDot('event');
   if (t === 'heroes') return subDot('roster') || subDot('codex');
   if (t === 'summon') return subDot('shop');
   if (t === 'more') return subDot('daily') || subDot('activity') || subDot('achievements');
@@ -235,6 +246,7 @@ function claimableCount(): number {
   n += activityState(save).chests.filter((c) => c.claimable).length;
   n += achievementProgress(save).filter((a) => a.claimable).length;
   n += bossView(save, Date.now()).pending.length;
+  n += claimableChapterChests();
   return n;
 }
 
@@ -291,6 +303,9 @@ function claimAll(): string {
       add({ ingots: claimed.settlement.reward.ingots, coins: claimed.settlement.reward.coins,
         shardChoice: claimed.settlement.reward.shards, artifactMaterials: claimed.settlement.reward.materials }, '讨伐结算');
     }
+  }
+  for (const ch of CHAPTERS) for (const chest of chapterStarProgress(save, ch).chests.filter((c) => c.claimable)) {
+    add(claimChapterStarChest(save, ch, chest.id), '章节宝箱');
   }
   if (!got.length) return '现在没有可领取的奖励';
   const parts = [...new Set(got)].join('、');
@@ -402,7 +417,7 @@ function viewCampaignHub(): string {
   <div class="muted">${save.formation.filter(Boolean).length}/5 人上阵 · 已通关 ${save.clearedStages.length}/${STAGES.length} 关</div></div>
   <button class="btn ghost small" data-action="goto" data-id="heroes:formation">布阵</button></div>
   <div class="hub-grid">
-    ${hubEntry('campaign:main', '⚔', '主线推图', nextStage ? `下一关 ${esc(nextStage.name)}` : '主线已通关')}
+    ${hubEntry('campaign:main', '⚔', '主线推图', (nextStage ? `下一关 ${esc(nextStage.name)}` : '主线已通关') + (claimableChapterChests() ? ` · ${claimableChapterChests()} 个章节宝箱可领` : ''), 'main')}
     ${hubEntry('campaign:elite', '精', '精英关', `已通 ${(save.eliteCleared ?? []).length}/${TOWER.eliteStages.length} 关 · 神兵碎片`)}
     ${hubEntry('campaign:dungeons', '材', '材料副本', `今日剩 ${dungeonLeft} 次`)}
     ${hubEntry('campaign:tower', '塔', '试炼塔', `已通 ${save.towerCleared ?? 0}/${TOWER.floors.length} 层`)}
@@ -497,7 +512,7 @@ function viewHome(): string {
     <button class="btn ghost small" data-action="goto" data-id="campaign:dungeons">材料本 ${dungeonLeft} 次</button>
   </div>
   <div class="lobby-grid">
-    ${entry('campaign:main', '⚔', '推图', nextStage ? `下一关 ${esc(nextStage.name)}` : '主线通关')}
+    ${entry('campaign:main', '⚔', '推图', nextStage ? `下一关 ${esc(nextStage.name)}` : '主线通关', 'main')}
     ${entry('summon:gacha', '✦', '招募', `SSR 保底还差 ${GACHA.ssrPity - save.gacha.sinceSSR} 抽`)}
     ${entry('heroes:roster', '将', '武将', `${owned.length} 名在麾下`, 'roster')}
     ${entry('heroes:formation', '阵', '布阵', `战力 ${fmt(teamPower())}`)}
@@ -523,13 +538,23 @@ let html = `<div class="card row"><div class="grow"><div style="font-size:17px;f
 if (part === 'main') {
 let lastChapter = 0;
 for (const stage of STAGES) {
-if (stage.chapter!== lastChapter) { html += `<h2>${esc(stage.chapterName)}</h2>`; lastChapter = stage.chapter;}
+if (stage.chapter!== lastChapter) {
+  lastChapter = stage.chapter;
+  const prog = chapterStarProgress(save, stage.chapter);
+  const nextChest = prog.chests.find((c) => !c.claimed && !c.claimable);
+  html += `<h2>${esc(stage.chapterName)} <span class="chapter-star-count">${prog.stars}/${prog.maxStars} 星</span></h2>
+  <div class="card chapter-stars"><div class="star-bar"><i style="width:${Math.round(prog.stars / prog.maxStars * 100)}%"></i></div>
+  <div class="muted" style="margin:6px 0">三星条件：通关 · 无人倒下 · 回合达标（本章 ≤${stageStarRoundLimit(stage.id)} 回合）。扫荡不改星，实战再战可补星。${nextChest ? `距下一箱还差 ${nextChest.stars - prog.stars} 星。` : prog.chests.every((c) => c.claimed) ? '本章宝箱已全部领取。' : ''}</div>
+  <div class="chest-row">${prog.chests.map((c) => `<button class="chest-btn${c.claimable ? ' claimable' : ''}" data-action="claim-chapter-chest" data-id="${stage.chapter}:${c.id}" ${c.claimable ? '' : 'disabled'}>
+    <span class="chest-stars">${c.stars} 星宝箱</span><span class="muted">${rewardText(c.reward)}</span>
+    <span class="chest-state">${c.claimed ? '已领取' : c.claimable ? '点击领取' : `还差 ${c.stars - prog.stars} 星`}</span></button>`).join('')}</div></div>`;
+}
 const cleared = save.clearedStages.includes(stage.id);
 const unlocked = stageUnlocked(stage);
 const foes = stage.enemies.map((id) => heroDef(id).name).join('、');
 html += `<div class="stage ${unlocked? '': 'locked'}">
-<div class="grow"><div class="nm">${stage.name} ${cleared? '✓': unlocked? '': '<svg class="lock-ic" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'}</div>
-<div class="muted">敌军 Lv.${stage.enemyLevel}：${esc(foes)}<br/>奖励 铜钱 ${fmt(stage.rewards.coins)} · 元宝 ${stage.rewards.ingots}${cleared? '': ` · 首通额外 元宝 ${stage.firstClear.ingots}`}</div></div>
+<div class="grow"><div class="nm">${stage.name} ${cleared ? starRow(getStageStars(save, stage.id)) : unlocked ? '' : '<svg class="lock-ic" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'}</div>
+<div class="muted">敌军 Lv.${stage.enemyLevel}：${esc(foes)}<br/>奖励 铜钱 ${fmt(stage.rewards.coins)} · 元宝 ${stage.rewards.ingots}${cleared? '': ` · 首通额外 元宝 ${stage.firstClear.ingots}`}${cleared && getStageStars(save, stage.id) < 3 ? `<br/>补星：实战再战，无人倒下且 ≤${stageStarRoundLimit(stage.id)} 回合拿满三星` : ''}</div></div>
 <div class="row" style="flex-direction:column;gap:6px"><button class="btn small" data-action="challenge" data-id="${stage.id}" ${unlocked ? '' : 'disabled'}>${cleared ? '再战' : '出战'} ${curIcon('stamina',14)}${DAILY.stamina.stageCost}</button>${cleared ? `<button class="btn ghost small" data-action="sweep" data-id="${stage.id}">扫荡 ${curIcon('stamina',14)}${DAILY.stamina.sweepCost}</button><button class="btn ghost small" data-action="sweep10" data-id="${stage.id}">扫荡×10</button>` : ''}</div></div>`;
 }
 return html; }
@@ -1219,7 +1244,8 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
-<b>v${GAME_VERSION} 无损换将与装备细节</b>：武将详情新增「无损换将」——与任意已拥有武将互换等级/星级/突破/技能等级与整套装备，阵位跟着主力走，碎片与神兵不动，抽到新主力不用重练，对调可再换回；装备背包新增槽位/品质/锁定筛选与锁装（锁定件不会被一键穿戴换下、不会被分解，手动穿戴保留锁）；一键强化改为收益优先（武器＞饰品＞防具＞战靴集中强化，不再平摊给战靴）；主线/精英/试炼塔/扫荡/挂机掉落统一走种子随机流。<br/>
+<b>v${GAME_VERSION} 关卡三星与章节宝箱</b>：主线每关三星评价——通关一星、无人倒下与回合达标（各章上限不同）各一星，关卡列表直接显示星数，战报会告诉你差哪一星；每章累计 8/16/24 星开宝箱（神兵碎片/元宝/自选碎片/招募券），宝箱可领时战役页签与大厅推图入口亮红点，也进一键领取。老存档已通关的关卡自动补一星，实战再战补星，扫荡不改星。<br/>
+<b>v1.5.1 无损换将与装备细节</b>：武将详情新增「无损换将」——与任意已拥有武将互换等级/星级/突破/技能等级与整套装备，阵位跟着主力走，碎片与神兵不动，抽到新主力不用重练，对调可再换回；装备背包新增槽位/品质/锁定筛选与锁装（锁定件不会被一键穿戴换下、不会被分解，手动穿戴保留锁）；一键强化改为收益优先（武器＞饰品＞防具＞战靴集中强化，不再平摊给战靴）；主线/精英/试炼塔/扫荡/挂机掉落统一走种子随机流。<br/>
 <b>v1.5.0 导航大改</b>：底部 9 页签收口为 5 个（大厅/战役/武将/招募/更多）；战役页是入口卡片网格（主线/精英/材料副本/试炼塔/历练/讨伐/竞技场/限时活动各进独立子页，带状态与红点）；武将页内切换我的武将/布阵/图鉴，招募页内切换招募/商城；日常/活跃度/成就/兑换/存档设置收进「更多」，大厅今日待办可直达签到任务与活跃度。长页拆短，不再划四五屏找功能。<br/>
 <b>v1.4.2 奖励体感大改</b>：材料副本奖励全面上调——照夜金山成高产铜钱本（最高档 2 万铜钱），演武场教习札与技能书、拓影谷自选碎片、铁雨坞神兵碎片/材料都加量；每日活跃度宝箱与成就奖励换成招募券/自选碎片/神兵碎片/技能书为主，做满活跃度有招募券，终局成就给招募券+大额材料；图鉴收集加成提到满收藏全队攻血各约 +3.8%，收集真正有感；阵容预设可重命名并打用途标签（推图/竞技/讨伐/材料本/历练）；诸葛亮技能倍率上调。<br/>
 <b>v1.4.1 五大新玩法</b>：讨伐首领（每日轮换、模拟同道伤害榜、出刀冲排名、次日定榜领奖）；成就 45 项 + 每日活跃度宝箱；材料副本四本（铜钱/演武场/碎片/神兵，实战首胜后扫荡，教习札抵升级，演武场产技能书）；武将技能可升级（技能书提升技能倍率）；图鉴收集加成（名册/星录/觉醒志三线全队攻血）与货币兑换（固定汇率、满星碎片回收）。大厅新增入口与待办，一键领取覆盖新奖励。<br/>
@@ -1624,14 +1650,14 @@ function viewBattle(): string {
     </div></div></div>`;
 }
 
-function startBattle(title: string, subtitle: string, enemies: string[], enemyLevel: number, onWin: (lootRng: Rng) => string, onLose?: () => string, enemyTeam?: ReturnType<typeof enemyFormation>, nextStageId?: string): BattleResult | null {
+function startBattle(title: string, subtitle: string, enemies: string[], enemyLevel: number, onWin: (lootRng: Rng, result: BattleResult) => string, onLose?: () => string, enemyTeam?: ReturnType<typeof enemyFormation>, nextStageId?: string): BattleResult | null {
   const ids = save.formation.filter((id): id is string => !!id && !!save.heroes[id]);
   if (!ids.length) { toast('先布阵上阵武将'); navigate('heroes', 'formation'); render(); return null; }
   const player = playerFormation(save);
   const enemy = enemyTeam ?? enemyFormation(enemies, enemyLevel);
   const seed = (Date.now() % 2147483647) ^ (title.charCodeAt(0) * 1000 + enemyLevel);
   const result = runBattle(player, enemy, mulberry32(seed));
-  const rewardText = result.win ? onWin(actionRng(seed, 'loot')) : (onLose ? onLose() : '');
+  const rewardText = result.win ? onWin(actionRng(seed, 'loot'), result) : (onLose ? onLose() : '');
   persist();
   battleView = { title, subtitle, result, step: autoSkipBattle ? result.events.length : 0, rewardText, nextStageId: result.win ? nextStageId : undefined };
   render();
@@ -1679,15 +1705,21 @@ function challenge(stage: StageDef) {
   if (!spendStamina(save, DAILY.stamina.stageCost)) { toast('体力不够，去「更多-日常」买体力或等恢复'); navigate('more', 'daily'); render(); return; }
   recordDaily(save, 'stages');
   eventState(save).mainBattles++;
-  const result = startBattle(stage.name, stage.chapterName, stage.enemies, stage.enemyLevel, (lootRng) => {
+  const result = startBattle(stage.name, stage.chapterName, stage.enemies, stage.enemyLevel, (lootRng, result) => {
     const first = !save.clearedStages.includes(stage.id);
     const coins = stage.rewards.coins + (first ? stage.firstClear.coins : 0);
     const ingots = stage.rewards.ingots + (first ? stage.firstClear.ingots : 0);
     save.coins += coins;
     save.ingots += ingots;
     if (first) save.clearedStages.push(stage.id);
+    const stars = recordStageStars(save, stage.id, result);
     const { drop, aShards } = awardStageLoot(save, stage.chapter, first, lootRng);
-    return `${first ? '首通！' : ''}获得 铜钱 +${fmt(coins)} · 元宝 +${ingots}${aShards ? ` · 神兵碎片 +${aShards}` : ''}${drop ? ` · 掉落装备「${pieceName(drop.slot, drop)}」(${qualityDef(drop.quality).name}装，进背包)` : ''}`;
+    const limit = stageStarRoundLimit(stage.id) ?? 0;
+    const casualty = result.playerTeam.some((u) => u.hp <= 0)
+      || result.events.some((e) => e.hits.some((h) => h.targetSide === 'player' && !h.heal && h.hpAfter === 0));
+    const miss = [casualty ? '有人倒下' : '', result.rounds > limit ? `用了 ${result.rounds} 回合（三星需 ≤${limit}）` : ''].filter(Boolean).join('、');
+    const chestReady = chapterStarProgress(save, stage.chapter).chests.some((c) => c.claimable);
+    return `${first ? '首通！' : ''}本场 ${stars.earned} 星${stars.best > stars.previous && !first ? '（新纪录）' : ''}${miss ? `，差一星：${miss}` : '，三星达成'}${chestReady ? ' · 本章宝箱可领，去主线页领取' : ''}<br/>获得 铜钱 +${fmt(coins)} · 元宝 +${ingots}${aShards ? ` · 神兵碎片 +${aShards}` : ''}${drop ? ` · 掉落装备「${pieceName(drop.slot, drop)}」(${qualityDef(drop.quality).name}装，进背包)` : ''}`;
   }, undefined, stageEnemyFormation(stage), STAGES[STAGES.findIndex((s) => s.id === stage.id) + 1]?.id);
   recordBattle(result);
 }
@@ -2093,6 +2125,12 @@ app.addEventListener('click', (e) => {
     case 'exchange-event':
       if (exchangeEvent(save, id)) { persist(); render(); toast('兑换成功'); }
       break;
+    case 'claim-chapter-chest': {
+      const [ch, tier] = id.split(':');
+      const reward = claimChapterStarChest(save, Number(ch), tier);
+      if (reward) { persist(); render(); toast(`章节宝箱：${rewardText(reward)}`); playSound('buy'); }
+      break;
+    }
     case 'claim-codex': {
       const result = claimCodex(save, id);
       if (result.ok) { save = result.save; persist(); render(); toast(`图鉴奖励：元宝 +${result.reward.ingots} · 铜钱 +${fmt(result.reward.coins)}`); }

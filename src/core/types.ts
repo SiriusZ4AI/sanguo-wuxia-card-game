@@ -38,7 +38,7 @@ export interface StageDef {
   firstClear: { coins: number; ingots: number };
 }
 
-export const SAVE_VERSION = 13;
+export const SAVE_VERSION = 14;
 
 export interface SaveData {
   version: number;
@@ -48,6 +48,7 @@ export interface SaveData {
   /** 5 个槽位：0,1 前排；2,3,4 后排。值为武将 id 或 null */
   formation: (string | null)[];
   clearedStages: string[];
+  stageStars: import('./stage-stars').StageStarProgress;
   gacha: { sinceSSR: number; sinceSR: number; totalPulls: number };
   createdAt: number;
   stamina: number;

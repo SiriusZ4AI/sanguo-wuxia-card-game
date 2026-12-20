@@ -1,0 +1,10 @@
+{
+  "defaultRoundLimit": 10,
+  "chapterRoundLimits": { "1": 10, "2": 11, "3": 12, "4": 13, "5": 14, "6": 15 },
+  "stageRoundLimits": {},
+  "chests": [
+    { "id": "bronze", "stars": 8, "reward": { "artifactShards": 2 } },
+    { "id": "silver", "stars": 16, "reward": { "ingots": 40, "shardChoice": 2 } },
+    { "id": "gold", "stars": 24, "reward": { "tickets": 1, "shardChoice": 3, "artifactShards": 4 } }
+  ]
+}

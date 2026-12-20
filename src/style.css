@@ -513,3 +513,19 @@ h2[id]{scroll-margin-top:64px}
 .segmented button{position:relative;flex:1;background:none;border:0;border-radius:8px;color:var(--muted);font-size:15px;padding:10px 0;cursor:pointer}
 .segmented button.on{background:linear-gradient(#3a2c17,#2a2013);color:var(--gold);font-weight:800;box-shadow:inset 0 0 0 1px #c9a22766}
 .segmented .dot{position:absolute;top:6px;right:10px;width:8px;height:8px;border-radius:50%;background:#e5484d;box-shadow:0 0 6px #e5484d}
+
+/* ===== 关卡三星与章节宝箱 ===== */
+.stage-stars{display:inline-flex;gap:1px;vertical-align:-2px;margin-left:4px}
+.stage-star{fill:#4a3d2a;stroke:#6b5836;stroke-width:1.2}
+.stage-star.on{fill:#ffd94d;stroke:#a96a24;filter:drop-shadow(0 0 3px #c9a22788)}
+.chapter-star-count{font-size:13px;color:var(--gold);font-weight:700}
+.chapter-stars{padding:10px 12px}
+.star-bar{height:8px;border-radius:99px;background:#0009;border:1px solid #5a482a;overflow:hidden}
+.star-bar i{display:block;height:100%;background:linear-gradient(90deg,#a96a24,#ffd94d);border-radius:99px;transition:width .4s}
+.chest-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.chest-btn{display:flex;flex-direction:column;align-items:center;gap:3px;background:var(--panel2,#241b12);border:1px solid #5a482a;border-radius:12px;color:var(--ink);padding:9px 4px;cursor:pointer;font-size:12px;line-height:1.35}
+.chest-btn:disabled{opacity:.55;cursor:default}
+.chest-btn.claimable{border-color:var(--gold);box-shadow:0 0 12px #c9a22755}
+.chest-stars{font-weight:900;color:#ffd94d;font-size:13px}
+.chest-state{font-size:11px;color:var(--muted,#b8a888)}
+.chest-btn.claimable .chest-state{color:#ffd94d;font-weight:800}
