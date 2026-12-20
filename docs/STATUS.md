@@ -1,6 +1,14 @@
 # STATUS
 
-最后更新：2026-12-20（Muse，v1.4.2 Gemini 复评奖励体感批）
+最后更新：2026-12-20（Muse，v1.5.1 无损换将+装备细节，集成 Dot PR #44/#45）
+
+## v1.5.1 无损换将 + 装备细节（2026-12-20，集成 Dot PR #44/#45，Issue #37/#40，存档 v13）
+- #37 无损换将（Dot core `src/core/reassignment.ts` + `config/reassignment.json`）：双方互换等级/星级/突破/技能等级/整套装备，阵位随主力交换，碎片与神兵不动，无退款套利，对调可撤回；仅更新当前阵容，三套预设保留。Muse UI：武将详情「无损换将」选将 chips + 互换预览卡 + 确认/取消。
+- #40 装备细节（Dot core）：一键强化收益优先（config enhancePriority 武器4/饰品3/防具2/战靴1，买得起的高优先槽先强化，不再平摊）；锁装字段 locked（锁定件不可分解/一键分解跳过、一键穿戴不换下也不作来源，手动移动保留锁，迁移/恢复保留）；`filterBag`/`setGearLock` 接口。Muse UI：背包槽位/品质/锁定筛选 chips、背包行与装备弹窗锁定/解锁按钮、已锁定徽记、分解按钮禁用态。
+- 掉落随机统一（Dot）：`actionRng(seed, domain)` 独立种子流 + `src/core/loot.ts awardStageLoot`；主线/精英/试炼塔经 startBattle 的 lootRng 结算，扫荡批次单流推进，挂机默认 actionRng(now,'idle')。战斗随机调用次数不扰动掉落。
+- 存档 v12→v13：仅装备 locked 可选字段，旧档默认未锁，阵容预设等无损保留；相关测试版本断言同步 13。
+- 验证：91 测试全过（新增 reassignment 1 + gear-care 3），build 过；sim 买满第 6 章中位 16 天/55%、不充值第 1 章 1 天（与 v1.4.2 一致，无回归）。
+- Dot 下一队列：关卡三星+章节宝箱（新 Issue）→ UP 池周轮换；Muse 侧 P1：货币说明页/材料背包页/神兵图鉴/战力构成明细。
 
 ## v1.5.0 导航收口（2026-12-20，Issue #39，Gemini 复评第一优先级）
 - 底部 5 页签：大厅 / 战役 / 武将 / 招募 / 更多。路由 = tab + sub（内存状态，不进存档，存档仍 v12）。

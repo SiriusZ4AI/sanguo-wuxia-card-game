@@ -1,6 +1,6 @@
 import idleJson from '../../config/idle.json';
 import towerJson from '../../config/tower.json';
-import { mulberry32 } from './rng';
+import { actionRng } from './rng';
 import type { SaveData } from './types';
 
 export const IDLE = idleJson;
@@ -32,7 +32,7 @@ export function idleAccrual(save: SaveData, now = Date.now()): IdleAccrual {
 }
 
 /** 领取挂机收益；碎片小数存入碎片银行，攒满 1 个随机发给一名已拥有武将。 */
-export function claimIdle(save: SaveData, now = Date.now(), rng: () => number = mulberry32((now % 2147483647) ^ 0x9e3779b9)): IdleAccrual & { shardHero?: string } {
+export function claimIdle(save: SaveData, now = Date.now(), rng: () => number = actionRng(now, 'idle')): IdleAccrual & { shardHero?: string } {
   const accrual = idleAccrual(save, now);
   save.idle = save.idle ?? { lastClaimAt: save.createdAt, shardBank: 0 };
   save.idle.lastClaimAt = now;

@@ -26,15 +26,17 @@ import { collectionBonus, collectionProgress } from './core/collection';
 import { EXCHANGE, exchangeCurrency, exchangeQuote, recyclableHeroShards } from './core/exchange';
 import { PRESET_TAGS, applyFormationPreset, formationPresetsOf, isCurrentPreset, presetNamesOf, renameFormationPreset, saveFormationPreset } from './core/formation-presets';
 import { levelUpCost, levelUpCostTo, powerOf, statsAt } from './core/progression';
-import { EQUIPMENT as GEAR, dismantle, dismantleLow, enhanceAll, enhanceCostFor, enhancePiece, equipBest, equipFromBag, grantEquipment, pieceBonus, pieceName, pieceScore, qualityDef, rollDrop, setStatus, starterEquip, unequip, type BagItem, type EquipPiece } from './core/equipment';
-import { mulberry32} from './core/rng';
+import { EQUIPMENT as GEAR, dismantle, dismantleLow, enhanceAll, enhanceCostFor, enhancePiece, equipBest, equipFromBag, filterBag, grantEquipment, pieceBonus, pieceName, pieceScore, qualityDef, rollDrop, setGearLock, setStatus, starterEquip, unequip, type BagItem, type EquipPiece, type QualityId } from './core/equipment';
+import { previewReassignment, reassignHero } from './core/reassignment';
+import { awardStageLoot } from './core/loot';
+import { actionRng, mulberry32, type Rng } from './core/rng';
 import { SAVE_KEY, exportSaveCode, importSaveCode, migrateSave, newSave} from './core/save';
 import type { SaveData, StageDef} from './core/types';
 import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMaterials, settleExpedition, startExpedition, stepExpedition, type ExpeditionAction } from './core/expedition';
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.5.0';
+export const GAME_VERSION = '1.5.1';
 let vibrateOn = localStorage.getItem('sanguo-vibrate') !== '0';
 function buzz(pattern: number | number[]) {
   if (vibrateOn && 'vibrate' in navigator) { try { navigator.vibrate(pattern); } catch { /* 不支持则忽略 */ } }
@@ -97,6 +99,8 @@ let exchangeUnits: Record<string, number> = {};
 let recycleHeroPick: string | null = null;
 let achFilter = '全部';
 let skillFx: string | null = null;
+let bagFilter: { slot: string; quality: string; locked: string } = { slot: '', quality: '', locked: '' };
+let reassignPick: string | null = null;
 const heroPower = (hero: SaveData['heroes'][string]) => powerOf(hero, save.artifacts, collectionBonus(save));
 
 function toast(msg: string) {
@@ -1215,7 +1219,8 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
-<b>v${GAME_VERSION} 导航大改</b>：底部 9 页签收口为 5 个（大厅/战役/武将/招募/更多）；战役页是入口卡片网格（主线/精英/材料副本/试炼塔/历练/讨伐/竞技场/限时活动各进独立子页，带状态与红点）；武将页内切换我的武将/布阵/图鉴，招募页内切换招募/商城；日常/活跃度/成就/兑换/存档设置收进「更多」，大厅今日待办可直达签到任务与活跃度。长页拆短，不再划四五屏找功能。<br/>
+<b>v${GAME_VERSION} 无损换将与装备细节</b>：武将详情新增「无损换将」——与任意已拥有武将互换等级/星级/突破/技能等级与整套装备，阵位跟着主力走，碎片与神兵不动，抽到新主力不用重练，对调可再换回；装备背包新增槽位/品质/锁定筛选与锁装（锁定件不会被一键穿戴换下、不会被分解，手动穿戴保留锁）；一键强化改为收益优先（武器＞饰品＞防具＞战靴集中强化，不再平摊给战靴）；主线/精英/试炼塔/扫荡/挂机掉落统一走种子随机流。<br/>
+<b>v1.5.0 导航大改</b>：底部 9 页签收口为 5 个（大厅/战役/武将/招募/更多）；战役页是入口卡片网格（主线/精英/材料副本/试炼塔/历练/讨伐/竞技场/限时活动各进独立子页，带状态与红点）；武将页内切换我的武将/布阵/图鉴，招募页内切换招募/商城；日常/活跃度/成就/兑换/存档设置收进「更多」，大厅今日待办可直达签到任务与活跃度。长页拆短，不再划四五屏找功能。<br/>
 <b>v1.4.2 奖励体感大改</b>：材料副本奖励全面上调——照夜金山成高产铜钱本（最高档 2 万铜钱），演武场教习札与技能书、拓影谷自选碎片、铁雨坞神兵碎片/材料都加量；每日活跃度宝箱与成就奖励换成招募券/自选碎片/神兵碎片/技能书为主，做满活跃度有招募券，终局成就给招募券+大额材料；图鉴收集加成提到满收藏全队攻血各约 +3.8%，收集真正有感；阵容预设可重命名并打用途标签（推图/竞技/讨伐/材料本/历练）；诸葛亮技能倍率上调。<br/>
 <b>v1.4.1 五大新玩法</b>：讨伐首领（每日轮换、模拟同道伤害榜、出刀冲排名、次日定榜领奖）；成就 45 项 + 每日活跃度宝箱；材料副本四本（铜钱/演武场/碎片/神兵，实战首胜后扫荡，教习札抵升级，演武场产技能书）；武将技能可升级（技能书提升技能倍率）；图鉴收集加成（名册/星录/觉醒志三线全队攻血）与货币兑换（固定汇率、满星碎片回收）。大厅新增入口与待办，一键领取覆盖新奖励。<br/>
 <b>v1.4.1 缘分合击与阵容预设</b>：缘分补全至 14 组覆盖全部武将（含汉中星火、青崖行旅），合击同步 14 组且第 2–3 回合提前触发、兵种克制加强到 +12%；精英关扩到第 6 章（每章两关，通关对应主线章解锁）；SSR/SR/R 技能倍率分档校准；布阵页新增三套阵容预设，一键保存/切换。<br/>
@@ -1272,24 +1277,27 @@ function gearSlotHtml(heroId: string, slotId: string): string {
     ${fx}<span class="gear-lv" style="background:${q.color}">+${piece.level}</span>
     ${gearIcon(slotId, q.color)}
     <span class="gear-name" style="color:${q.color}">${esc(pieceName(slotId, piece))}</span>
-    <span class="gear-sub">${q.name}装 · ${STAT_LABEL[slot.stat]} +${pctText(pieceBonus(slotId, piece))}</span></button>`;
+    <span class="gear-sub">${q.name}装 · ${STAT_LABEL[slot.stat]} +${pctText(pieceBonus(slotId, piece))}${piece.locked ? ' · 已锁定' : ''}</span></button>`;
 }
 
 function viewGearSection(heroId: string): string {
   const hero = save.heroes[heroId];
   const sets = setStatus(hero.equip);
-  const bag = [...save.equipment.bag].sort((a, b) => pieceScore(b.slot, b) - pieceScore(a.slot, a));
+  const bagAll = save.equipment.bag;
+  const bag = filterBag(save, { slot: bagFilter.slot || undefined, quality: (bagFilter.quality || undefined) as QualityId | undefined, locked: bagFilter.locked === '' ? undefined : bagFilter.locked === '1' })
+    .sort((a, b) => pieceScore(b.slot, b) - pieceScore(a.slot, a));
   const bagRows = bag.slice(0, 30).map((item) => {
     const q = qualityDef(item.quality);
     const worn = hero.equip?.[item.slot];
     const diff = Math.round((pieceBonus(item.slot, item) - (worn ? pieceBonus(item.slot, worn) : 0)) * 1000) / 10;
     const arrow = diff > 0 ? `<span class="up">▲ +${diff}%</span>` : diff < 0 ? `<span class="down">▼ ${diff}%</span>` : '<span class="muted">—</span>';
     return `<div class="stage gear-row"><span class="gear-row-icon" style="border-color:${q.color}">${gearIcon(item.slot, q.color)}</span>
-      <div class="grow"><div class="nm" style="color:${q.color}">${esc(pieceName(item.slot, item))} +${item.level}</div>
+      <div class="grow"><div class="nm" style="color:${q.color}">${esc(pieceName(item.slot, item))} +${item.level}${item.locked ? ' <span class="badge">已锁定</span>' : ''}</div>
       <div class="muted">${GEAR.slots.find((x) => x.id === item.slot)?.name} · ${q.name}装 · ${GEAR.sets.find((x) => x.id === item.setId)?.name} · 与当前穿戴 ${arrow}</div></div>
       <div class="row" style="flex-direction:column;gap:6px">
       <button class="btn small" data-action="equip-from-bag" data-id="${item.uid}">穿戴</button>
-      <button class="btn ghost small" data-action="bag-item" data-id="${item.uid}">详情</button></div></div>`;
+      <button class="btn ghost small" data-action="bag-item" data-id="${item.uid}">详情</button>
+      <button class="btn ghost small" data-action="gear-lock" data-id="${item.uid}">${item.locked ? '解锁' : '锁定'}</button></div></div>`;
   }).join('');
   return `<div class="gear-grid">${GEAR.slots.map((slot) => gearSlotHtml(heroId, slot.id)).join('')}</div>
   <div class="muted" style="margin:8px 0">${sets.length
@@ -1298,10 +1306,23 @@ function viewGearSection(heroId: string): string {
   <div class="row wrap">
     <button class="btn small" data-action="equip-best">一键穿戴最强</button>
     <button class="btn small" data-action="enhance-all">一键强化全部</button>
-    ${bag.some((i) => i.quality === 'green' || i.quality === 'blue') ? '<button class="btn ghost small" data-action="dismantle-low">一键分解绿/蓝装</button>' : ''}
+    ${bagAll.some((i) => !i.locked && (i.quality === 'green' || i.quality === 'blue')) ? '<button class="btn ghost small" data-action="dismantle-low">一键分解绿/蓝装</button>' : ''}
   </div>
-  <h2>装备背包（${bag.length} 件）</h2>
+  <div class="muted" style="margin-top:6px">一键强化收益优先：武器＞饰品＞防具＞战靴集中强化，不再平摊。锁定装备不会被一键穿戴换下、不会被分解（手动穿戴/卸下保留锁）。</div>
+  <h2>装备背包（${bagAll.length} 件${bag.length !== bagAll.length ? `，筛选后 ${bag.length} 件` : ''}）</h2>
+  <div class="row wrap" style="margin-bottom:6px">
+    <button class="btn ${bagFilter.slot === '' ? '' : 'ghost'} small" data-action="bag-filter" data-id="slot:">全部槽位</button>
+    ${GEAR.slots.map((x) => `<button class="btn ${bagFilter.slot === x.id ? '' : 'ghost'} small" data-action="bag-filter" data-id="slot:${x.id}">${x.name}</button>`).join('')}
+  </div>
+  <div class="row wrap" style="margin-bottom:6px">
+    <button class="btn ${bagFilter.quality === '' ? '' : 'ghost'} small" data-action="bag-filter" data-id="quality:">全部品质</button>
+    ${GEAR.qualities.map((x) => `<button class="btn ${bagFilter.quality === x.id ? '' : 'ghost'} small" data-action="bag-filter" data-id="quality:${x.id}" style="color:${x.color}">${x.name}装</button>`).join('')}
+    <button class="btn ${bagFilter.locked === '' ? '' : 'ghost'} small" data-action="bag-filter" data-id="locked:">锁：全部</button>
+    <button class="btn ${bagFilter.locked === '1' ? '' : 'ghost'} small" data-action="bag-filter" data-id="locked:1">已锁定</button>
+    <button class="btn ${bagFilter.locked === '0' ? '' : 'ghost'} small" data-action="bag-filter" data-id="locked:0">未锁定</button>
+  </div>
   ${bag.length ? bagRows + (bag.length > 30 ? `<p class="muted">只显示最强的 30 件，其余 ${bag.length - 30} 件分解或穿戴后可见。</p>` : '')
+    : bagAll.length ? '<div class="card muted">筛选条件下没有装备，换个筛选试试。</div>'
     : '<div class="card muted">背包空空。推图、精英关、历练结算会掉装备，商城礼包和装备匣也能开出。</div>'}`;
 }
 
@@ -1341,8 +1362,10 @@ function viewEquipPopup(): string {
     <div class="row wrap">
     ${bagItem
       ? `<button class="btn" data-action="equip-from-bag" data-id="${bagItem.uid}">穿戴到${esc(heroDef(view.heroId).name)}</button>
-         <button class="btn ghost" data-action="dismantle" data-id="${bagItem.uid}">分解 ${curIcon('coin',14)}${fmt(q.dismantleCoins + piece.level * 100)}</button>`
+         <button class="btn ghost" data-action="gear-lock" data-id="${bagItem.uid}">${piece.locked ? '解锁' : '锁定'}</button>
+         <button class="btn ghost" data-action="dismantle" data-id="${bagItem.uid}" ${piece.locked ? 'disabled' : ''}>${piece.locked ? '已锁定，不可分解' : `分解 ${curIcon('coin',14)}${fmt(q.dismantleCoins + piece.level * 100)}`}</button>`
       : `<button class="btn" data-action="enhance" data-id="${view.slot}" ${cost === null || save.coins < cost ? 'disabled' : ''}>${cost === null ? '已满级' : `强化 ${curIcon('coin',14)}${fmt(cost)}`}</button>
+         <button class="btn ghost" data-action="gear-lock" data-id="slot:${view.slot}">${piece.locked ? '解锁' : '锁定'}</button>
          <button class="btn ghost" data-action="unequip" data-id="${view.slot}">卸下</button>`}
     </div>
     ${!bagItem && cost !== null && save.coins < cost ? '<div class="hint">铜钱不够强化——去推图扫荡、日常页领挂机收益，或历练结算刷铜钱。</div>' : ''}
@@ -1436,6 +1459,22 @@ ${availableArtifacts(save.heroes).filter((a) => a.heroId === null || a.heroId ==
   : `<button class="btn small" data-action="forge-artifact" data-id="${a.id}" ${canForge ? '' : 'disabled'}>锻造 ${curIcon('artifactShard',14)}${forge.shards}+${curIcon('artifactMaterial',14)}${forge.materials}</button>`}
   </div></div>`;
 }).join('')}
+<h2>无损换将（养成互换）</h2>
+${(() => {
+  const others = Object.values(save.heroes).filter((h) => h.id !== id).sort((a, b) => heroPower(b) - heroPower(a));
+  if (!others.length) return '<div class="card muted">还没有其他已拥有武将可互换。</div>';
+  const pick = reassignPick && save.heroes[reassignPick] && reassignPick !== id ? reassignPick : null;
+  const preview = pick ? previewReassignment(save, id, pick) : null;
+  const line = (hId: string, adv: { level: number; star: number; awakening: number; skillLevel: number }) => `${esc(heroDef(hId).name)}：Lv.${adv.level} · ${adv.star}星 · 突破${adv.awakening}阶 · 技能Lv.${adv.skillLevel}`;
+  return `<div class="muted" style="margin-bottom:8px">与另一名武将整套互换等级/星级/突破/技能等级与装备，阵位跟着主力走；各自碎片与神兵不动，不花任何资源，对调可再换回。已存阵容预设保留不刷新。</div>
+  <div class="row wrap">${others.map((h) => `<button class="btn ${pick === h.id ? '' : 'ghost'} small" data-action="reassign-pick" data-id="${h.id}">${esc(heroDef(h.id).name)} Lv.${h.level} · 战力${fmt(heroPower(h))}</button>`).join('')}</div>
+  ${preview && pick ? `<div class="card" style="margin-top:10px"><b>互换预览</b>
+    <div class="muted">现在：${line(id, preview.before.from)}<br/>现在：${line(pick, preview.before.to)}<br/>
+    互换后：${line(id, preview.after.from)}<br/>互换后：${line(pick, preview.after.to)}<br/>
+    装备整套随养成互换${save.formation.includes(id) || save.formation.includes(pick) ? '，上阵位置随主力交换' : ''}；碎片、神兵、铜钱元宝都不动。</div>
+    <div class="row wrap" style="margin-top:8px"><button class="btn" data-action="reassign-confirm" data-id="${pick}">确认互换</button>
+    <button class="btn ghost" data-action="reassign-cancel">取消</button></div></div>` : ''}`;
+})()}
 <h2>装备（武器 / 防具 / 饰品 / 战靴）</h2>
 ${viewGearSection(id)}
 <div class="row" style="margin-top:18px"><button class="btn ghost" data-action="close-detail" style="flex:1">← 返回武将列表</button></div>
@@ -1585,14 +1624,14 @@ function viewBattle(): string {
     </div></div></div>`;
 }
 
-function startBattle(title: string, subtitle: string, enemies: string[], enemyLevel: number, onWin: () => string, onLose?: () => string, enemyTeam?: ReturnType<typeof enemyFormation>, nextStageId?: string): BattleResult | null {
+function startBattle(title: string, subtitle: string, enemies: string[], enemyLevel: number, onWin: (lootRng: Rng) => string, onLose?: () => string, enemyTeam?: ReturnType<typeof enemyFormation>, nextStageId?: string): BattleResult | null {
   const ids = save.formation.filter((id): id is string => !!id && !!save.heroes[id]);
   if (!ids.length) { toast('先布阵上阵武将'); navigate('heroes', 'formation'); render(); return null; }
   const player = playerFormation(save);
   const enemy = enemyTeam ?? enemyFormation(enemies, enemyLevel);
   const seed = (Date.now() % 2147483647) ^ (title.charCodeAt(0) * 1000 + enemyLevel);
   const result = runBattle(player, enemy, mulberry32(seed));
-  const rewardText = result.win ? onWin() : (onLose ? onLose() : '');
+  const rewardText = result.win ? onWin(actionRng(seed, 'loot')) : (onLose ? onLose() : '');
   persist();
   battleView = { title, subtitle, result, step: autoSkipBattle ? result.events.length : 0, rewardText, nextStageId: result.win ? nextStageId : undefined };
   render();
@@ -1640,16 +1679,14 @@ function challenge(stage: StageDef) {
   if (!spendStamina(save, DAILY.stamina.stageCost)) { toast('体力不够，去「更多-日常」买体力或等恢复'); navigate('more', 'daily'); render(); return; }
   recordDaily(save, 'stages');
   eventState(save).mainBattles++;
-  const result = startBattle(stage.name, stage.chapterName, stage.enemies, stage.enemyLevel, () => {
+  const result = startBattle(stage.name, stage.chapterName, stage.enemies, stage.enemyLevel, (lootRng) => {
     const first = !save.clearedStages.includes(stage.id);
     const coins = stage.rewards.coins + (first ? stage.firstClear.coins : 0);
     const ingots = stage.rewards.ingots + (first ? stage.firstClear.ingots : 0);
     save.coins += coins;
     save.ingots += ingots;
     if (first) save.clearedStages.push(stage.id);
-    const drop = rollDrop(save, mulberry32((Date.now() % 2147483647) ^ stage.id.length * 7919), 'stage', stage.chapter);
-    const aShards = (first ? ARTIFACT.drops.stageFirstClear : 0) + (mulberry32((Date.now() % 2147483647) ^ [...stage.id].reduce((n, c) => n * 31 + c.charCodeAt(0), 13))() < ARTIFACT.drops.stageChance ? ARTIFACT.drops.stageAmount : 0);
-    save.artifactShards = (save.artifactShards ?? 0) + aShards;
+    const { drop, aShards } = awardStageLoot(save, stage.chapter, first, lootRng);
     return `${first ? '首通！' : ''}获得 铜钱 +${fmt(coins)} · 元宝 +${ingots}${aShards ? ` · 神兵碎片 +${aShards}` : ''}${drop ? ` · 掉落装备「${pieceName(drop.slot, drop)}」(${qualityDef(drop.quality).name}装，进背包)` : ''}`;
   }, undefined, stageEnemyFormation(stage), STAGES[STAGES.findIndex((s) => s.id === stage.id) + 1]?.id);
   recordBattle(result);
@@ -1658,13 +1695,13 @@ function challenge(stage: StageDef) {
 function challengeTower(floorNum: number) {
   const floor = TOWER.floors.find((f) => f.floor === floorNum);
   if (!floor) return;
-  const result = startBattle(`试炼塔 ${floor.floor} 层${floor.boss ? ' · BOSS' : ''}`, '试炼塔', floor.enemies, floor.enemyLevel, () => {
+  const result = startBattle(`试炼塔 ${floor.floor} 层${floor.boss ? ' · BOSS' : ''}`, '试炼塔', floor.enemies, floor.enemyLevel, (lootRng) => {
     const first = (save.towerCleared ?? 0) < floor.floor;
     if (first) {
       save.towerCleared = floor.floor;
       save.coins += floor.firstClear.coins;
       save.ingots += floor.firstClear.ingots;
-      const drop = rollDrop(save, mulberry32((Date.now() % 2147483647) ^ floor.floor * 104729), 'tower', 4);
+      const drop = rollDrop(save, lootRng, 'tower', 4);
       save.artifactShards = (save.artifactShards ?? 0) + ARTIFACT.drops.towerFirstClear;
       return `首通！获得 铜钱 +${fmt(floor.firstClear.coins)} · 元宝 +${floor.firstClear.ingots} · 神兵碎片 +${ARTIFACT.drops.towerFirstClear}${drop ? ` · 掉落装备「${pieceName(drop.slot, drop)}」` : ''}`;
     }
@@ -1679,8 +1716,8 @@ function challengeElite(eliteId: string) {
   if (!spendStamina(save, DAILY.stamina.stageCost)) { toast('体力不够，去「更多-日常」买体力或等恢复'); navigate('more', 'daily'); render(); return; }
   recordDaily(save, 'stages');
   eventState(save).mainBattles++;
-  const result = startBattle(elite.name, `第${elite.chapter}章精英`, elite.enemies, elite.enemyLevel, () => {
-    const reward = awardEliteVictory(save, elite.id, mulberry32((Date.now() % 2147483647) ^ elite.id.length * 31337));
+  const result = startBattle(elite.name, `第${elite.chapter}章精英`, elite.enemies, elite.enemyLevel, (lootRng) => {
+    const reward = awardEliteVictory(save, elite.id, lootRng);
     if (!reward) return '精英关尚未解锁';
     const { first, coins, ingots, aShards, drop } = reward;
     return `${first ? '首通！' : ''}获得 铜钱 +${fmt(coins)} · 元宝 +${ingots} · 神兵碎片 +${aShards}${drop ? ` · 掉落装备「${pieceName(drop.slot, drop)}」(${qualityDef(drop.quality).name}装，进背包)` : ''}`;
@@ -1698,7 +1735,7 @@ function autoFormation() {
   toast('已按战力布阵，前排优先坦克/猛将');
 }
 
-const POWER_ACTIONS = new Set(['upgrade-skill', 'train-hero', 'levelup', 'star-up', 'awaken', 'enhance', 'enhance-all', 'equip-best', 'equip-from-bag', 'unequip', 'upgrade-artifact', 'equip-artifact', 'forge-artifact', 'star-artifact', 'grade-artifact']);
+const POWER_ACTIONS = new Set(['upgrade-skill', 'train-hero', 'levelup', 'star-up', 'awaken', 'enhance', 'enhance-all', 'equip-best', 'equip-from-bag', 'unequip', 'upgrade-artifact', 'equip-artifact', 'forge-artifact', 'star-artifact', 'grade-artifact', 'reassign-confirm']);
 const OWN_SOUND_ACTIONS = new Set(['pull', 'buy-offer', 'topup-tier', 'topup-custom', 'claim-cumulative', 'buy-equip-box', 'claim-all', 'exp-settle', 'summon-next', 'close-star', 'close-awaken']);
 function showPowerFx(delta: number) {
   document.getElementById('power-fx')?.remove();
@@ -1739,9 +1776,9 @@ app.addEventListener('click', (e) => {
         break;
       }
       detailReturnScroll = window.scrollY;
-      detailHero = id; render(); break;
+      detailHero = id; reassignPick = null; render(); break;
     }
-    case 'close-detail': detailHero = null; equipView = null; render(); break;
+    case 'close-detail': detailHero = null; equipView = null; reassignPick = null; render(); break;
     case 'codex-view': codexView = { id, awk: !!save.heroes[id] && awakeningRank(save.heroes[id]) >= 1 }; render(); break;
     case 'codex-tab': if (codexView) { codexView.awk = id === 'awk'; render(); } break;
     case 'close-codex': codexView = null; render(); break;
@@ -1818,13 +1855,41 @@ app.addEventListener('click', (e) => {
     case 'dismantle': {
       const coins = dismantle(save, id);
       equipView = null; persist(); render();
-      toast(coins ? `分解得铜钱 +${fmt(coins)}` : '分解失败');
+      toast(coins ? `分解得铜钱 +${fmt(coins)}` : '分解失败（锁定装备不可分解）');
+      break;
+    }
+    case 'bag-filter': {
+      const [k, v] = id.split(':');
+      if (k === 'slot' || k === 'quality' || k === 'locked') bagFilter[k] = v ?? '';
+      render(); break;
+    }
+    case 'gear-lock': {
+      let ok = false; let nowLocked = false;
+      if (id.startsWith('slot:') && detailHero) {
+        const slot = id.slice(5);
+        nowLocked = !save.heroes[detailHero]?.equip?.[slot]?.locked;
+        ok = setGearLock(save, { heroId: detailHero, slot }, nowLocked);
+      } else {
+        nowLocked = !save.equipment.bag.find((i) => i.uid === id)?.locked;
+        ok = setGearLock(save, { uid: id }, nowLocked);
+      }
+      if (ok) { persist(); render(); toast(nowLocked ? '已锁定：一键穿戴/分解不会动它' : '已解锁'); }
+      break;
+    }
+    case 'reassign-pick': reassignPick = reassignPick === id ? null : id; render(); break;
+    case 'reassign-cancel': reassignPick = null; render(); break;
+    case 'reassign-confirm': {
+      if (!detailHero) break;
+      const r = reassignHero(save, detailHero, id);
+      if (!r) { toast('互换失败：武将数据异常'); break; }
+      save = r.save; reassignPick = null; persist(); render();
+      toast(`已与 ${heroDef(id).name} 互换养成，${heroDef(id).name} 现战力 ${fmt(heroPower(save.heroes[id]))}`);
       break;
     }
     case 'dismantle-low': {
       const r = dismantleLow(save);
       persist(); render();
-      toast(r.count ? `分解 ${r.count} 件绿/蓝装，铜钱 +${fmt(r.coins)}` : '背包里没有绿/蓝装');
+      toast(r.count ? `分解 ${r.count} 件绿/蓝装，铜钱 +${fmt(r.coins)}` : '背包里没有未锁定的绿/蓝装');
       break;
     }
     case 'use-shard-choice': {
@@ -2039,13 +2104,14 @@ app.addEventListener('click', (e) => {
       const bonus = 1 + vipLevel(save).perks.sweepBonusPct;
       let times = 0, coins = 0, ingots = 0;
       const drops: BagItem[] = [];
+      const lootRng = actionRng(Date.now(), 'sweep:' + stage.id);
       while (times < 10 && spendStamina(save, DAILY.stamina.sweepCost)) {
         times++;
         recordDaily(save, 'stages');
         eventState(save).mainBattles++;
         coins += Math.round(stage.rewards.coins * bonus);
         ingots += Math.round(stage.rewards.ingots * bonus);
-        const drop = rollDrop(save, mulberry32((Date.now() % 2147483647) ^ (times * 2654435761)), 'sweep', stage.chapter);
+        const drop = rollDrop(save, lootRng, 'sweep', stage.chapter);
         if (drop) drops.push(drop);
       }
       save.coins += coins; save.ingots += ingots;
@@ -2065,7 +2131,7 @@ app.addEventListener('click', (e) => {
       const ingots = Math.round(stage.rewards.ingots * bonus);
       save.coins += coins;
       save.ingots += ingots;
-      const drop = rollDrop(save, mulberry32(Date.now() % 2147483647), 'sweep', stage.chapter);
+      const drop = rollDrop(save, actionRng(Date.now(), 'sweep:' + stage.id), 'sweep', stage.chapter);
       persist(); render();
       toast(`扫荡 ${stage.name}：铜钱 +${fmt(coins)} · 元宝 +${ingots}${drop ? ` · 掉落装备「${pieceName(drop.slot, drop)}」` : ''}`);
       break;
