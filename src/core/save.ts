@@ -1,3 +1,4 @@
+import { newDungeonState, restoreDungeonState } from './dungeons';
 import { newAchievementState, restoreAchievementState } from './achievements';
 import { newActivityState, restoreActivityState } from './activity';
 import { newBossState, restoreBossState } from './boss';
@@ -38,6 +39,7 @@ export function newSave(now = Date.now()): SaveData {
     boss: newBossState(),
     achievements: newAchievementState(),
     activity: newActivityState(),
+    dungeons: newDungeonState(),
     stamina: DAILY.stamina.max,
     staminaUpdatedAt: now,
     staminaBuys: { date: '', count: 0 },
@@ -85,6 +87,7 @@ export function migrateSave(raw: unknown): SaveData {
     boss: data.version >= 7 ? restoreBossState(data.boss!) : newBossState(),
     achievements: data.version >= 8 ? restoreAchievementState(data.achievements!) : newAchievementState(),
     activity: data.version >= 8 ? restoreActivityState(data.activity!) : newActivityState(),
+    dungeons: data.version >= 9 ? restoreDungeonState(data.dungeons!) : newDungeonState(),
     formation: Array.isArray(data.formation) && data.formation.length === 5 ? data.formation : base.formation,
     clearedStages: data.clearedStages ?? [],
     gacha: { ...base.gacha, ...(data.gacha ?? {}) },

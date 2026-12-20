@@ -72,7 +72,7 @@ it('v3 迁移保留突破、装备、神兵和第三批进度；v4 往返不丢�
   old.artifacts = { levels: { iron_blade: 2 }, equippedByHero: { zhangfei: 'iron_blade' } };
   const migrated = migrateSave(old);
   expect(migrated).toMatchObject({ coins: 1234, towerCleared: 10, arena: newArenaState(), codex: { claimed: [] } });
-  expect(migrated.version).toBe(8);
+  expect(migrated.version).toBe(9);
   // 旧装备强化等级 +4 迁移为紫装 +4（等级保留、品质按等级映射）
   expect(migrated.heroes.zhangfei.equip?.weapon).toMatchObject({ level: 4, quality: 'purple' });
   migrated.arena = { ...arenaDailyState(migrated.arena, today), points: 444, wins: 6 };
