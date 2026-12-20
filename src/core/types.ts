@@ -23,6 +23,8 @@ export interface OwnedHero {
   star?: number;
   awakening?: number;
   skillLevel?: number;
+  /** Late-game build choice. Tied to hero identity, not transferable investment. */
+  talent?: import('./talents').TalentBranch;
 }
 
 export interface StageDef {
@@ -38,7 +40,7 @@ export interface StageDef {
   firstClear: { coins: number; ingots: number };
 }
 
-export const SAVE_VERSION = 22;
+export const SAVE_VERSION = 23;
 
 export interface SaveData {
   version: number;

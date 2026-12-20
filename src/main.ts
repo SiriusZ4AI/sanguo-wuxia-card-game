@@ -38,6 +38,7 @@ import { levelUpCost, levelUpCostTo, powerOf, statsAt } from './core/progression
 import { EQUIPMENT as GEAR, dismantle, dismantleLow, enhanceAll, enhanceCostFor, enhancePiece, equipBest, equipFromBag, filterBag, grantEquipment, pieceBonus, pieceName, pieceScore, qualityDef, rollDrop, setGearLock, setStatus, starterEquip, unequip, type BagItem, type EquipPiece, type QualityId } from './core/equipment';
 import { previewReassignment, reassignHero } from './core/reassignment';
 import { refineRatio, refinementStatus, settleRefinement, startRefinement } from './core/refinement';
+import { isTalentBranch, resetTalent, selectTalent, talentOption, talentStatus, type TalentBranch } from './core/talents';
 import type { StatKey } from './core/equipment';
 import { awardStageLoot } from './core/loot';
 import { chapterStarProgress, claimChapterStarChest, getStageStars, recordStageStars, stageStarRoundLimit } from './core/stage-stars';
@@ -48,7 +49,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.6.2';
+export const GAME_VERSION = '1.6.3';
 let vibrateOn = localStorage.getItem('sanguo-vibrate') !== '0';
 function buzz(pattern: number | number[]) {
   if (vibrateOn && 'vibrate' in navigator) { try { navigator.vibrate(pattern); } catch { /* 不支持则忽略 */ } }
@@ -1424,7 +1425,8 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
-<b>v${GAME_VERSION} 装备洗练</b>：通关 4-8 后开放——在武将详情点任意装备（穿戴或背包）即可洗练，每次 4 神兵材料 + 1,800 铜钱，随机出一条非主属性副词条（攻击/生命/防御/速度，品质越高上限越高，红装单件至多 +3%、速度 +1.35%）。先出预览再二选一：采用新词条或保留旧词条（保留不退本次材料，旧词条决议前一直生效），关掉弹窗预览也不会丢；待选时不能分解或新锁定。第 12 次保底可任选一项直接满值，拒绝保底不浪费资格，进度跟着这件装备走。洗练与神兵升级共用神兵材料，首条够用就可收手。老存档装备原样保留。存档升 v22。<br/>
+<b>v${GAME_VERSION} 天赋命格</b>：通关 6-6 后开放——每名武将可在详情里三选一命格，也可以不选：攻·破阵（攻击 +2%、生命 −2.5%）、防·守势（生命 +3.5%、防御 +1%、攻击 −2%）、技（速度 +2%、攻击 −2%，再按技能类型给单点/范围/治疗技能系数 +4.5%~5%，名字随技能变点破/连策/回春）。首次免费选，换想法花 2,400 铜钱重置再选（会先确认，不重复扣费）；没有默认必选，按阵容里的活儿选。命格跟武将本人走，无损换将不交换、阵容预设共用当前命格。老存档默认未选。存档升 v23。<br/>
+<b>v1.6.2 装备洗练</b>：通关 4-8 后开放——在武将详情点任意装备（穿戴或背包）即可洗练，每次 4 神兵材料 + 1,800 铜钱，随机出一条非主属性副词条（攻击/生命/防御/速度，品质越高上限越高，红装单件至多 +3%、速度 +1.35%）。先出预览再二选一：采用新词条或保留旧词条（保留不退本次材料，旧词条决议前一直生效），关掉弹窗预览也不会丢；待选时不能分解或新锁定。第 12 次保底可任选一项直接满值，拒绝保底不浪费资格，进度跟着这件装备走。洗练与神兵升级共用神兵材料，首条够用就可收手。老存档装备原样保留。存档升 v22。<br/>
 <b>v1.6.1 竞技场后期衔接</b>：修竞技场最高档的入门对手——「铁羽玄旗」原为双前排+群疗+三星质变的强阵，面板战力看着最低、实战却比中位对手更难打，零氪后期选它反而持续掉分。现调为 20–22 级全二星（中高位两队不变，仍是三星/四星强阵），竞技页标为「进阶试锋」，想稳段位可先挑战这一队；三队都显示面板战力与星级。若挑战时阵容战力已换档，会提示重新选择且不扣次数。积分、奖励、段位与存档均不变。<br/>
 <b>v1.6.0 江湖风云榜</b>：新增 AI 玩家生态三榜——与讨伐首领同一批 36 位江湖人物（桥下半壶、霜瓦客等），随开档天数各自成长、擅长不同，战力/试炼塔/竞技三榜分开排，你的阵容战力、塔层与竞技积分实时插入名次，页面明示还差多少超过谁。固定标注「单机模拟 · 非真实玩家」：不联网、无奖励、无红点、不用打榜，竞技榜人物只标参考流派不可约战。大厅「江湖新事」与「更多」有入口。老存档直接按开档年龄看榜。存档升 v21。<br/>
 <b>v1.5.9 周末三路会试</b>：通关第 2 章开放的周常副本——本地周六 00:00 开门、周一 00:00 关门，三路任选一箱（4 技能书 / 2 自选碎片 / 8 神兵碎片，缺哪种选哪路），三路共用两次尝试、只领首胜一箱，每战 6 体力（储备可补差），输了可换路重试；不扫荡、不扣材料本次数、不计活跃/战令、不亮红点，错过不欠债。战役枢纽与大厅「江湖新事」有入口，工作日可先看阵容磨阵。老存档不补旧周。存档升 v20。<br/>
@@ -1619,11 +1621,38 @@ function viewEquipPopup(): string {
 }
 
 
+const TALENT_LABEL: Record<TalentBranch, string> = { attack: '攻', guard: '防', tech: '技' };
+function talentEffectsText(effects: object): string {
+  const label: Record<string, string> = { atk: '攻击', hp: '生命', def: '防御', speed: '速度', skill: '技能系数' };
+  return Object.entries(effects as Record<string, number | undefined>).filter(([, v]) => v).map(([k, v]) => `${label[k]} ${v! > 0 ? '+' : '−'}${Math.abs(v! * 100).toFixed(1).replace(/\.0$/, '')}%`).join(' · ');
+}
+function talentNameOf(heroId: string, branch: TalentBranch | null): string {
+  return branch ? `${TALENT_LABEL[branch]} · ${talentOption(heroDef(heroId), branch).name}` : '未选';
+}
+function talentCardHtml(id: string): string {
+  const st = talentStatus(save, id);
+  const head = `<h2>天赋命格</h2>`;
+  if (!st.unlocked) return `${head}<div class="stage"><div class="grow"><div class="nm">通关 ${st.unlockStage} 后开放</div>
+    <div class="muted">每名武将可任选一条命格（攻/防/技三选一，增益与代价并存），也可以不选；首次免费，之后花 ${curIcon('coin',14)}${fmt(st.resetCoins)} 可重置再选。命格跟武将本人走，无损换将不交换。</div></div></div>`;
+  const cards = st.options.map((o) => {
+    const current = st.branch === o.id;
+    return `<div class="stage" ${current ? 'style="border-color:var(--gold)"' : ''}><div class="grow">
+      <div class="nm">${TALENT_LABEL[o.id]} · ${esc(o.name)}${current ? ' <span style="color:var(--gold)">当前命格</span>' : ''}</div>
+      <div class="muted">${talentEffectsText(o.effects)}${o.effects.skill ? '<br/>技能系数加成不直接显示在面板战力里，看实际技能倍率' : ''}</div></div>
+      ${current ? '' : `<button class="btn small" data-action="talent-select" data-id="${o.id}" ${st.selectBlocked ? 'disabled' : ''}>${st.branch ? '先重置' : '选这条（免费）'}</button>`}
+      </div>`;
+  }).join('');
+  const reset = st.branch ? `<div class="row wrap" style="margin-top:8px">
+    <button class="btn ghost small" data-action="talent-reset" data-id="${st.branch}" ${st.resetBlocked ? 'disabled' : ''}>重置命格 ${curIcon('coin',14)}${fmt(st.resetCoins)}</button>
+    <span class="muted">持有铜钱 ${fmt(st.coins)}${st.resetBlocked === 'insufficient_coins' ? `，还差 ${fmt(st.resetCoins - st.coins)}` : ''}；重置后回到未选，可再免费任选</span></div>` : '';
+  return `${head}<div class="muted" style="margin-bottom:8px">三选一，没有默认必选——按这名武将在阵容里的活儿选，也可以先不选。命格跟武将本人走，无损换将不交换、不收费。</div>${cards}${reset}`;
+}
+
 function viewDetail(id: string): string {
 const d = heroDef(id);
 const owned = save.heroes[id];
 if (!owned) return '';
-const sBase = statsAt(id, owned.level, starOf(owned), owned.equip);
+const sBase = statsAt(id, owned.level, starOf(owned), owned.equip, owned.talent);
 const s = applyStats(sBase, owned);
 const maxed = owned.level >= BALANCE.maxLevel;
 const cost1 = maxed? 0: levelUpCost(owned.level);
@@ -1637,7 +1666,7 @@ return `<div class="detail-page">
 <div class="grow"><div style="font-size:20px;font-weight:800" class="${awakeningRank(owned) >= MAX_AWAKENING ? 'nm-gold' : ''}">${esc(d.name)} <span class="badge">${d.faction}</span><span class="badge">${d.rarity}</span><span class="badge">${d.role}</span>${awakeningRank(owned) >= 1 ? '<span class="badge awk-badge-inline">觉醒立绘已解锁</span>' : ''}</div>
 <div class="muted">Lv.${owned.level}/${BALANCE.maxLevel} · ${'★'.repeat(starOf(owned))}${'☆'.repeat(MAX_STAR - starOf(owned))} · 战力 ${fmt(heroPower(owned))} · 碎片 ${owned.shards}<br/>
 攻击 ${s.atk} · 生命 ${s.hp} · 防御 ${s.def} · 速度 ${s.speed}<br/>
-技能「${esc(d.skill.name)}」${d.skill.kind === 'heal' ? '治疗' : '伤害'} ×${d.skill.multiplier} · ${d.skill.target === 'all' ? '全体' : d.skill.target === 'front' ? '前排' : d.skill.target === 'back' ? '后排' : '单体'}（每 3 回合释放）${d.tags.length ? `<br/>${d.tags.map(esc).join(' · ')}` : ''}${maxed ? '' : `<br/>升到 Lv.${owned.level + 1}：攻击 ${applyStats(statsAt(id, owned.level + 1, starOf(owned), owned.equip), owned).atk} · 生命 ${applyStats(statsAt(id, owned.level + 1, starOf(owned), owned.equip), owned).hp}`}</div></div></div>
+技能「${esc(d.skill.name)}」${d.skill.kind === 'heal' ? '治疗' : '伤害'} ×${d.skill.multiplier} · ${d.skill.target === 'all' ? '全体' : d.skill.target === 'front' ? '前排' : d.skill.target === 'back' ? '后排' : '单体'}（每 3 回合释放）${d.tags.length ? `<br/>${d.tags.map(esc).join(' · ')}` : ''}${maxed ? '' : `<br/>升到 Lv.${owned.level + 1}：攻击 ${applyStats(statsAt(id, owned.level + 1, starOf(owned), owned.equip, owned.talent), owned).atk} · 生命 ${applyStats(statsAt(id, owned.level + 1, starOf(owned), owned.equip, owned.talent), owned).hp}`}</div></div></div>
 ${(() => { const myBonds = BONDS.filter((b) => d.tags.includes(b.tag)); return myBonds.length ? `<h2>缘分</h2>${myBonds.map((b) => { const prog = bondProgress(save.formation).find((x) => x.id === b.id)!; const mates = HEROES.filter((h) => h.tags.includes(b.tag) && h.id !== id).map((h) => `${esc(h.name)}${save.heroes[h.id] ? '' : '（未拥有）'}`).join('、'); return `<div class="stage"><div class="grow"><div class="nm">${b.name} ${prog.active ? '<span style="color:var(--gold)">已激活</span>' : `<span class="muted">上阵 ${prog.members.length}/${b.minMembers}</span>`}</div><div class="muted">同缘：${mates} · ${Object.entries(b.bonus).map(([k, v]) => `${k === 'atk' ? '攻击' : k === 'hp' ? '生命' : '防御'} +${Math.round((v ?? 0) * 100)}%`).join(' ')}</div></div></div>`; }).join('')}` : ''; })()}
 <div class="row wrap" style="margin-top:16px">
 <button class="btn" data-action="levelup" data-id="1" ${maxed || save.coins < cost1? 'disabled': ''}>${maxed? '已满级': `升 1 级 ${curIcon('coin',14)}${fmt(cost1)}`}</button>
@@ -1658,17 +1687,19 @@ ${save.shardChoice > 0 ? `<div class="row wrap" style="margin-top:10px"><span cl
 <button class="btn small" data-action="awaken" ${nextAwakeningCost(owned) && owned.shards >= nextAwakeningCost(owned)!.shards && save.coins >= nextAwakeningCost(owned)!.coins ? '' : 'disabled'}>突破</button></div>
 ${(() => {
   const st = skillTrainingStatus(save, id)!;
-  const effNow = d.skill.multiplier * (1 + awakeningBonuses(owned).skill + artifactSkillBonus(save.artifacts, id) + st.bonus);
-  const effNext = st.next ? d.skill.multiplier * (1 + awakeningBonuses(owned).skill + artifactSkillBonus(save.artifacts, id) + st.next.bonus) : null;
+  const talentSkill = isTalentBranch(owned.talent) ? talentOption(d, owned.talent).effects.skill ?? 0 : 0;
+  const effNow = d.skill.multiplier * (1 + awakeningBonuses(owned).skill + artifactSkillBonus(save.artifacts, id) + st.bonus + talentSkill);
+  const effNext = st.next ? d.skill.multiplier * (1 + awakeningBonuses(owned).skill + artifactSkillBonus(save.artifacts, id) + st.next.bonus + talentSkill) : null;
   return `<h2>技能升级</h2>
   <div class="stage ${skillFx === id ? 'skill-fx' : ''}"><div class="grow">
     <div class="nm">「${esc(d.skill.name)}」技能 Lv.${st.level}/10${st.bonus ? ` · 训练加成 +${Math.round(st.bonus * 100)}%` : ''}</div>
-    <div class="muted">当前实际倍率 ×${effNow.toFixed(2)}（基础 ×${d.skill.multiplier}，含突破/神兵/训练加成）${effNext ? `<br/>升到 Lv.${st.next!.level}：训练加成 +${Math.round(st.next!.bonus * 100)}%，实际倍率 ×${effNext.toFixed(2)}` : '<br/>技能已满级'}<br/>持有 ${curAmount('skillBook', String(st.books))} 技能书（折柳演武场产出）</div></div>
+    <div class="muted">当前实际倍率 ×${effNow.toFixed(2)}（基础 ×${d.skill.multiplier}，含突破/神兵/训练${talentSkill ? '/命格' : ''}加成）${effNext ? `<br/>升到 Lv.${st.next!.level}：训练加成 +${Math.round(st.next!.bonus * 100)}%，实际倍率 ×${effNext.toFixed(2)}` : '<br/>技能已满级'}<br/>持有 ${curAmount('skillBook', String(st.books))} 技能书（折柳演武场产出）</div></div>
     <button class="btn small" data-action="upgrade-skill" ${st.canUpgrade ? '' : 'disabled'}>${st.next ? `升级 ${curIcon('skillBook', 14)}${st.next.books}` : '已满级'}</button></div>
   ${st.next && !st.canUpgrade ? `<div class="hint">技能书还差 ${st.next.books - st.books}——去推图页材料副本打折柳演武场。</div>` : ''}
   ${(() => { const sig = signatureSkillStatus(owned); return sig ? `<div class="stage"><div class="grow">
     <div class="nm">专属技能质变${sig.currentTier ? ` · 已解锁 ${sig.currentTier} 星档` : ''}</div>
-    <div class="muted">${sig.tiers.map((t) => `${t.unlocked ? '✓' : '○'} ${t.star} 星：${esc(t.text)}${t.unlocked ? '' : `（还差 ${t.star - sig.star} 星）`}`).join('<br/>')}</div></div></div>` : ''; })()}`;
+    <div class="muted">${sig.tiers.map((t) => `${t.unlocked ? '✓' : '○'} ${t.star} 星：${esc(t.text)}${t.unlocked ? '' : `（还差 ${t.star - sig.star} 星）`}`).join('<br/>')}</div></div></div>` : ''; })()}
+  ${talentCardHtml(id)}`;
 })()}
 <h2>专属神兵（额外槽）</h2>
 <p class="muted">神兵不再随武将自动到手：集齐${curIcon('artifactShard',14)}神兵碎片 + ${curIcon('artifactMaterial',14)}神兵材料锻造获得；升星解锁专属技能倍率阶梯，升格（凡品→灵品→仙品→神品）整体放大。碎片产出：推图掉落、精英关、历练结算、商城礼包/累充。当前持有 ${curAmount('artifactShard', String(save.artifactShards ?? 0))} · ${curAmount('artifactMaterial', String(save.expedition.materials))}</p>
@@ -1719,7 +1750,7 @@ ${(() => {
   ${preview && pick ? `<div class="card" style="margin-top:10px"><b>互换预览</b>
     <div class="muted">现在：${line(id, preview.before.from)}<br/>现在：${line(pick, preview.before.to)}<br/>
     互换后：${line(id, preview.after.from)}<br/>互换后：${line(pick, preview.after.to)}<br/>
-    装备整套随养成互换${save.formation.includes(id) || save.formation.includes(pick) ? '，上阵位置随主力交换' : ''}；碎片、神兵、铜钱元宝都不动。</div>
+    装备整套随养成互换${save.formation.includes(id) || save.formation.includes(pick) ? '，上阵位置随主力交换' : ''}；天赋命格跟武将本人走不交换（${esc(heroDef(id).name)}保持「${talentNameOf(id, preview.retainedTalents.from)}」、${esc(heroDef(pick).name)}保持「${talentNameOf(pick, preview.retainedTalents.to)}」）；碎片、神兵、铜钱元宝都不动。</div>
     <div class="row wrap" style="margin-top:8px"><button class="btn" data-action="reassign-confirm" data-id="${pick}">确认互换</button>
     <button class="btn ghost" data-action="reassign-cancel">取消</button></div></div>` : ''}`;
 })()}
@@ -1990,7 +2021,7 @@ function autoFormation() {
   toast('已按战力布阵，前排优先坦克/猛将');
 }
 
-const POWER_ACTIONS = new Set(['upgrade-skill', 'train-hero', 'levelup', 'star-up', 'awaken', 'enhance', 'enhance-all', 'equip-best', 'equip-from-bag', 'unequip', 'upgrade-artifact', 'equip-artifact', 'forge-artifact', 'star-artifact', 'grade-artifact', 'reassign-confirm']);
+const POWER_ACTIONS = new Set(['upgrade-skill', 'train-hero', 'levelup', 'star-up', 'awaken', 'enhance', 'enhance-all', 'equip-best', 'equip-from-bag', 'unequip', 'upgrade-artifact', 'equip-artifact', 'forge-artifact', 'star-artifact', 'grade-artifact', 'reassign-confirm', 'talent-select', 'talent-reset']);
 const OWN_SOUND_ACTIONS = new Set(['pull', 'buy-offer', 'topup-tier', 'topup-custom', 'claim-cumulative', 'buy-equip-box', 'claim-all', 'exp-settle', 'summon-next', 'close-star', 'close-awaken']);
 function showPowerFx(delta: number) {
   document.getElementById('power-fx')?.remove();
@@ -2159,6 +2190,24 @@ app.addEventListener('click', (e) => {
       if (!r) { toast('互换失败：武将数据异常'); break; }
       save = r.save; reassignPick = null; persist(); render();
       toast(`已与 ${heroDef(id).name} 互换养成，${heroDef(id).name} 现战力 ${fmt(heroPower(save.heroes[id]))}`);
+      break;
+    }
+    case 'talent-select': {
+      if (!detailHero || !isTalentBranch(id)) break;
+      const r = selectTalent(save, detailHero, id);
+      if (!r.ok) { toast(r.reason === 'not_unlocked' ? '通关 6-6 后才开放命格' : r.reason === 'already_chosen' ? '已有命格，先重置再选' : '命格选择失败，请刷新后重试'); break; }
+      persist(); render();
+      toast(`${heroDef(detailHero).name} 命格定为「${talentNameOf(detailHero, id)}」`);
+      break;
+    }
+    case 'talent-reset': {
+      if (!detailHero || !isTalentBranch(id)) break;
+      const st = talentStatus(save, detailHero);
+      if (!confirm(`支付 ${fmt(st.resetCoins)} 铜钱，清空 ${heroDef(detailHero).name} 当前命格「${talentNameOf(detailHero, id)}」？之后可免费再选。`)) break;
+      const r = resetTalent(save, detailHero, id);
+      if (!r.ok) { toast(r.reason === 'insufficient_coins' ? `铜钱不够重置，还差 ${fmt(st.resetCoins - st.coins)}` : r.reason === 'stale' ? '命格已变化，请刷新后重试' : '重置失败，请刷新后重试'); break; }
+      persist(); render();
+      toast(`${heroDef(detailHero).name} 命格已清空，可免费再选`);
       break;
     }
     case 'dismantle-low': {

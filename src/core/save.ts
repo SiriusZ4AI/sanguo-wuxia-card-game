@@ -1,3 +1,4 @@
+import { isTalentBranch, TALENTS } from './talents';
 import { restoreLeaderboardDate } from './ai-leaderboard';
 import { restoreWeekendDungeon } from './weekend-dungeon';
 import { normalizeStamina } from './stamina';
@@ -91,7 +92,10 @@ export function migrateSave(raw: unknown): SaveData {
         if (!Number.isInteger(star) || star < BASE_STAR || star > MAX_STAR) throw new Error(`武将 ${id} 星级无效`);
         const awakening = (data.version ?? 0) >= 3 ? (hero.awakening ?? BASE_AWAKENING) : BASE_AWAKENING;
         if (!Number.isInteger(awakening) || awakening < BASE_AWAKENING || awakening > MAX_AWAKENING) throw new Error(`武将 ${id} 突破阶数无效`);
-        return [id, { ...hero, star, awakening, equip: migrateHeroEquip({ ...hero, id }, data.version! >= 6) }];
+        const { talent, ...owned } = hero;
+        const validTalent = data.version! >= 23 && data.clearedStages?.includes(TALENTS.unlockStage) && isTalentBranch(talent);
+        return [id, { ...owned, star, awakening, equip: migrateHeroEquip({ ...hero, id }, data.version! >= 6),
+          ...(validTalent ? { talent } : {}) }];
       }));
       return heroes;
     })(),
