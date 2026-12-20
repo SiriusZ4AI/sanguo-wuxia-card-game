@@ -1,3 +1,4 @@
+import { collectionBonus } from './collection';
 import { recordActivity } from './activity';
 import { recordAchievementBattle } from './achievements';
 import config from '../../config/arena.json';
@@ -69,7 +70,8 @@ export function playArena(save: SaveData, now: number, seed: number) {
   if (arenaDailyState(save.arena, now).challenges >= config.dailyLimit) return { ok: false, reason: 'daily_limit' } as const;
   const team = playerFormation(save);
   if (team.length === 0) return { ok: false, reason: 'empty_formation' } as const;
-  const power = team.reduce((sum, unit) => sum + powerOf(save.heroes[unit.id], save.artifacts), 0);
+  const collection = collectionBonus(save);
+  const power = team.reduce((sum, unit) => sum + powerOf(save.heroes[unit.id], save.artifacts, collection), 0);
   const match = matchArenaOpponent(power, seed);
   const result = runBattle(team, arenaEnemyFormation(match.opponent), mulberry32(seed));
   const settlement = settleArena(save.arena, result.win ? 'win' : 'loss', now);

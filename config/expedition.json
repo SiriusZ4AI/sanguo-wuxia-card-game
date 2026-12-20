@@ -509,8 +509,7 @@
       "shards": 2,
       "materials": 1
     },
-    "lossFloorShards": 3,
-    "materialCopperValue": 900
+    "lossFloorShards": 3
   },
   "bossChapterFactors": [
     1,

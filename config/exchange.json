@@ -1,0 +1,12 @@
+{
+  "maxUnitsPerTrade": 30,
+  "routes": [
+    {"id":"buy-artifact-material","from":"coins","to":"artifactMaterials","cost":3600,"reward":1},
+    {"id":"sell-artifact-material","from":"artifactMaterials","to":"coins","cost":1,"reward":900},
+    {"id":"buy-artifact-shard","from":"ingots","to":"artifactShards","cost":180,"reward":1},
+    {"id":"sell-artifact-shard","from":"artifactShards","to":"ingots","cost":1,"reward":40},
+    {"id":"buy-choice-shard","from":"ingots","to":"shardChoice","cost":240,"reward":1},
+    {"id":"sell-choice-shard","from":"shardChoice","to":"ingots","cost":1,"reward":50},
+    {"id":"recycle-hero-shard","from":"heroShards","to":"shardChoice","cost":5,"reward":1}
+  ]
+}

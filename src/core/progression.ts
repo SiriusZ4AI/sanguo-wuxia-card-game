@@ -1,3 +1,4 @@
+import { withCollectionStats, type CollectionBonus } from './collection';
 import { BALANCE, heroDef } from './data';
 import { EQUIPMENT, equipBonuses, type EquipPiece } from './equipment';
 import { BASE_STAR, STAR_GROWTH, starOf } from './stars';
@@ -29,10 +30,11 @@ export function enhanceCost(level: number, costFactor = 1): number {
 }
 
 /** 战力：攻防血加权，UI 与 sim 共用同一口径。 */
-export function powerOf(hero: OwnedHero, artifacts?: ArtifactState): number {
+export function powerOf(hero: OwnedHero, artifacts?: ArtifactState, collection?: CollectionBonus): number {
   const base = statsAt(hero.id, hero.level, starOf(hero), hero.equip);
-  const s = applyArtifactAndAwakening(base, awakeningBonuses(hero).stats,
+  const enhanced = applyArtifactAndAwakening(base, awakeningBonuses(hero).stats,
     artifacts ? artifactBonuses(artifacts, hero.id) : {});
+  const s = collection ? withCollectionStats(enhanced,collection) : enhanced;
   return Math.round(s.atk * 6 + s.hp * 0.6 + s.def * 4 + s.speed * 2);
 }
 

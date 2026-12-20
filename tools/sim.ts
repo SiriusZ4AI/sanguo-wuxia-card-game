@@ -1,3 +1,4 @@
+import { collectionBonus } from '../src/core/collection';
 import { applyReward } from '../src/core/daily';
 import { ARTIFACT } from '../src/core/artifact';
 import { focusArtifact, upgradeFocus } from './material-ledger';
@@ -61,7 +62,8 @@ function bestFormation(save: SaveData): (string | null)[] {
 }
 
 function teamPower(save: SaveData): number {
-return bestFormation(save).reduce((s, id) => s + (id? simPower(save.heroes[id]): 0), 0);
+const collect=collectionBonus(save);
+return bestFormation(save).reduce((s,id)=>s+(id?powerOf(save.heroes[id],save.artifacts,collect):0),0);
 }
 
 function tryStage(save: SaveData, stageIdx: number, rng: Rng, dropRng: Rng): boolean {

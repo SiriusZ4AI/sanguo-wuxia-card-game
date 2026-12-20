@@ -1,3 +1,4 @@
+import { legacyMaterialSellRate } from './exchange';
 import { recordActivity } from './activity';
 import { recordAchievementBattle, recordExpeditionWin } from './achievements';
 import config from '../../config/expedition.json';
@@ -9,7 +10,7 @@ import { mulberry32, pick, type Rng } from './rng';
 import type { SaveData } from './types';
 import { EQUIPMENT, rollDrop, type BagItem } from './equipment';
 
-export const EXPEDITION = config;
+export const EXPEDITION = { ...config, settlement: { ...config.settlement, materialCopperValue: legacyMaterialSellRate } };
 type Kind = keyof typeof config.weights;
 type BattleKind = keyof typeof config.enemyRules;
 type Boost = typeof config.boosts[number];
@@ -236,7 +237,9 @@ export function settleExpedition(save: SaveData, shardHeroId?: string, now = Dat
 
 export function redeemExpeditionMaterials(save: SaveData, count: number): SaveData | null {
   if (!Number.isSafeInteger(count) || count < 1 || count > save.expedition.materials) return null;
-  return { ...save, coins: save.coins + count * config.settlement.materialCopperValue,
+  const coins = save.coins + count * legacyMaterialSellRate;
+  if(!Number.isSafeInteger(coins)||coins<0) return null;
+  return { ...save, coins,
     expedition: { ...save.expedition, materials: save.expedition.materials - count } };
 }
 

@@ -1,3 +1,4 @@
+import { collectionBonus } from './core/collection';
 import './style.css';
 import { portraitSVG } from './portrait';
 import { isMuted, playSound, toggleMuted } from './sound';
@@ -38,6 +39,7 @@ const app = document.getElementById('app')!;
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 
 let save: SaveData;
+const heroPower = (hero:SaveData['heroes'][string]) => powerOf(hero,save.artifacts,collectionBonus(save));
 let corruptRaw: string | null = null;
 try {
 const raw = localStorage.getItem(SAVE_KEY);
@@ -158,7 +160,7 @@ ${rank >= 1 ? '<span class="awk-badge">觉醒</span>' : ''}${star >= MAX_STAR ? 
 }
 
 function teamPower(): number {
-return save.formation.reduce((sum, id) => sum + (id && save.heroes[id]? powerOf(save.heroes[id], save.artifacts): 0), 0);
+return save.formation.reduce((sum, id) => sum + (id && save.heroes[id]? heroPower(save.heroes[id]): 0), 0);
 }
 
 function redDot(t: Tab): boolean {
@@ -331,7 +333,7 @@ return idx === 0 || save.clearedStages.includes(STAGES[idx - 1].id);
 }
 
 function viewHome(): string {
-  const owned = Object.values(save.heroes).sort((a, b) => powerOf(b, save.artifacts) - powerOf(a, save.artifacts));
+  const owned = Object.values(save.heroes).sort((a, b) => heroPower(b) - heroPower(a));
   const featured = owned[0];
   const vip = vipLevel(save);
   const claimable = claimableCount();
@@ -346,7 +348,7 @@ function viewHome(): string {
   <div class="lobby-hero" ${shopState(save).equippedFrame ? `style="border-color:${SHOP.frames.find((f) => f.id === shopState(save).equippedFrame)?.color};box-shadow:0 0 26px ${SHOP.frames.find((f) => f.id === shopState(save).equippedFrame)?.color}66,inset 0 0 0 2px ${SHOP.frames.find((f) => f.id === shopState(save).equippedFrame)?.color}88"` : ''}>
     ${featured ? `<div class="lobby-art" data-action="detail" data-id="${featured.id}">${portraitSVG(heroDef(featured.id))}${portraitImg(displayPortraitId(featured.id))}</div>
     <div class="lobby-hero-info"><div class="lobby-hero-name">${esc(heroDef(featured.id).name)}${awakeningRank(featured) >= 1 ? ' <span class="badge awk-badge-inline">觉醒</span>' : ''}</div>
-    <div class="muted">${heroDef(featured.id).faction} · ${heroDef(featured.id).rarity} · Lv.${featured.level} · ${starOf(featured)} 星 · 战力 ${fmt(powerOf(featured, save.artifacts))}</div>
+    <div class="muted">${heroDef(featured.id).faction} · ${heroDef(featured.id).rarity} · Lv.${featured.level} · ${starOf(featured)} 星 · 战力 ${fmt(heroPower(featured))}</div>
     <div class="muted">麾下最强武将，点立绘看详情</div></div>` : '<div class="muted" style="padding:20px">还没有武将，去招募吧</div>'}
   </div>
   <div class="card row"><div class="grow"><b>主公 · VIP ${vip.level}</b>${shopState(save).equippedTitle ? ` <span class="title-badge">${esc(shopState(save).equippedTitle)}</span>` : ''}${shopState(save).equippedFrame ? ` <span class="badge">${esc(SHOP.frames.find((f) => f.id === shopState(save).equippedFrame)?.name ?? '')}</span>` : ''}
@@ -437,11 +439,11 @@ return html;
 }
 
 function viewHeroes(): string {
-const ownedAll = Object.values(save.heroes).sort((a, b) => powerOf(b, save.artifacts) - powerOf(a, save.artifacts));
+const ownedAll = Object.values(save.heroes).sort((a, b) => heroPower(b) - heroPower(a));
 const owned = heroFilter === '全部' ? ownedAll : ownedAll.filter((h) => heroDef(h.id).faction === heroFilter);
 return `<h2>我的武将（${ownedAll.length}/${HEROES.length}）</h2>
 <div class="row wrap" style="margin-bottom:10px">${['全部', '魏', '蜀', '吴', '群'].map((f) => `<button class="btn ${heroFilter === f ? '' : 'ghost'} small" data-action="hero-filter" data-id="${f}">${f === '群' ? '群雄/江湖' : f}</button>`).join('')}</div>
-${owned.length ? `<div class="hero-grid">${owned.map((h) => heroCard(h.id, `<div class="sub">战力 ${fmt(powerOf(h, save.artifacts))}${h.shards? ` · 碎片 ${h.shards}`: ''}</div>`)).join('')}</div>`
+${owned.length ? `<div class="hero-grid">${owned.map((h) => heroCard(h.id, `<div class="sub">战力 ${fmt(heroPower(h))}${h.shards? ` · 碎片 ${h.shards}`: ''}</div>`)).join('')}</div>`
   : `<div class="card muted">麾下还没有${heroFilter}阵营的武将——去招募页抽卡，或切回「全部」看看。</div>`}
 <p class="muted" style="margin-top:12px">点卡面看详情：升级、升星、突破、装备、神兵都在里面。</p>
 <h2>图鉴里程碑</h2>
@@ -461,7 +463,7 @@ const id = save.formation[i];
 return `<div><div class="slot ${selectedSlot === i? 'sel': ''}" data-action="slot" data-id="${i}">${id? heroCard(id): '<span>空位<br/>点选后从下方选将</span>'}</div>
 <div class="slot-label">${i < 2? '前排': '后排'} ${i + 1}</div></div>`;
 };
-const bench = Object.values(save.heroes).sort((a, b) => powerOf(b, save.artifacts) - powerOf(a, save.artifacts));
+const bench = Object.values(save.heroes).sort((a, b) => heroPower(b) - heroPower(a));
 return `<h2>布阵 · 战力 ${fmt(teamPower())}</h2>
 <div class="slots"><div></div>${slotHtml(0)}${slotHtml(1)}</div>
 <div class="slots">${slotHtml(2)}${slotHtml(3)}${slotHtml(4)}</div>
@@ -470,7 +472,7 @@ return `<h2>布阵 · 战力 ${fmt(teamPower())}</h2>
 <button class="btn ghost small" data-action="clear-slot">清空选中槽位</button>
 </div>
 <h2>选将上阵（点武将填入选中槽位）</h2>
-<div class="hero-grid">${bench.map((h) => heroCard(h.id, `<div class="sub">${save.formation.includes(h.id)? '已上阵': `战力 ${fmt(powerOf(h, save.artifacts))}`}</div>`)).join('')}</div>
+<div class="hero-grid">${bench.map((h) => heroCard(h.id, `<div class="sub">${save.formation.includes(h.id)? '已上阵': `战力 ${fmt(heroPower(h))}`}</div>`)).join('')}</div>
 <h2>装备套装</h2>
 <div class="card">${save.formation.filter((id): id is string => !!id && !!save.heroes[id]).map((id) => {
   const sets = setStatus(save.heroes[id].equip);
@@ -959,10 +961,10 @@ const cost10 = levelUpCostTo(owned.level, to10);
 return `<div class="detail-page">
 <div class="detail-bar"><button class="btn ghost small" data-action="close-detail">← 返回</button>
 <span class="detail-bar-title">${esc(d.name)} · ${d.rarity}</span>
-<span class="muted">战力 ${fmt(powerOf(owned, save.artifacts))}</span></div>
+<span class="muted">战力 ${fmt(heroPower(owned))}</span></div>
 <div class="row"><div style="width:110px">${heroCard(id, '', 'codex-view')}</div>
 <div class="grow"><div style="font-size:20px;font-weight:800" class="${awakeningRank(owned) >= MAX_AWAKENING ? 'nm-gold' : ''}">${esc(d.name)} <span class="badge">${d.faction}</span><span class="badge">${d.rarity}</span><span class="badge">${d.role}</span>${awakeningRank(owned) >= 1 ? '<span class="badge awk-badge-inline">觉醒立绘已解锁</span>' : ''}</div>
-<div class="muted">Lv.${owned.level}/${BALANCE.maxLevel} · ${'★'.repeat(starOf(owned))}${'☆'.repeat(MAX_STAR - starOf(owned))} · 战力 ${fmt(powerOf(owned, save.artifacts))} · 碎片 ${owned.shards}<br/>
+<div class="muted">Lv.${owned.level}/${BALANCE.maxLevel} · ${'★'.repeat(starOf(owned))}${'☆'.repeat(MAX_STAR - starOf(owned))} · 战力 ${fmt(heroPower(owned))} · 碎片 ${owned.shards}<br/>
 攻击 ${s.atk} · 生命 ${s.hp} · 防御 ${s.def} · 速度 ${s.speed}<br/>
 技能「${esc(d.skill.name)}」${d.skill.kind === 'heal' ? '治疗' : '伤害'} ×${d.skill.multiplier} · ${d.skill.target === 'all' ? '全体' : d.skill.target === 'front' ? '前排' : d.skill.target === 'back' ? '后排' : '单体'}（每 3 回合释放）${d.tags.length ? `<br/>${d.tags.map(esc).join(' · ')}` : ''}${maxed ? '' : `<br/>升到 Lv.${owned.level + 1}：攻击 ${applyStats(statsAt(id, owned.level + 1, starOf(owned), owned.equip), owned).atk} · 生命 ${applyStats(statsAt(id, owned.level + 1, starOf(owned), owned.equip), owned).hp}`}</div></div></div>
 ${(() => { const myBonds = BONDS.filter((b) => d.tags.includes(b.tag)); return myBonds.length ? `<h2>缘分</h2>${myBonds.map((b) => { const prog = bondProgress(save.formation).find((x) => x.id === b.id)!; const mates = HEROES.filter((h) => h.tags.includes(b.tag) && h.id !== id).map((h) => `${esc(h.name)}${save.heroes[h.id] ? '' : '（未拥有）'}`).join('、'); return `<div class="stage"><div class="grow"><div class="nm">${b.name} ${prog.active ? '<span style="color:var(--gold)">已激活</span>' : `<span class="muted">上阵 ${prog.members.length}/${b.minMembers}</span>`}</div><div class="muted">同缘：${mates} · ${Object.entries(b.bonus).map(([k, v]) => `${k === 'atk' ? '攻击' : k === 'hp' ? '生命' : '防御'} +${Math.round((v ?? 0) * 100)}%`).join(' ')}</div></div></div>`; }).join('')}` : ''; })()}
@@ -1229,7 +1231,7 @@ function challengeElite(eliteId: string) {
   });
 }
 function autoFormation() {
-  const sorted = Object.values(save.heroes).sort((a, b) => powerOf(b, save.artifacts) - powerOf(a, save.artifacts)).slice(0, 5);
+  const sorted = Object.values(save.heroes).sort((a, b) => heroPower(b) - heroPower(a)).slice(0, 5);
   const frontRoles = new Set(['坦克', '猛将']);
   const front = sorted.filter((h) => frontRoles.has(heroDef(h.id).role));
   const back = sorted.filter((h) => !frontRoles.has(heroDef(h.id).role));
@@ -1256,7 +1258,7 @@ app.addEventListener('click', (e) => {
   if (!target) return;
   const action = target.dataset.action!;
   const id = target.dataset.id ?? '';
-  const powerBefore = detailHero && save.heroes[detailHero] ? powerOf(save.heroes[detailHero], save.artifacts) : null;
+  const powerBefore = detailHero && save.heroes[detailHero] ? heroPower(save.heroes[detailHero]) : null;
   if (!OWN_SOUND_ACTIONS.has(action) && target.closest('button, .hero-card, .lobby-entry, .exp-node, .exp-boost')) {
     playSound('click');
     buzz(8);
@@ -1305,7 +1307,7 @@ app.addEventListener('click', (e) => {
       owned.level = to;
       persist(); render();
       playSound('levelup');
-      toast(`${heroDef(detailHero).name} 升到 Lv.${to}，战力 ${fmt(powerOf(owned, save.artifacts))}`);
+      toast(`${heroDef(detailHero).name} 升到 Lv.${to}，战力 ${fmt(heroPower(owned))}`);
       break;
     }
     case 'enhance': {
@@ -1315,7 +1317,7 @@ app.addEventListener('click', (e) => {
       enhanceFx = { slot: id, text: r.critLevels > 0 ? `强化暴击！+${r.fromLevel} → +${r.toLevel}` : `强化成功 +${r.toLevel}` };
       persist(); render();
       playSound('buy');
-      toast(`${heroDef(detailHero).name} ${GEAR.slots.find((x) => x.id === id)?.name} +${r.fromLevel} → +${r.toLevel}${r.critLevels ? '（暴击跳级！）' : ''}，战力 ${fmt(powerOf(save.heroes[detailHero], save.artifacts))}`);
+      toast(`${heroDef(detailHero).name} ${GEAR.slots.find((x) => x.id === id)?.name} +${r.fromLevel} → +${r.toLevel}${r.critLevels ? '（暴击跳级！）' : ''}，战力 ${fmt(heroPower(save.heroes[detailHero]))}`);
       setTimeout(() => { enhanceFx = null; }, 1600);
       break;
     }
@@ -1323,14 +1325,14 @@ app.addEventListener('click', (e) => {
       if (!detailHero) break;
       const r = enhanceAll(save, detailHero, mulberry32(Date.now() % 2147483647));
       persist(); render();
-      toast(r.times ? `一键强化 ${r.times} 次共升 ${r.levels} 级${r.crits ? `（暴击跳级 ${r.crits} 级）` : ''}，花铜钱 ${fmt(r.cost)}，战力 ${fmt(powerOf(save.heroes[detailHero], save.artifacts))}` : '铜钱不够或装备已全满级');
+      toast(r.times ? `一键强化 ${r.times} 次共升 ${r.levels} 级${r.crits ? `（暴击跳级 ${r.crits} 级）` : ''}，花铜钱 ${fmt(r.cost)}，战力 ${fmt(heroPower(save.heroes[detailHero]))}` : '铜钱不够或装备已全满级');
       break;
     }
     case 'equip-best': {
       if (!detailHero) break;
       const changed = equipBest(save, detailHero);
       persist(); render();
-      toast(changed ? `已换上 ${changed} 件更强的装备，战力 ${fmt(powerOf(save.heroes[detailHero], save.artifacts))}` : '身上已经是最强的了');
+      toast(changed ? `已换上 ${changed} 件更强的装备，战力 ${fmt(heroPower(save.heroes[detailHero]))}` : '身上已经是最强的了');
       break;
     }
     case 'equip-slot':
@@ -1347,7 +1349,7 @@ app.addEventListener('click', (e) => {
       const item = save.equipment.bag.find((i) => i.uid === id);
       if (item && equipFromBag(save, detailHero, id)) {
         equipView = null; persist(); render();
-        toast(`已穿戴「${pieceName(item.slot, item)}」，战力 ${fmt(powerOf(save.heroes[detailHero], save.artifacts))}`);
+        toast(`已穿戴「${pieceName(item.slot, item)}」，战力 ${fmt(heroPower(save.heroes[detailHero]))}`);
       }
       break;
     }
@@ -1490,7 +1492,7 @@ app.addEventListener('click', (e) => {
         persist(); render();
         playSound('ssr');
         buzz([30, 50, 70]);
-        toast(`${heroDef(detailHero).name} 突破到 ${awakeningRank(result.hero)} 阶，战力 ${fmt(powerOf(result.hero, save.artifacts))}`);
+        toast(`${heroDef(detailHero).name} 突破到 ${awakeningRank(result.hero)} 阶，战力 ${fmt(heroPower(result.hero))}`);
       } else toast(result.reason === 'max_rank' ? '已满阶' : result.reason === 'insufficient_shards' ? '碎片不够' : '铜钱不够');
       break;
     }
@@ -1776,7 +1778,7 @@ app.addEventListener('click', (e) => {
       persist(); render(); break;
   }
   if (powerBefore !== null && detailHero && save.heroes[detailHero] && POWER_ACTIONS.has(action)) {
-    const delta = powerOf(save.heroes[detailHero], save.artifacts) - powerBefore;
+    const delta = heroPower(save.heroes[detailHero]) - powerBefore;
     if (delta !== 0) { showPowerFx(delta); if (delta > 0) buzz(18); }
   }
 });
