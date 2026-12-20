@@ -1,3 +1,8 @@
+import { BASE_SKILL_LEVEL, MAX_SKILL_LEVEL } from './skills';
+import { newDungeonState, restoreDungeonState } from './dungeons';
+import { newActivityState, restoreActivityState } from './activity';
+import { newAchievementState, restoreAchievementState } from './achievements';
+import { newBossState, restoreBossState } from './boss';
 import { newExpeditionState, restoreExpeditionState } from './expedition';
 import { BALANCE, DAILY } from './data';
 import { BASE_STAR, MAX_STAR } from './stars';
@@ -32,6 +37,10 @@ export function newSave(now = Date.now()): SaveData {
     arena: newArenaState(),
     codex: newCodexState(),
     expedition: newExpeditionState(),
+    dungeons: newDungeonState(),
+    activity: newActivityState(),
+    achievements: newAchievementState(),
+    boss: newBossState(),
     stamina: DAILY.stamina.max,
     staminaUpdatedAt: now,
     staminaBuys: { date: '', count: 0 },
@@ -41,6 +50,7 @@ export function newSave(now = Date.now()): SaveData {
     shardChoice: 0,
     equipment: newEquipmentState(),
     artifactShards: 0,
+    skillBooks: 0,
   };
 }
 
@@ -77,6 +87,10 @@ export function migrateSave(raw: unknown): SaveData {
         : newArenaState(),
     codex: (data.version ?? 0) >= 4 && data.codex ? restoreCodexState(data.codex) : newCodexState(),
     expedition: (data.version ?? 0) >= 5 && data.expedition !== undefined ? restoreExpeditionState(data.expedition) : newExpeditionState(),
+    boss: data.version >= 8 ? restoreBossState(data.boss!) : newBossState(),
+    achievements: data.version >= 9 ? restoreAchievementState(data.achievements!) : newAchievementState(),
+    activity: data.version >= 9 ? restoreActivityState(data.activity!) : newActivityState(),
+    dungeons: data.version >= 10 ? restoreDungeonState(data.dungeons!) : newDungeonState(),
     formation: Array.isArray(data.formation) && data.formation.length === 5 ? data.formation : base.formation,
     clearedStages: data.clearedStages ?? [],
     gacha: { ...base.gacha, ...(data.gacha ?? {}) },
@@ -93,6 +107,11 @@ export function migrateSave(raw: unknown): SaveData {
     artifactShards: typeof data.artifactShards === 'number' && data.artifactShards >= 0
       ? Math.floor(data.artifactShards)
       : Object.keys(data.heroes ?? {}).length * 10,
+    skillBooks: (() => {
+      const books = data.skillBooks ?? 0;
+      if (!Number.isSafeInteger(books) || books < 0) throw new Error('技能书存档无效');
+      return books;
+    })(),
     shop: restoreShopState(data.shop),
   } as SaveData;
 }

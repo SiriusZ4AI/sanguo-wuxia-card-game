@@ -465,3 +465,36 @@ header h1{font-size:16px;letter-spacing:2px}
 .battle-sheet .arena{flex:0 0 auto}
 .battle-sheet .log{min-height:36px}
 .battle-stats{flex:0 0 auto}
+
+/* v1.4.0 五系统：讨伐/材料副本/活跃/成就/收集/兑换 */
+.pbar{height:10px;border-radius:99px;background:#0009;border:1px solid #4a3a22;overflow:hidden;margin:6px 0}
+.pbar i{display:block;height:100%;background:linear-gradient(90deg,#8a6d1f,#ffd94d);border-radius:99px;transition:width .4s}
+.pbar.boss-hp{height:14px}
+.pbar.boss-hp i{background:linear-gradient(90deg,#7a1f16,#e06c5a,#ffb199)}
+.pbar.activity-bar i{background:linear-gradient(90deg,#2e7d32,#8fd14f)}
+.pbar.ach-bar{height:7px;margin-top:6px}
+.boss-card{background:radial-gradient(circle at 18% 0,#5a2418,#241c15 62%);border-color:#8a4a2a}
+.boss-emblem{flex:none;border-radius:16px;border:1.5px solid #c97a3a;background:radial-gradient(circle at 50% 32%,#6e3418,#2a160c);color:#ffb199;display:flex;align-items:center;justify-content:center;box-shadow:0 0 18px #e06c5a44,inset 0 0 18px #0008}
+.boss-emblem svg{width:62%;height:62%}
+.boss-face{display:flex;align-items:center;justify-content:center;height:100%}
+.boss-face .boss-emblem{border-radius:10px}
+.fighter .face.boss-fighter{background:linear-gradient(160deg,#5a2418,#2a160c)}
+.rank-row{display:flex;align-items:center;gap:10px;padding:5px 8px;border-radius:8px;font-size:14px}
+.rank-row:nth-child(odd){background:#ffffff08}
+.rank-row.me{background:#c9a22726;border:1px solid #c9a22788;font-weight:800}
+.rank-no{width:26px;flex:none;text-align:center;font-weight:900;color:var(--gold)}
+.dungeon-card .dungeon-icon{flex:none;width:52px;height:52px;display:flex;align-items:center;justify-content:center;border-radius:12px;background:#0007;border:1.5px solid #4a3a22}
+.chest-row{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+.chest{border:1px solid #4a3a22;border-radius:12px;padding:10px 4px;text-align:center;background:#0005}
+.chest.ready{border-color:var(--gold);box-shadow:0 0 12px #c9a22755}
+.chest.claimed{opacity:.55}
+.chest-points{font-weight:900;color:var(--gold);margin-bottom:4px}
+.chest .btn{margin-top:8px;width:100%;padding-left:4px;padding-right:4px}
+.ach-done{opacity:.62}
+.badge.ach-ready{border-color:var(--gold);color:#ffd94d}
+.skill-fx{animation:skillfx 1.2s both;border-color:var(--gold)}
+@keyframes skillfx{0%{box-shadow:0 0 0 #ffd94d00}30%{box-shadow:0 0 22px #ffd94daa}100%{box-shadow:0 0 0 #ffd94d00}}
+h2[id]{scroll-margin-top:64px}
+.battle-sheet{overflow-y:auto}
+.battle-sheet .fighter .face{height:60px}
+.battle-sheet .fighter .face svg{height:60px}

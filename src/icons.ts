@@ -13,7 +13,8 @@ export type CurrencyKind =
   | 'shardChoice'    // 自选碎片
   | 'artifactShard'  // 神兵碎片
   | 'artifactMaterial' // 神兵材料（玄铁）
-  | 'eventToken';    // 活动令（灯会令）
+  | 'eventToken'     // 活动令（灯会令）
+  | 'skillBook';     // 技能书
 
 const DEFS: Record<CurrencyKind, { grad: [string, string, string]; body: string }> = {
   ingot: {
@@ -80,12 +81,19 @@ const DEFS: Record<CurrencyKind, { grad: [string, string, string]; body: string 
       <path d="M10.4 18.6h3.2M12 18.6v2.8" stroke="#7c2d0c" stroke-width="1.5" stroke-linecap="round"/>
       <circle cx="12" cy="12.6" r="1.7" fill="#fff3b0" opacity=".95"/>`,
   },
+  skillBook: {
+    grad: ['#c9f2e4', '#3fae8a', '#14532d'],
+    body: `<path d="M6 3.4h11.4A2.6 2.6 0 0 1 20 6v14.6H8.6A2.6 2.6 0 0 1 6 18V3.4Z" fill="url(#g-skillBook)" stroke="#0f3d2e" stroke-width="1.4" stroke-linejoin="round"/>
+      <path d="M6 18a2.6 2.6 0 0 1 2.6-2.6H20" fill="none" stroke="#0f3d2e" stroke-width="1.2"/>
+      <path d="M9.4 7.2h7M9.4 10.4h7" stroke="#eafff5" stroke-width="1.3" stroke-linecap="round" opacity=".9"/>
+      <path d="M12.9 12.6l.62 1.28 1.4.2-1.02.99.24 1.4-1.24-.66-1.24.66.24-1.4-1.02-.99 1.4-.2Z" fill="#ffd76a" stroke="#8a6414" stroke-width=".6" stroke-linejoin="round"/>`,
+  },
 };
 
 export const CURRENCY_LABEL: Record<CurrencyKind, string> = {
   ingot: '元宝', coin: '铜钱', silver: '银两', stamina: '体力', ticket: '招募券',
   shard: '武将碎片', shardChoice: '自选碎片', artifactShard: '神兵碎片',
-  artifactMaterial: '神兵材料', eventToken: '活动令',
+  artifactMaterial: '神兵材料', eventToken: '活动令', skillBook: '技能书',
 };
 
 /** 货币图标（内联 SVG）。size 为 px，默认与文字同高。 */

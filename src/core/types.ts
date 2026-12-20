@@ -22,6 +22,7 @@ export interface OwnedHero {
   equip?: Record<string, import('./equipment').EquipPiece>;
   star?: number;
   awakening?: number;
+  skillLevel?: number;
 }
 
 export interface StageDef {
@@ -30,12 +31,14 @@ export interface StageDef {
   chapterName: string;
   name: string;
   enemyLevel: number;
+  /** Optional stat curve override, separate from the displayed integer level. */
+  enemyGrowthLevel?: number;
   enemies: string[];
   rewards: { coins: number; ingots: number };
   firstClear: { coins: number; ingots: number };
 }
 
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 11;
 
 export interface SaveData {
   version: number;
@@ -60,6 +63,10 @@ export interface SaveData {
   arena: import('./arena').ArenaState;
   codex: import('./codex').CodexState;
   expedition: import('./expedition').ExpeditionState;
+  boss: import('./boss').BossState;
+  achievements: import('./achievements').AchievementState;
+  activity: import('./activity').DailyActivityState;
+  dungeons: import('./dungeons').DungeonProgress;
   event?: import('./arena-event').EventState;
   /** 招募券：单抽优先消耗，攒够 10 张可十连 */
   tickets: number;
@@ -68,4 +75,5 @@ export interface SaveData {
   equipment: import('./equipment').EquipmentState;
   /** 神兵碎片：锻造/升星神兵的通用碎片（推图/精英/历练/商城产出） */
   artifactShards: number;
+  skillBooks: number;
 }
