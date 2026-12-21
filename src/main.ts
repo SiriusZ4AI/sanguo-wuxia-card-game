@@ -46,6 +46,7 @@ import { ascendGear, gearAscensionStatus, GEAR_ASCENSION } from './core/gear-asc
 import { identityStatus, setIdentity, type IdentityEntry, type IdentityKind } from './core/identity';
 import { claimMail, mailboxStatus, readMail, syncMailbox } from './core/mailbox';
 import { buyGuild, donateGuild, guildStatus, joinGuild, visitGuild, type GuildQuote } from './core/guild';
+import { visitWorldChannel, worldChannelStatus } from './core/world-channel';
 import { isTalentBranch, resetTalent, selectTalent, talentOption, talentStatus, type TalentBranch } from './core/talents';
 import type { StatKey } from './core/equipment';
 import { awardStageLoot } from './core/loot';
@@ -57,7 +58,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.7.2';
+export const GAME_VERSION = '1.7.3';
 let vibrateOn = localStorage.getItem('sanguo-vibrate') !== '0';
 function buzz(pattern: number | number[]) {
   if (vibrateOn && 'vibrate' in navigator) { try { navigator.vibrate(pattern); } catch { /* 不支持则忽略 */ } }
@@ -110,6 +111,10 @@ const GUILD_REASON: Record<string, string> = {
 function visitGuildNow() {
   const out = visitGuild(save);
   if (out.changed) { save = out.save; persist(); }
+}
+function visitWorldChannelNow() {
+  const out = visitWorldChannel(save);
+  if (out.ok && out.changed) { save = out.save; persist(); }
 }
 const fmt = (n: number): string => {
   const abs = Math.abs(n);
@@ -698,6 +703,7 @@ function viewMoreHub(): string {
     ${hubEntry('more:battlepass', '令', '江湖战令', bp.upcoming ? `${new Date(bp.startsAt).getMonth() + 1}月${new Date(bp.startsAt).getDate()}日开门 · 双周一期` : `第 ${bp.season + 1} 期 · ${bp.level}/6 级 · ${bp.xp}/${bp.xpMax} XP${bp.claimableCount ? ` · ${bp.claimableCount} 项可领取` : ''}`, 'battlepass')}
     ${(() => { const mb = mailboxStatus(save); return hubEntry('more:mailbox', '信', '江湖邮箱', mb.unread ? `${mb.unread} 封未读${mb.claimable ? ` · ${mb.claimable} 份附件可领` : ''}` : mb.claimable ? `${mb.claimable} 份附件可领` : mb.rows.length ? `${mb.rows.length} 封信件 · 无未读` : '版本与结算通知 · 暂无信件', 'mailbox'); })()}
     ${(() => { const g = guildStatus(save); return hubEntry('more:guild', '军', '照夜军', !g.unlocked ? '通关 4-8 开放 · 单机模拟军团' : !g.joined ? '8 名模拟成员 · 点进来加入' : `Lv.${g.level} · 军团币 ${g.guildCoins} · 我的贡献 ${g.contribution}`); })()}
+    ${(() => { const w = worldChannelStatus(save); return hubEntry('more:channel', '闻', '江湖频道', !w.unlocked ? `通关 ${w.unlockStage} 开放 · 每日一刊传闻闲聊` : `单机模拟 · 今日「${w.theme ?? ''}」刊 · 传闻与闲聊`); })()}
     ${hubEntry('more:mystery', '秘', '神秘商店', mysteryShopStatus(save).unlocked ? '每日三格折扣货 · 每天换货' : '通关第 1 章开放')}
     ${hubEntry('more:daily', '日', '日常', save.signIn.lastDate === todayKey() ? '今日已签到 · 任务/挂机/体力' : '今日未签到 · 任务/挂机/体力', 'daily')}
     ${hubEntry('more:activity', '活', '每日活跃度', `${activity.points}/100 点${activity.chests.some((c) => c.claimable) ? ' · 宝箱可领' : ''}`, 'activity')}
@@ -738,6 +744,7 @@ function viewRoute(): string {
     case 'battlepass': return subPage('江湖战令', viewBattlePass());
     case 'mailbox': return subPage('江湖邮箱', viewMailbox());
     case 'guild': return subPage('照夜军', viewGuild());
+    case 'channel': return subPage('江湖频道', viewWorldChannel());
     case 'mystery': return subPage('神秘商店', viewMysteryShop());
     case 'daily': return subPage('日常', viewDaily());
     case 'activity': return subPage('每日活跃度', viewActivity());
@@ -806,6 +813,7 @@ function viewHome(): string {
     ${(() => { const bp = battlePassStatus(save); return gotoEntry('more:battlepass', '令', '江湖战令', bp.upcoming ? `${new Date(bp.startsAt).getMonth() + 1}月${new Date(bp.startsAt).getDate()}日开门` : `第 ${bp.season + 1} 期 ${bp.level}/6 级${bp.claimableCount ? ` · ${bp.claimableCount} 项可领取` : ` · ${bp.xp}/${bp.xpMax} XP`}`, 'battlepass'); })()}
     ${(() => { const mb = mailboxStatus(save); return gotoEntry('more:mailbox', '信', '江湖邮箱', mb.unread ? `${mb.unread} 封未读${mb.claimable ? ` · ${mb.claimable} 份附件可领` : ''}` : mb.claimable ? `${mb.claimable} 份附件可领` : '版本信与周结算通知', 'mailbox'); })()}
     ${(() => { const g = guildStatus(save); return gotoEntry('more:guild', '军', '照夜军', !g.unlocked ? '通关 4-8 开放 · 单机模拟' : !g.joined ? '8 名模拟成员等你加入' : `Lv.${g.level} · 军团币 ${g.guildCoins} · 捐献换周货架`); })()}
+    ${(() => { const w = worldChannelStatus(save); return gotoEntry('more:channel', '闻', '江湖频道', !w.unlocked ? `通关 ${w.unlockStage} 开放 · 单机模拟` : `单机模拟 · 今日「${w.theme ?? ''}」刊`); })()}
     ${gotoEntry('more:mystery', '秘', '神秘商店', mysteryShopStatus(save).unlocked ? '今日三格折扣货 · 每天换货' : '通关第 1 章开放')}
     ${gotoEntry('campaign:boss', '讨', '讨伐首领', `${boss.boss.name} · 剩 ${boss.attemptsLeft} 刀${boss.rank ? ` · 第 ${boss.rank} 名` : ''}`, 'boss')}
     ${gotoEntry('campaign:dungeons', '材', '材料副本', `今日剩 ${dungeonLeft} 次 · 教习札 ${dungeons.trainingCredits}`)}
@@ -858,6 +866,20 @@ function viewGuild(): string {
     <div class="muted">军团币 ${o.cost}（你现有 ${g.guildCoins}）· 每周限兑 1 次 · 周一刷新不补货${o.reason ? ` · ${reasonText(o.reason)}` : ''}</div></div>
     <button class="btn small" data-action="buy-guild" data-id="${o.id}:${quoteId}" ${o.reason ? 'disabled' : ''}>${o.reason === 'weekly_limit' ? '本周已兑' : '兑换'}</button></div></div>`).join('');
   return head + members + donations + shelf;
+}
+
+function viewWorldChannel(): string {
+  const w = worldChannelStatus(save);
+  const head = `<div class="card"><div class="row"><div class="grow"><b>江湖频道${w.theme ? ` · 今日「${esc(w.theme)}」刊` : ''}</b> <span class="badge">单机模拟 · 非真实玩家</span>
+    <div class="muted">${w.unlocked ? `${w.date ?? ''} · 开档第 ${w.day ?? '-'} 天 · 每日一刊：2 条传闻、4 条闲聊、2 条与你进度（${esc(w.milestone.label)}）呼应的话，本地午夜换刊、离线不补旧刊。发言人是风云榜同一批具名江湖人物；这里不联网、不能发言点赞、没有在线人数，也没有任何奖励——纯看江湖人气。` : `通关 ${w.unlockStage} 后开放：每日一刊江湖传闻与具名人物闲聊，纯氛围、无奖励。`}</div>
+    ${w.clockBlocked && w.unlocked ? '<div class="muted" style="color:var(--red,#e66);margin-top:6px">检测到设备日期早于上次记录，继续显示上次刊期；把时间调回正常后重新进入即换当期刊。</div>' : ''}</div></div></div>`;
+  if (!w.unlocked) return head + `<div class="card muted">尚未开放。先通关 ${w.unlockStage}，江湖频道自会开张。</div>`;
+  if (!w.messages.length) return head + `<div class="card muted">今日暂无刊期（设备日期异常时不生成更早的刊）。把时间调回正常后重新进入。</div>`;
+  const kindBadge = (m: typeof w.messages[number]) => m.kind === 'rumor' ? '传闻' : m.kind === 'progress' ? (m.tone === 'congratulation' ? '祝贺' : '试阵邀请') : '闲聊';
+  return head + w.messages.map((m) => `<div class="card${m.kind === 'progress' ? '" style="border-color:var(--gold)' : ''}">
+    <div class="row"><div class="grow"><b>${esc(m.author.name)}</b>${m.author.simulated ? ' <span class="badge">模拟人物</span>' : ''} <span class="badge">${kindBadge(m)}</span>
+    <div style="margin-top:6px">${esc(m.text)}</div></div></div></div>`).join('')
+    + `<p class="muted" style="margin-top:12px">明日午夜换下一期（八期主题轮转）。频道只记你最近打开的日期，不保存发言，也不影响任何进度。</p>`;
 }
 
 function viewSevenDay(): string {
@@ -1826,6 +1848,7 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
+<b>v1.7.3 江湖频道</b>：新增单机模拟世界频道「江湖频道」（大厅「江湖新事」与「更多」入口）——通关 1-3 后开放，每日本地午夜换一刊：2 条江湖传闻、4 条具名江湖人物闲聊、2 条与你已达进度呼应的话（祝贺/邀你试阵各一）。八期主题轮转（渡口/试炼塔/行囊/拓影谷/照夜军/竞技/汉中/茶棚，共 96 条文案），当天六位发言人来自风云榜同一批 36 位具名人物；同日重进不变、离线不补旧刊。固定标注「单机模拟 · 非真实玩家」：不联网、无发言/点赞/在线人数、无红点、无任何奖励或战力效果，纯看个江湖人气。老存档首开直接看当期。存档升 v32。<br/>
 <b>v1.7.2 照夜军</b>：新增单机模拟军团「照夜军」（大厅「江湖新事」与「更多」入口）——通关 4-8 后手动加入，8 名成员是风云榜同一批江湖人物（固定标注单机模拟，不联网、不聊天、不踢人、无红点）。成员每天各自贡献推军团经验（只记你到访当天，不补历史、与充值无关），110/300 经验升 2/3 级。你每天可捐一档铜钱（900 铜钱，Lv.1）与一档元宝（90 元宝，Lv.2，纯自愿），各得 10 军团币 + 8 贡献；捐献不计累消/活跃/战令。军团商店固定周货架：技能书×2（38 币，Lv.1）、自选武将碎片×1（45 币，Lv.2）、神兵碎片×1（55 币，Lv.3），每格每周一次、周一刷新、军团币可跨周攒（买齐一周需 138 币，单捐铜钱一周最多 70 币，按缺口攒）。老存档不补历史贡献。存档升 v31。<br/>
 <b>v1.7.1 游戏感第一批 · 行囊与装备演出</b>：新增「江湖行囊」背包（大厅与「更多」入口）——装备（含已穿戴标识与神兵）、材料（神兵材料/碎片、技能书、教习札、好感礼物）、武将碎片与自选碎片、消耗品（招募券、灯会令、体力、元宝、铜钱）统一进格子背包，稀有度框、数量角标、分类页签，点格子看用途、来源与去使用跳转。装备穿戴、一键换装、强化（暴击更隆重）、一键强化、精炼升阶、洗练采用新词条都有全屏演出：光柱射线、装备大图标、属性变化与战力增减逐行浮现，点任意处关闭，不再只是一闪而过的提示。界面质感同步提升：底部页签选中态、按钮按压、卡片与格子入场、弹窗出入动画、顶栏资源质感。数值与存档不变。<br/>
 <b>v1.7.0 江湖邮箱</b>：新增游戏内邮箱（大厅「江湖新事」与「更多」入口）——单机系统信件，只收版本公告与竞技周结算通知，不联网、不收玩家邮件。通关 4-8 后收到本期版本信「邮箱开张」，附 1 本技能书（每档一次、14 天有效，过期未领不补发）；竞技周结算后收到通知信（7 天有效、无附件，周奖仍去竞技场原入口领，信里有直达按钮）。读信与领附件分开，附件可单领也可一键领（并入大厅一键领取），未读或附件待领时亮红点。邮箱最多 12 封，未过期待领附件不会被挤掉；旧档不补发历史信件。存档升 v30。<br/>
@@ -3379,6 +3402,7 @@ app.addEventListener('click', (e) => {
       const [t, s2] = id.split(':');
       if (t === 'more' && s2 === 'mailbox') syncMailboxNow();
       if (t === 'more' && s2 === 'guild') visitGuildNow();
+      if (t === 'more' && s2 === 'channel') visitWorldChannelNow();
       navigate(t as Tab, s2 ?? null); render();
       break;
     }
