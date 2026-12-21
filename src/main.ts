@@ -44,6 +44,7 @@ import { previewReassignment, reassignHero } from './core/reassignment';
 import { refineRatio, refinementStatus, settleRefinement, startRefinement } from './core/refinement';
 import { ascendGear, gearAscensionStatus, GEAR_ASCENSION } from './core/gear-ascension';
 import { identityStatus, setIdentity, type IdentityEntry, type IdentityKind } from './core/identity';
+import { claimMail, mailboxStatus, readMail, syncMailbox } from './core/mailbox';
 import { isTalentBranch, resetTalent, selectTalent, talentOption, talentStatus, type TalentBranch } from './core/talents';
 import type { StatKey } from './core/equipment';
 import { awardStageLoot } from './core/loot';
@@ -55,7 +56,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.6.9';
+export const GAME_VERSION = '1.7.0';
 let vibrateOn = localStorage.getItem('sanguo-vibrate') !== '0';
 function buzz(pattern: number | number[]) {
   if (vibrateOn && 'vibrate' in navigator) { try { navigator.vibrate(pattern); } catch { /* 不支持则忽略 */ } }
@@ -72,6 +73,7 @@ let corruptRaw: string | null = null;
 try {
 const raw = localStorage.getItem(SAVE_KEY);
 save = raw? migrateSave(JSON.parse(raw)): newSave();
+{ const synced = syncMailbox(save); if (synced.ok && synced.changed) save = synced.save; }
 persist();
 } catch (e) {
 corruptRaw = localStorage.getItem(SAVE_KEY);
@@ -80,6 +82,18 @@ console.error(e);
 }
 
 function persist() { localStorage.setItem(SAVE_KEY, JSON.stringify(save));}
+function syncMailboxNow() {
+  const synced = syncMailbox(save);
+  if (synced.ok && synced.changed) { save = synced.save; persist(); }
+}
+const MAIL_REASON: Record<string, string> = {
+  clock: '设备时间早于上次同步，邮箱暂停投递与领取；把时间调回正常后重新进入',
+  not_found: '这封信已不存在或已被清理，列表已刷新',
+  expired: '这封信已过期，未领附件不补发',
+  no_attachment: '这封信没有附件，只是通知',
+  claimed: '这封信的附件已经领过了',
+  nothing_to_claim: '当前没有可领的邮件附件',
+};
 const fmt = (n: number): string => {
   const abs = Math.abs(n);
   if (abs >= 1e8) return `${trimNum(n / 1e8)}亿`;
@@ -221,6 +235,7 @@ function subDot(key: string): boolean {
     case 'main': return claimableChapterChests() > 0;
     case 'sevenday': return sevenDayStatus(save).claimableCount > 0;
     case 'battlepass': return battlePassStatus(save).claimableCount > 0;
+    case 'mailbox': return mailboxStatus(save).hasRedDot;
     case 'boss': return bossView(save, Date.now()).pending.length > 0;
     case 'arena': return arenaSeasonStatus(save).hasRedDot;
     case 'expedition': return !!save.expedition?.run;
@@ -246,7 +261,7 @@ function redDot(t: Tab): boolean {
   if (t === 'campaign') return subDot('main') || subDot('boss') || subDot('expedition') || subDot('event') || subDot('arena');
   if (t === 'heroes') return subDot('roster') || subDot('codex');
   if (t === 'summon') return subDot('shop');
-  if (t === 'more') return subDot('daily') || subDot('activity') || subDot('achievements') || subDot('sevenday') || subDot('battlepass');
+  if (t === 'more') return subDot('daily') || subDot('activity') || subDot('achievements') || subDot('sevenday') || subDot('battlepass') || subDot('mailbox');
   return false;
 }
 
@@ -277,6 +292,7 @@ function claimableCount(): number {
   n += battlePassStatus(save).claimableCount;
   if (arenaSeasonStatus(save).hasRedDot) n++;
   n += spendingStatus(save).claimableCount;
+  n += mailboxStatus(save).claimable;
   return n;
 }
 
@@ -343,6 +359,7 @@ function claimAll(): string {
     const out = claimSpending(save, tier.amount);
     if (out.ok) { save = out.save; add(out.reward, '累消里程碑'); }
   }
+  { const out = claimMail(save, null, Date.now()); if (out.ok) { save = out.save; add(out.reward, '邮箱附件'); } }
   { const now = Date.now(); const prev = arenaSeasonStatus(save, now).previous;
     if (prev?.claimable) { const out = claimArenaSeason(save, prev.season, now); if (out.ok) { save = out.save; add(out.reward, '竞技周结算'); } } }
   if (!got.length) return '现在没有可领取的奖励';
@@ -475,6 +492,7 @@ function viewMoreHub(): string {
   return `<h2>更多</h2><div class="hub-grid">
     ${sd.visible ? hubEntry('more:sevenday', '七', '新手七日目标', `第 ${sd.day}/7 天${sd.claimableCount ? ` · ${sd.claimableCount} 项可领取` : ''}`, 'sevenday') : ''}
     ${hubEntry('more:battlepass', '令', '江湖战令', bp.upcoming ? `${new Date(bp.startsAt).getMonth() + 1}月${new Date(bp.startsAt).getDate()}日开门 · 双周一期` : `第 ${bp.season + 1} 期 · ${bp.level}/6 级 · ${bp.xp}/${bp.xpMax} XP${bp.claimableCount ? ` · ${bp.claimableCount} 项可领取` : ''}`, 'battlepass')}
+    ${(() => { const mb = mailboxStatus(save); return hubEntry('more:mailbox', '信', '江湖邮箱', mb.unread ? `${mb.unread} 封未读${mb.claimable ? ` · ${mb.claimable} 份附件可领` : ''}` : mb.claimable ? `${mb.claimable} 份附件可领` : mb.rows.length ? `${mb.rows.length} 封信件 · 无未读` : '版本与结算通知 · 暂无信件', 'mailbox'); })()}
     ${hubEntry('more:mystery', '秘', '神秘商店', mysteryShopStatus(save).unlocked ? '每日三格折扣货 · 每天换货' : '通关第 1 章开放')}
     ${hubEntry('more:daily', '日', '日常', save.signIn.lastDate === todayKey() ? '今日已签到 · 任务/挂机/体力' : '今日未签到 · 任务/挂机/体力', 'daily')}
     ${hubEntry('more:activity', '活', '每日活跃度', `${activity.points}/100 点${activity.chests.some((c) => c.claimable) ? ' · 宝箱可领' : ''}`, 'activity')}
@@ -513,6 +531,7 @@ function viewRoute(): string {
   switch (sub) {
     case 'sevenday': return subPage('新手七日目标', viewSevenDay());
     case 'battlepass': return subPage('江湖战令', viewBattlePass());
+    case 'mailbox': return subPage('江湖邮箱', viewMailbox());
     case 'mystery': return subPage('神秘商店', viewMysteryShop());
     case 'daily': return subPage('日常', viewDaily());
     case 'activity': return subPage('每日活跃度', viewActivity());
@@ -577,6 +596,7 @@ function viewHome(): string {
   <div class="lobby-grid">
     ${sevenDayStatus(save).visible ? gotoEntry('more:sevenday', '七', '新手七日目标', `第 ${sevenDayStatus(save).day}/7 天${sevenDayStatus(save).claimableCount ? ` · ${sevenDayStatus(save).claimableCount} 项可领取` : ' · 领齐拿大奖'}`, 'sevenday') : ''}
     ${(() => { const bp = battlePassStatus(save); return gotoEntry('more:battlepass', '令', '江湖战令', bp.upcoming ? `${new Date(bp.startsAt).getMonth() + 1}月${new Date(bp.startsAt).getDate()}日开门` : `第 ${bp.season + 1} 期 ${bp.level}/6 级${bp.claimableCount ? ` · ${bp.claimableCount} 项可领取` : ` · ${bp.xp}/${bp.xpMax} XP`}`, 'battlepass'); })()}
+    ${(() => { const mb = mailboxStatus(save); return gotoEntry('more:mailbox', '信', '江湖邮箱', mb.unread ? `${mb.unread} 封未读${mb.claimable ? ` · ${mb.claimable} 份附件可领` : ''}` : mb.claimable ? `${mb.claimable} 份附件可领` : '版本信与周结算通知', 'mailbox'); })()}
     ${gotoEntry('more:mystery', '秘', '神秘商店', mysteryShopStatus(save).unlocked ? '今日三格折扣货 · 每天换货' : '通关第 1 章开放')}
     ${gotoEntry('campaign:boss', '讨', '讨伐首领', `${boss.boss.name} · 剩 ${boss.attemptsLeft} 刀${boss.rank ? ` · 第 ${boss.rank} 名` : ''}`, 'boss')}
     ${gotoEntry('campaign:dungeons', '材', '材料副本', `今日剩 ${dungeonLeft} 次 · 教习札 ${dungeons.trainingCredits}`)}
@@ -587,6 +607,28 @@ function viewHome(): string {
     ${gotoEntry('more:achievements', '成', '成就', `${achievementProgress(save).filter((a) => a.claimable).length} 项可领取`, 'achievements')}
   </div>
   <p class="muted" style="margin-top:12px">每日节奏：大厅一键领取 → 讨伐出刀 → 材料副本 → 历练/竞技 → 推图扫荡耗体力 → 养成主力。</p>`;
+}
+
+function viewMailbox(): string {
+  const mb = mailboxStatus(save);
+  const fmtT = (t: number) => { const d = new Date(t); return `${d.getMonth() + 1}月${d.getDate()}日 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  const head = `<div class="card"><div class="row"><div class="grow"><b>江湖邮箱 · ${mb.rows.length}/${mb.capacity} 封</b>${mb.unread ? ` <span class="badge" style="color:var(--gold)">${mb.unread} 封未读</span>` : ''}${mb.claimable ? ` <span class="badge" style="color:var(--gold)">${mb.claimable} 份附件可领</span>` : ''}
+    <div class="muted">单机系统信件：版本公告与竞技周结算通知。读信不领附件，领取附件会自动置已读；签到、战令、竞技赛季等奖励仍从原页面领取，周结算信只是通知、不发周奖。信件到期自动清理，未领附件过期不补发；最多保留 ${mb.capacity} 封，未过期待领附件不会被挤掉。</div>
+    ${mb.clockBlocked ? '<div class="muted" style="color:var(--red,#e66);margin-top:6px">检测到设备时间早于上次同步，投递、读信与领取暂停；把时间调回正常后重新进入邮箱。</div>' : ''}</div>
+    <button class="btn" data-action="claim-mail-all" ${mb.claimable ? '' : 'disabled'}>一键领附件${mb.claimable ? `（${mb.claimable}）` : ''}</button></div></div>`;
+  if (!mb.rows.length) return head + `<div class="card muted">暂无信件。通关 4-8 后会收到本期版本信（附 1 本技能书，14 天有效）；竞技周结算后也会在这里收到通知（7 天有效，无附件）。旧档不补发历史信件。</div>`;
+  return head + mb.rows.map((row) => `<div class="card${row.read && !row.claimable ? ' bp-locked' : ''}">
+    <div class="row"><div class="grow"><b>${esc(row.title)}</b>
+    ${!row.read ? ' <span class="badge" style="color:var(--gold)">未读</span>' : ' <span class="badge">已读</span>'}
+    ${row.attachment ? (row.claimed ? ' <span class="badge">附件已领</span>' : ` <span class="badge" style="color:var(--gold)">附件 ${curIcon('skillBook', 14)}技能书 ×${row.attachment.skillBooks} 待领</span>`) : ' <span class="badge">通知 · 无附件</span>'}
+    <div class="muted">${fmtT(row.deliveredAt)} 送达 · ${fmtT(row.expiresAt)} 到期（本地时间）</div>
+    ${row.read ? `<div style="margin-top:6px">${esc(row.body)}</div>` : '<div class="muted" style="margin-top:6px">未读信件，点「读信」查看正文；附件可直接领取，不必先读。</div>'}
+    </div></div>
+    <div class="row wrap" style="margin-top:10px">
+    ${!row.read ? `<button class="btn ghost small" data-action="read-mail" data-id="${esc(row.id)}" ${mb.clockBlocked ? 'disabled' : ''}>读信</button>` : ''}
+    ${row.attachment && !row.claimed ? `<button class="btn small" data-action="claim-mail" data-id="${esc(row.id)}" ${row.claimable ? '' : 'disabled'}>领附件 · 技能书 ×${row.attachment.skillBooks}</button>` : ''}
+    ${row.destination ? `<button class="btn ghost small" data-action="goto" data-id="${esc(row.destination)}">去竞技场领周奖</button>` : ''}
+    </div></div>`).join('');
 }
 
 function viewSevenDay(): string {
@@ -1555,6 +1597,7 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
+<b>v1.7.0 江湖邮箱</b>：新增游戏内邮箱（大厅「江湖新事」与「更多」入口）——单机系统信件，只收版本公告与竞技周结算通知，不联网、不收玩家邮件。通关 4-8 后收到本期版本信「邮箱开张」，附 1 本技能书（每档一次、14 天有效，过期未领不补发）；竞技周结算后收到通知信（7 天有效、无附件，周奖仍去竞技场原入口领，信里有直达按钮）。读信与领附件分开，附件可单领也可一键领（并入大厅一键领取），未读或附件待领时亮红点。邮箱最多 12 封，未过期待领附件不会被挤掉；旧档不补发历史信件。存档升 v30。<br/>
 <b>v1.6.9 称号与头像框</b>：新增 12 个称号、10 个头像框，全部按已有进度直接解锁（主线/试炼塔/图鉴收集/武将好感与突破/竞技胜场/累消实付），旧档达标即可佩戴、不用先领成就奖励；在「更多-成就」页末尾或商城里佩戴、分别卸下，称号显示在大厅主公信息条、商城 VIP 卡与风云榜「我的」行，头像框给大厅立绘描边。纯外观：无属性、无奖励、无红点、不自动佩戴；累充相关项只是既有模拟档位的档案展示，旧商城已佩戴的汉中凯旋与三色框自动迁移保留。擂台宗师按当前竞技积分或仍保留的上季结算判定，资格消失时暂隐藏、恢复后重新显示，不是永久赛季奖。存档升 v29。<br/>
 <b>v1.6.8 装备精炼升阶</b>：通关 5-8 后开放——橙装、红装可在装备详情里精炼升阶（各两档，不变色）：逐档消耗 1 / 2 件同品质未投资背包装（0 级、未锁、无洗练记录，槽位套装不限，自己手选、默认不勾），主属性累计橙装 +0.80 / +1.60 个百分点、红装 +1.00 / +2.00 个百分点（乘槽位系数前，已计入面板与战力）。已穿装备可作目标；锁定或有待选洗练时先处理。升阶不可撤销、分解不加价也不退材料，好套装先留够再喂。无新货币、无随机、无红点。老存档装备原样保留。存档升 v28。<br/>
 <b>v1.6.7 武将好感度</b>：通关 3-8 后开放——每天首次打赢或扫荡成功任一材料本，附赠一份礼物（照夜金山行旅茶/演武场砺刃石/拓影谷江灯笺/铁雨坞旧谱签，四本共享一份、可囤积、不补发）。在武将详情赠礼涨好感：常礼 +8、阵营偏好 +12，每天全队最多送 2 份。好感分初识/相谈/相知/相托/同心/知己六级，相谈、相托、知己各解锁一段剧情可反复点阅；相知起给微小生命/防御加成（知己最高生命 +0.80% / 防御 +0.60%，已计入面板）。没有付费礼物、没有红点，好感跟武将本人走，无损换将不交换。老存档从空礼袋、0 好感起算。存档升 v27。<br/>
@@ -2720,6 +2763,20 @@ app.addEventListener('click', (e) => {
       if (receipts.length) { persist(); render(); toast(`战令领取 ${receipts.length} 项`); playSound('buy'); }
       break;
     }
+    case 'read-mail': {
+      const out = readMail(save, id, Date.now());
+      if (!out.ok) { toast(MAIL_REASON[out.reason] ?? '读信失败，请刷新后重试'); render(); break; }
+      save = out.save; if (out.changed) persist(); render();
+      break;
+    }
+    case 'claim-mail':
+    case 'claim-mail-all': {
+      const out = claimMail(save, action === 'claim-mail-all' ? null : id, Date.now());
+      if (!out.ok) { toast(MAIL_REASON[out.reason] ?? '领取失败，请刷新后重试'); render(); break; }
+      save = out.save; persist(); render(); playSound('buy');
+      toast(`邮箱附件到账：技能书 +${out.reward.skillBooks}`);
+      break;
+    }
     case 'unlock-battlepass': {
       const unlocked = unlockPaidBattlePass(save, Number(id), Date.now());
       if (unlocked) { persist(); render(); toast(`付费轨已解锁（¥${unlocked.priceFakeYuan} 模拟标价，未扣任何货币），已达等级的奖励可逐项领取`); playSound('buy'); }
@@ -2992,6 +3049,7 @@ app.addEventListener('click', (e) => {
     }
     case 'goto': {
       const [t, s2] = id.split(':');
+      if (t === 'more' && s2 === 'mailbox') syncMailboxNow();
       navigate(t as Tab, s2 ?? null); render();
       break;
     }
@@ -3173,6 +3231,6 @@ app.addEventListener('input', (e) => {
 });
 
 // 切回前台时刷新：UP 池跨周、每日重置等时间状态即时生效
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !battleView && !summonShow) render(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !battleView && !summonShow) { syncMailboxNow(); render(); } });
 
 render();
