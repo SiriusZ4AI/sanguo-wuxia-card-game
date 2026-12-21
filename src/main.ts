@@ -42,6 +42,7 @@ import { levelUpCost, levelUpCostTo, powerOf, statsAt } from './core/progression
 import { EQUIPMENT as GEAR, dismantle, dismantleLow, enhanceAll, enhanceCostFor, enhancePiece, equipBest, equipFromBag, filterBag, grantEquipment, pieceBonus, pieceName, pieceScore, qualityDef, rollDrop, setGearLock, setStatus, starterEquip, unequip, type BagItem, type EquipPiece, type QualityId } from './core/equipment';
 import { previewReassignment, reassignHero } from './core/reassignment';
 import { refineRatio, refinementStatus, settleRefinement, startRefinement } from './core/refinement';
+import { ascendGear, gearAscensionStatus, GEAR_ASCENSION } from './core/gear-ascension';
 import { isTalentBranch, resetTalent, selectTalent, talentOption, talentStatus, type TalentBranch } from './core/talents';
 import type { StatKey } from './core/equipment';
 import { awardStageLoot } from './core/loot';
@@ -53,7 +54,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.6.7';
+export const GAME_VERSION = '1.6.8';
 let vibrateOn = localStorage.getItem('sanguo-vibrate') !== '0';
 function buzz(pattern: number | number[]) {
   if (vibrateOn && 'vibrate' in navigator) { try { navigator.vibrate(pattern); } catch { /* 不支持则忽略 */ } }
@@ -111,6 +112,7 @@ let customTopup = '';
 let rechargeFx: { text: string; key: number } | null = null;
 let enhanceFx: { slot: string; text: string } | null = null;
 let equipView: { heroId: string; slot: string; uid: string | null } | null = null;
+let ascendPick: string[] = [];
 let lastRenderedTab: string | null = null;
 let lastDetailHero: string | null = null;
 let battleView: { title: string; subtitle: string; result: BattleResult; step: number; timer?: number; rewardText: string; nextStageId?: string; resultLabel?: string } | null = null;
@@ -1528,6 +1530,7 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
+<b>v1.6.8 装备精炼升阶</b>：通关 5-8 后开放——橙装、红装可在装备详情里精炼升阶（各两档，不变色）：逐档消耗 1 / 2 件同品质未投资背包装（0 级、未锁、无洗练记录，槽位套装不限，自己手选、默认不勾），主属性累计橙装 +0.80 / +1.60 个百分点、红装 +1.00 / +2.00 个百分点（乘槽位系数前，已计入面板与战力）。已穿装备可作目标；锁定或有待选洗练时先处理。升阶不可撤销、分解不加价也不退材料，好套装先留够再喂。无新货币、无随机、无红点。老存档装备原样保留。存档升 v28。<br/>
 <b>v1.6.7 武将好感度</b>：通关 3-8 后开放——每天首次打赢或扫荡成功任一材料本，附赠一份礼物（照夜金山行旅茶/演武场砺刃石/拓影谷江灯笺/铁雨坞旧谱签，四本共享一份、可囤积、不补发）。在武将详情赠礼涨好感：常礼 +8、阵营偏好 +12，每天全队最多送 2 份。好感分初识/相谈/相知/相托/同心/知己六级，相谈、相托、知己各解锁一段剧情可反复点阅；相知起给微小生命/防御加成（知己最高生命 +0.80% / 防御 +0.60%，已计入面板）。没有付费礼物、没有红点，好感跟武将本人走，无损换将不交换。老存档从空礼袋、0 好感起算。存档升 v27。<br/>
 <b>v1.6.6 累消里程碑</b>：商城新增与累充分开的「累消里程碑」——累计实付游戏内元宝达 6,000 / 15,000 / 30,000 / 60,000 / 120,000 / 240,000 / 480,000 / 960,000 八档，逐档返还招募券/自选碎片/神兵碎片/技能书（全领合计 20 券/25 自选/25 神兵碎片/37 技能书），花出去的元宝也有可见回报。只统计更新后实付：元宝招募、元宝装备匣、买体力、神秘商店元宝货架（折后价）计入；招募券/铜钱消费、货币兑换回收、模拟 ¥ 充值、失败扣款都不计，老存档从 0 起算（历史消费无法区分券/元宝，不推算误发）。八档一次性、长期有效、不重置、无倒计时，可领时商城与招募页签亮红点并进一键领取；商城卡明示已累计、下一档还差多少与计入口径。存档升 v26。<br/>
 <b>v1.6.5 竞技场周赛季</b>：AI 竞技场新增每周结算——本地周一 00:00 开季、下周一同一时刻结束；每周至少打 3 场（胜负都算，0 分青铜也发招募券 1 张），按周末段位发周奖（青铜 1 券；白银加技能书/元宝；黄金再加自选碎片；白玉/宗师再加神兵碎片，宗师 1 券/2 自选/2 神兵碎片/3 技能书/45 元宝）。结算在紧接的一周内领取，过期不补；可领时战役页签与竞技入口亮红点，也进一键领取。换季积分保留：300 分及以下原值，300 分以上部分保留 80%（最多掉一段），没打的空周不扣、离线多周只降一次。日常 5 次、胜 +24/负 −12、日常奖励与终生战绩不变；竞技页明示本周场次/门槛、当前段位周奖预览与下周开局分。老存档从首次进竞技页或打完一场开始记当周，不回算旧局、不补发旧季。存档升 v25。<br/>
@@ -1603,7 +1606,7 @@ function gearSlotHtml(heroId: string, slotId: string): string {
     ${fx}<span class="gear-lv" style="background:${q.color}">+${piece.level}</span>
     ${gearIcon(slotId, q.color)}
     <span class="gear-name" style="color:${q.color}">${esc(pieceName(slotId, piece))}</span>
-    <span class="gear-sub">${q.name}装 · ${STAT_LABEL[slot.stat]} +${pctText(pieceBonus(slotId, piece))}${piece.refinement?.affix ? ` · 副 ${affixText(piece.refinement.affix)}` : ''}${piece.refinement?.pending ? ' · 待选词条' : ''}${piece.locked ? ' · 已锁定' : ''}</span></button>`;
+    <span class="gear-sub">${q.name}装 · ${STAT_LABEL[slot.stat]} +${pctText(pieceBonus(slotId, piece))}${piece.refinement?.affix ? ` · 副 ${affixText(piece.refinement.affix)}` : ''}${piece.refinement?.pending ? ' · 待选词条' : ''}${piece.ascensionTier ? ` · 精炼${'I'.repeat(piece.ascensionTier)}` : ''}${piece.locked ? ' · 已锁定' : ''}</span></button>`;
 }
 
 function viewGearSection(heroId: string): string {
@@ -1618,7 +1621,7 @@ function viewGearSection(heroId: string): string {
     const diff = Math.round((pieceBonus(item.slot, item) - (worn ? pieceBonus(item.slot, worn) : 0)) * 1000) / 10;
     const arrow = diff > 0 ? `<span class="up">▲ +${diff}%</span>` : diff < 0 ? `<span class="down">▼ ${diff}%</span>` : '<span class="muted">—</span>';
     return `<div class="stage gear-row"><span class="gear-row-icon" style="border-color:${q.color}">${gearIcon(item.slot, q.color)}</span>
-      <div class="grow"><div class="nm" style="color:${q.color}">${esc(pieceName(item.slot, item))} +${item.level}${item.locked ? ' <span class="badge">已锁定</span>' : ''}</div>
+      <div class="grow"><div class="nm" style="color:${q.color}">${esc(pieceName(item.slot, item))} +${item.level}${item.ascensionTier ? ` <span class="badge">精炼${'I'.repeat(item.ascensionTier)}</span>` : ''}${item.locked ? ' <span class="badge">已锁定</span>' : ''}</div>
       <div class="muted">${GEAR.slots.find((x) => x.id === item.slot)?.name} · ${q.name}装 · ${GEAR.sets.find((x) => x.id === item.setId)?.name}${item.refinement?.affix ? ` · 副 ${affixText(item.refinement.affix)}` : ''}${item.refinement?.pending ? ' · <span class="up">待选词条</span>' : ''} · 与当前穿戴 ${arrow}</div></div>
       <div class="row" style="flex-direction:column;gap:6px">
       <button class="btn small" data-action="equip-from-bag" data-id="${item.uid}">穿戴</button>
@@ -1679,6 +1682,37 @@ function refineCardHtml(view: { heroId: string; slot: string; uid: string | null
   return `<div class="card">${head}<div class="row wrap" style="margin-top:8px"><button class="btn" data-action="refine-start" data-id="">洗练（${st.cost.artifactMaterials} 神兵材料 + ${fmt(st.cost.coins)} 铜钱）</button></div></div>`;
 }
 
+
+function ascendCardHtml(view: { heroId: string; slot: string; uid: string | null }, bagItem: BagItem | undefined, piece: EquipPiece): string {
+  if (piece.quality !== 'orange' && piece.quality !== 'red') return '';
+  const target = bagItem ? { uid: bagItem.uid } : { heroId: view.heroId, slot: view.slot };
+  const st = gearAscensionStatus(save, target);
+  const slot = GEAR.slots.find((x) => x.id === view.slot)!;
+  const tierText = st.tier ? `精炼${'I'.repeat(st.tier)}` : '未升阶';
+  const head = `<b>装备精炼升阶</b> <span class="muted">当前 ${tierText} · ${STAT_LABEL[slot.stat]} +${pctText(st.currentBonus)}${st.nextBonus !== null ? ` → 下一档 +${pctText(st.nextBonus)}` : ''}</span>
+    <div class="muted">通关 ${GEAR_ASCENSION.unlockStage} 后开放，橙/红装各两档、不变色；逐档消耗同品质未投资背包装（0 级、未锁、无洗练记录，槽位套装不限），不花铜钱元宝。升阶不可撤销，分解不加价也不退材料——好套装先留够，不要有材料就升。</div>`;
+  const reasonText: Record<string, string> = {
+    locked_stage: `通关 ${GEAR_ASCENSION.unlockStage} 后开放升阶`, quality: '仅限橙装、红装',
+    locked: '已锁定，先解锁再升阶', pending: '先处理待选洗练', max_tier: '已达精炼II上限',
+    materials: `合规耗材不足：需 ${st.required} 件同品质未投资背包装，现有 ${st.eligibleUids.length} 件`, no_piece: '装备已不在原位置',
+  };
+  if (st.reason) return `<div class="card">${head}<div class="row wrap" style="margin-top:8px"><button class="btn" disabled>${reasonText[st.reason] ?? '暂不可升阶'}</button></div></div>`;
+  ascendPick = ascendPick.filter((uid) => st.eligibleUids.includes(uid));
+  const mats = st.eligibleUids.map((uid) => save.equipment.bag.find((i) => i.uid === uid)!).filter(Boolean);
+  const rows = mats.map((item) => {
+    const picked = ascendPick.includes(item.uid);
+    return `<div class="stage" ${picked ? 'style="border-color:var(--gold)"' : ''}><div class="grow">
+      <div class="nm">${esc(pieceName(item.slot, item))}</div>
+      <div class="muted">${GEAR.slots.find((x) => x.id === item.slot)?.name} · ${GEAR.sets.find((x) => x.id === item.setId)?.name} · 分解可得 ${fmt(qualityDef(item.quality).dismantleCoins)} 铜钱</div></div>
+      <button class="btn ${picked ? '' : 'ghost'} small" data-action="ascend-pick" data-id="${item.uid}">${picked ? '已选作耗材' : '选作耗材'}</button></div>`;
+  }).join('');
+  const ready = ascendPick.length === st.required;
+  return `<div class="card">${head}
+    <div style="margin-top:8px">升到精炼${'I'.repeat(st.nextTier!)}：手选 ${st.required} 件耗材（已选 ${ascendPick.length}/${st.required}，默认不勾）</div>
+    ${rows}
+    <div class="row wrap" style="margin-top:8px"><button class="btn" data-action="ascend-confirm" ${ready ? '' : 'disabled'}>${ready ? `确认升阶（消耗所选 ${st.required} 件，不可撤销）` : `还差 ${st.required - ascendPick.length} 件耗材`}</button></div></div>`;
+}
+
 function viewEquipPopup(): string {
   const view = equipView!;
   const hero = save.heroes[view.heroId];
@@ -1709,6 +1743,7 @@ function viewEquipPopup(): string {
     <div class="card" style="margin-top:12px"><b>${STAT_LABEL[slot.stat]} +${bonusPct}%</b>
     <div class="muted">品质基础 +${Math.round(q.base * slot.rate * 100)}%，每强化一级 +${(q.perLevel * slot.rate * 100).toFixed(1)}%${cost !== null ? `，下一级 +${Math.round(pieceBonus(view.slot, { ...piece, level: piece.level + 1 }) * 100)}%` : '（已满级）'}</div>
     ${compare}</div>
+    ${ascendCardHtml(view, bagItem, piece)}
     ${refineCardHtml(view, bagItem, piece)}
     <div class="card"><b>${set.name}</b> <span class="muted">（${esc(heroDef(view.heroId).name)}身上 ${setCount}/4 件）</span>
     <div class="muted">2件套：${Object.entries(set.bonus2).map(([k, v]) => `${STAT_LABEL[k]} +${Math.round((v as number) * 100)}%`).join(' ')}${setCount >= 2 ? ' <span class="up">已激活</span>' : ''}<br/>
@@ -2163,7 +2198,7 @@ function autoFormation() {
   toast('已按战力布阵，前排优先坦克/猛将');
 }
 
-const POWER_ACTIONS = new Set(['upgrade-skill', 'train-hero', 'levelup', 'star-up', 'awaken', 'enhance', 'enhance-all', 'equip-best', 'equip-from-bag', 'unequip', 'upgrade-artifact', 'equip-artifact', 'forge-artifact', 'star-artifact', 'grade-artifact', 'reassign-confirm', 'talent-select', 'talent-reset', 'affinity-give']);
+const POWER_ACTIONS = new Set(['upgrade-skill', 'train-hero', 'levelup', 'star-up', 'awaken', 'enhance', 'enhance-all', 'equip-best', 'equip-from-bag', 'unequip', 'upgrade-artifact', 'equip-artifact', 'forge-artifact', 'star-artifact', 'grade-artifact', 'reassign-confirm', 'talent-select', 'talent-reset', 'affinity-give', 'ascend-confirm']);
 const OWN_SOUND_ACTIONS = new Set(['pull', 'buy-offer', 'topup-tier', 'topup-custom', 'claim-cumulative', 'buy-equip-box', 'claim-all', 'exp-settle', 'summon-next', 'close-star', 'close-awaken']);
 function showPowerFx(delta: number) {
   document.getElementById('power-fx')?.remove();
@@ -2261,14 +2296,14 @@ app.addEventListener('click', (e) => {
       break;
     }
     case 'equip-slot':
-      if (detailHero) { equipView = { heroId: detailHero, slot: id, uid: null }; render(); }
+      if (detailHero) { equipView = { heroId: detailHero, slot: id, uid: null }; ascendPick = []; render(); }
       break;
     case 'bag-item': {
       const item = save.equipment.bag.find((i) => i.uid === id);
-      if (detailHero && item) { equipView = { heroId: detailHero, slot: item.slot, uid: item.uid }; render(); }
+      if (detailHero && item) { equipView = { heroId: detailHero, slot: item.slot, uid: item.uid }; ascendPick = []; render(); }
       break;
     }
-    case 'close-equip': equipView = null; render(); break;
+    case 'close-equip': equipView = null; ascendPick = []; render(); break;
     case 'equip-from-bag': {
       if (!detailHero) break;
       const item = save.equipment.bag.find((i) => i.uid === id);
@@ -2303,6 +2338,36 @@ app.addEventListener('click', (e) => {
         ok = setGearLock(save, { uid: id }, nowLocked);
       }
       if (ok) { persist(); render(); toast(nowLocked ? '已锁定：一键穿戴/分解不会动它' : '已解锁'); }
+      break;
+    }
+    case 'ascend-pick': {
+      if (!equipView) break;
+      const target = equipView.uid ? { uid: equipView.uid } : { heroId: equipView.heroId, slot: equipView.slot };
+      const st = gearAscensionStatus(save, target);
+      if (!st.eligibleUids.includes(id)) { toast('这件装备已不是合规耗材，请重新选择'); ascendPick = ascendPick.filter((x) => x !== id); render(); break; }
+      const wasPicked = ascendPick.includes(id);
+      ascendPick = wasPicked ? ascendPick.filter((x) => x !== id)
+        : ascendPick.length >= st.required ? ascendPick : [...ascendPick, id];
+      if (!wasPicked && ascendPick.length >= st.required && !ascendPick.includes(id)) toast(`本档只需 ${st.required} 件耗材，先取消一件再换`);
+      render(); break;
+    }
+    case 'ascend-confirm': {
+      if (!equipView) break;
+      const target = equipView.uid ? { uid: equipView.uid } : { heroId: equipView.heroId, slot: equipView.slot };
+      const st = gearAscensionStatus(save, target);
+      if (st.reason || !st.quote) { toast('暂不可升阶，请看装备详情里的提示'); ascendPick = []; render(); break; }
+      if (ascendPick.length !== st.required) { toast(`请先手选 ${st.required} 件耗材`); break; }
+      const names = ascendPick.map((uid) => { const i = save.equipment.bag.find((x) => x.uid === uid); return i ? `${pieceName(i.slot, i)}（${GEAR.sets.find((x) => x.id === i.setId)?.name}·${GEAR.slots.find((x) => x.id === i.slot)?.name}）` : uid; }).join('、');
+      if (!confirm(`消耗 ${names}，把这件装备升到精炼${'I'.repeat(st.nextTier!)}？不可撤销，分解不退材料。`)) break;
+      const r = ascendGear(save, target, st.quote, ascendPick);
+      if (!r.ok) {
+        toast(r.reason === 'stale' ? '装备已变动，请重新确认' : r.reason === 'invalid_materials' ? '所选耗材已变化或数量不符，请重新选择'
+          : r.reason === 'locked' ? '已锁定，先解锁再升阶' : r.reason === 'pending' ? '先处理待选洗练'
+          : r.reason === 'materials' ? '合规耗材不足' : r.reason === 'max_tier' ? '已达精炼II上限' : '升阶失败，请刷新后重试');
+        ascendPick = []; render(); break;
+      }
+      save = r.save; ascendPick = []; persist(); render();
+      toast(`升阶完成：精炼${'I'.repeat(r.status.tier)}，主属性已计入面板`);
       break;
     }
     case 'refine-start': {

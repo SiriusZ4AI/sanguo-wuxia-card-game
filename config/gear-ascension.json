@@ -1,0 +1,7 @@
+{
+  "unlockStage": "5-8",
+  "tiers": {
+    "orange": [{"materials": 1, "bonusBp": 80}, {"materials": 2, "bonusBp": 160}],
+    "red": [{"materials": 1, "bonusBp": 100}, {"materials": 2, "bonusBp": 200}]
+  }
+}
