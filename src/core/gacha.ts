@@ -12,6 +12,16 @@ export interface PullResult {
   isUpHit: boolean;
 }
 
+/** Countdown bounds; SR means SR or higher, not a guaranteed SR card specifically. */
+export function mainPityStatus(save: Pick<SaveData, 'gacha'>) {
+  const remaining = (limit: number, streak: number) =>
+    Math.max(1, limit - (Number.isSafeInteger(streak) ? Math.max(0, streak) : 0));
+  return {
+    ssr: { limit: GACHA.ssrPity, remaining: remaining(GACHA.ssrPity, save.gacha.sinceSSR) },
+    srOrHigher: { limit: GACHA.srPity, remaining: remaining(GACHA.srPity, save.gacha.sinceSR) },
+  };
+}
+
 function rollRarity(save: SaveData, rng: Rng): { rarity: Rarity; viaPity: boolean } {
   if (save.gacha.sinceSSR + 1 >= GACHA.ssrPity) return { rarity: 'SSR', viaPity: true };
   if (save.gacha.sinceSR + 1 >= GACHA.srPity) {
@@ -26,7 +36,7 @@ function rollRarity(save: SaveData, rng: Rng): { rarity: Rarity; viaPity: boolea
   return { rarity: 'R', viaPity: false };
 }
 
-/** 抽 count 次。免费/模拟专用底层抽取，不扣款；玩家操作走 recruit。 */
+/** 主池底层抽取，不扣款；正式玩家操作走 recruit，免费低阶池不调用。 */
 export function pull(save: SaveData, count: number, rng: Rng, now = Date.now()): PullResult[] {
   const results: PullResult[] = [];
   const { index } = currentUpPool(now);

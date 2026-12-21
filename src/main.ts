@@ -16,7 +16,8 @@ import { MAX_AWAKENING, awakeningBonuses, awakeningRank, awaken, nextAwakeningCo
 import * as artifactModule from './core/artifact';
 import { ARTIFACT, artifactBonuses, artifactForgeCost, artifactGradeCost, artifactItemBonuses, artifactSkillBonus, artifactStarCost, artifactUpgradeCost, availableArtifacts, equipArtifact, forgeArtifact, gradeUpArtifact, isArtifactOwned, starUpArtifact, upgradeArtifact } from './core/artifact';
 import { artifactIcon, curAmount, curIcon } from './icons';
-import { recruit, type PullResult} from './core/gacha';
+import { mainPityStatus, recruit, type PullResult} from './core/gacha';
+import { claimFreeRecruit, freeRecruitStatus } from './core/free-recruit';
 import { currentUpPool } from './core/up-pool';
 import { gachaHistory } from './core/gacha-history';
 import { claimAllSevenDay, claimSevenDay, sevenDayStatus } from './core/seven-day';
@@ -141,6 +142,7 @@ let heroFilter = '全部';
 let battleSpeed = Number(localStorage.getItem('sanguo-battle-speed') ?? 1) || 1;
 let autoSkipBattle = localStorage.getItem('sanguo-auto-skip') === '1';
 let lastPull: PullResult[] | null = null;
+let lastFreeRecruit: string | null = null;
 let recruitPlace: { heroId: string; slot: number | null; quote: RecruitPlacement | null } | null = null;
 let returnStageId: string | null = null;
 const RECRUIT_PLACE_REASON: Record<string,string> = {
@@ -867,7 +869,7 @@ function viewHome(): string {
     : '<div class="scene-hero-plate"><span class="scene-hero-name">江湖未启</span><span class="scene-hero-sub">还没有武将，去酒馆招募吧</span></div>'}
     <div class="scene-places left">
       ${place('campaign:main', '⚔', '推图', '城门', nextStage ? `下一关 ${esc(nextStage.name)}` : '主线通关', 'main')}
-      ${place('summon:gacha', '✦', '招募', '酒馆', `SSR 保底还差 ${GACHA.ssrPity - save.gacha.sinceSSR} 抽`)}
+      ${place('summon:gacha', '✦', '招募', '酒馆', `最迟 ${mainPityStatus(save).ssr.remaining} 抽必出 SSR`)}
       ${place('heroes:roster', '将', '武将', '演武场', `${owned.length} 名在麾下`, 'roster')}
       ${place('heroes:formation', '阵', '布阵', '点将台', `战力 ${fmt(teamPower())}`)}
     </div>
@@ -1187,7 +1189,8 @@ return html;
 }
 
 function viewGacha(): string {
-const toSSR = GACHA.ssrPity - save.gacha.sinceSSR;
+const pity = mainPityStatus(save);
+const free = freeRecruitStatus(save);
 const now = Date.now();
 const up = currentUpPool(now);
 const pct = (v: number, digits = 2) => `${(v * 100).toFixed(digits).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '')}%`;
@@ -1201,7 +1204,7 @@ let html = `<div class="gacha-banner"><div class="t">招贤纳士</div>
 UP 合计占 <b>SSR 结果的 ${pct(up.featuredSsrShare, 0)}</b>（各 ${pct(up.perFeaturedGivenSsr, 0)}）；非保底单抽基础 SSR 仍是 ${pct(up.baseSsrRate, 0)}，其中 UP 合计 ${pct(up.baseFeaturedRate)}（各 ${pct(up.baseFeaturedRate / up.featured.length)}）<br/>
 保底跨周继承不重置；没有「歪了下次必中 UP」的额外保底</p></div>
 <p class="muted">SSR ${GACHA.rates.SSR * 100}% · SR ${GACHA.rates.SR * 100}% · R ${GACHA.rates.R * 100}%<br/>
-${GACHA.srPity} 抽内必出 SR 以上 · ${GACHA.ssrPity} 抽内必出 SSR（还差 ${toSSR} 抽）· 重复武将转碎片</p>
+保底进度：最迟再 ${pity.ssr.remaining} 抽必出 SSR · 最迟再 ${pity.srOrHigher.remaining} 抽必出 SR 或更高（也可能提前出；两条同时触线时 SSR 优先，不保证各出一张；免费招募不推进保底）· 重复武将转碎片</p>
 <div class="row" style="justify-content:center">
 <button class="btn ghost" data-action="pull" data-id="1" ${save.ingots < GACHA.singleCost && save.tickets < 1? 'disabled': ''}>单抽 ${save.tickets >= 1 ? '招募券×1' : `${curIcon('ingot',14)}${GACHA.singleCost}`}</button>
 <button class="btn" data-action="pull" data-id="10" ${save.ingots < GACHA.tenCost && save.tickets < 10? 'disabled': ''}>十连 ${save.tickets >= 10 ? '招募券×10' : `${curIcon('ingot',14)}${GACHA.tenCost}`}</button>
@@ -1210,6 +1213,13 @@ ${GACHA.srPity} 抽内必出 SR 以上 · ${GACHA.ssrPity} 抽内必出 SSR（�
 <p class="muted">招募券 ${save.tickets} 张（单抽优先用券，攒够 10 张可十连）· 自选碎片 ${save.shardChoice} 枚（武将详情兑换）</p>
 ${save.ingots < GACHA.singleCost && save.tickets < 1? '<p class="muted">元宝不够了——去上方「商城」子页任意金额充值（假钱），或推图首通拿元宝。</p>': ''}
 </div>`;
+html += `<div class="card"><div class="nm">每日免费低阶招募</div>
+<div class="muted" style="margin:6px 0">通关 1-8 后本地自然日每日 1 次，不积攒、无付费补抽：85% 已有 R/SR 本将碎片 +1 · 12% R 武将 · 3% SR 武将 · 不出 SSR；重复 R 转碎片 1、重复 SR 转碎片 2。不推进主池保底/UP，不计招募任务。</div>
+${free.available ? '<button class="btn" data-action="free-recruit">免费招募 1 次</button>'
+  : free.reason === 'locked' ? '<div class="muted">通关 1-8 后开放。</div>'
+  : free.reason === 'claimed' ? '<div class="muted">今日已领，明日本地 00:00 刷新。</div>'
+  : '<div class="muted">日期异常，暂不能领取（不消耗次数）。</div>'}
+${lastFreeRecruit ? `<div style="margin-top:8px">${esc(lastFreeRecruit)}</div>` : ''}</div>`;
 if (gachaShowHistory) {
   const history = gachaHistory(save);
   const fmtTime = (at: number) => new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(at);
@@ -1981,6 +1991,7 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
+<b>v1.8.4 免费低阶池 · 保底进度明示</b>：接借鉴审计 B7（Dot PR #111）——通关 1-8 后招募页开放每日免费低阶招募：本地自然日每天 1 次、不积攒无付费补抽，85% 已有 R/SR 本将碎片 +1、12% R、3% SR、不出 SSR（重复 R/SR 转碎片 1/2），不推进主池保底/UP、不计招募任务，大厅不加红点。招募页保底进度明示：最迟再 X 抽必出 SSR、最迟再 Y 抽必出 SR 或更高（可能提前出，两条同时触线 SSR 优先、不保证各出一张）；大厅招募招牌同步同一口径。存档不变（只加免费领取日期，旧档按未领）。<br/>
 <b>v1.8.3 关卡产出修复 · 三星扫荡加成</b>：接借鉴审计 B6（Dot PR #110）——修首通铜钱倒挂：第四至六章首通额外铜钱逐关抬到至少第三章同序水平（每章 10,000 起、末关原价不降，三章首通合计最多多得 157,500；已领过的不回填、没打的按新价，关卡节点明示首通铜钱）。已通关一星即可扫荡不变，三星关卡每次扫荡额外 +5% 基础铜钱（与 VIP 加成相加不相乘，元宝/掉装不加，扫荡×10 按实际次数，地图与扫荡提示明示额外额）。评星第三条件多样化：四至六章第 2/4/6 关改耐久目标——全队剩余总血量 ≥70%（可慢打护血线），其余关仍看回合；无人倒下仍独立计星，旧三星与章节宝箱账本不回退。存档不变。<br/>
 <b>v1.8.2 装备强化后段平滑</b>：接借鉴审计 B5（Dot PR #109）——强化 +1~+5 原价不变，+6 起每级只小涨一档，不再陡峭翻倍：红装最后一级 105,248→16,066 铜钱，单件红装满强化约 136.9 万→33.4 万（不算暴击跳级）；已强化等级与属性原样保留，已付费用不追溯。单次与一键强化同一报价。套装说明同步修正：百分比显示小数（如青锋 2 件攻击 +2.4%），并明示四件套在两件套之上额外叠加。存档不变。<br/>
 <b>v1.8.1 稀有度成长 · 突破改价</b>：接借鉴审计 B4（Dot PR #108）——等级成长按稀有度分档：R 每级 11% 不变、SR 11.25%、SSR 11.50%（一级全不变，Lv.30 战力 SR 约 +1.6~1.75%、SSR 约 +3.4~3.5%，同稀有度敌将同涨，旧档直接重算不扣资源）。突破总价改少铜钱多碎片：铜钱合计 60,000→45,000，本将碎片 135→150（前两阶碎片不变，三至五阶增加）；已完成阶数不追扣，未来阶按新价，满星碎片回收预留也按新价留足——可回收变少是预留变多，不是库存被扣。武将详情突破区明示本将成长率与新报价。存档不变。<br/>
@@ -3073,6 +3084,20 @@ app.addEventListener('click', (e) => {
     case 'gacha-history': {
       gachaShowHistory = !gachaShowHistory;
       render();
+      break;
+    }
+    case 'free-recruit': {
+      const nowMs = Date.now();
+      const out = claimFreeRecruit(save, actionRng(nowMs, 'free-recruit'), nowMs);
+      if (!out.ok) {
+        toast(out.reason === 'locked' ? '通关 1-8 后开放免费招募' : out.reason === 'claimed' ? '今日免费招募已领，明日本地 00:00 刷新' : '日期异常，暂不能领取（未消耗次数）');
+        render(); break;
+      }
+      const r = out.result;
+      lastFreeRecruit = r.isNew ? `免费招募：新武将 ${r.hero.name}（${r.hero.rarity}）已入麾下`
+        : r.kind === 'shards' ? `免费招募：${r.hero.name} 本将碎片 +${r.shardsGained}`
+        : `免费招募：${r.hero.name}（${r.hero.rarity}）重复，转本将碎片 +${r.shardsGained}`;
+      persist(); render(); toast(lastFreeRecruit); playSound('pull');
       break;
     }
     case 'pull': {
