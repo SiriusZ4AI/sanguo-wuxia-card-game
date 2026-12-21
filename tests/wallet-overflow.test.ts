@@ -80,7 +80,7 @@ it('神秘商店按同一购买线，拒绝不扣钱不记限购，留够空间�
 it('v18 超 120 的旧体力原样进储备，迁移、反复导出导入不截断也不重复记账', () => {
   const older = newSave(time);
   const migrated = migrateSave({ ...older, version: 18, stamina: 650, staminaReserve: undefined });
-  expect(migrated).toMatchObject({ version: 28, stamina: 120, staminaReserve: 530, staminaUpdatedAt: time });
+  expect(migrated).toMatchObject({ version: 29, stamina: 120, staminaReserve: 530, staminaUpdatedAt: time });
   const restored = importSaveCode(exportSaveCode(importSaveCode(exportSaveCode(migrated))));
   expect(staminaStatus(restored, time + day)).toMatchObject({ total: 650, reserve: 530 });
 });

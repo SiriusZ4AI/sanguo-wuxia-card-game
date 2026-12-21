@@ -1,3 +1,4 @@
+import { emptyIdentity, restoreIdentity } from './identity';
 import { restoreAffinity, validAffinityXp } from './affinity';
 import { restoreSpending } from './spending';
 import { restoreArenaSeason } from './arena-season';
@@ -40,6 +41,7 @@ export function newSave(now = Date.now()): SaveData {
   formation[2] = 'xiaoqiao';
   return {
     version: SAVE_VERSION,
+    identity: emptyIdentity(),
     ingots: BALANCE.starting.ingots,
     coins: BALANCE.starting.coins,
     heroes,
@@ -165,6 +167,7 @@ export function migrateSave(raw: unknown): SaveData {
     const id = piece.refinement?.pending?.id;
     if (id && id >= (restored.equipment.nextRefineId ?? 1)) restored.equipment.nextRefineId = id + 1;
   }
+  restored.identity = restoreIdentity(restored, data.identity, data.version < 29);
   return restored;
 }
 

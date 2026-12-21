@@ -111,7 +111,7 @@ test('v21 原装备、空槽和锁位保留，v22 比较中和已洗装备往返
   setGearLock(old,{uid:item.uid},true);
   unequip(old,worn.heroId,'armor');
   const save = migrateSave(old);
-  expect(save.version).toBe(28);
+  expect(save.version).toBe(29);
   expect(save.heroes).toEqual(old.heroes);
   expect(save.equipment).toEqual(old.equipment);
   startRefinement(save,worn,()=>0.5);
