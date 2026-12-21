@@ -29,7 +29,7 @@ import IDLE from '../config/idle.json';
 /** 固定种子：不充值 vs 按商城配置买满（假钱）。 */
 import { BALANCE, DAILY, EQUIPMENT, GACHA, STAGES, heroDef} from '../src/core/data';
 import { recruit } from '../src/core/gacha';
-import { stageEnemyFormation, playerFormation, runBattle, makeCombatant, enemyFormation} from '../src/core/battle';
+import { stageEnemyFormation, playerFormation, runBattle, makeCombatant, enemyFormation, type BattleOptions} from '../src/core/battle';
 import { levelUpCost, powerOf} from '../src/core/progression';
 import { mulberry32, type Rng} from '../src/core/rng';
 import { newSave} from '../src/core/save';
@@ -98,7 +98,10 @@ const WEEKEND_CEILING = process.argv.includes('--weekend-dungeon-ceiling');
 const OVERFLOW_SIM = process.argv.includes('--with-wallet-overflow') || process.argv.includes('--wallet-overflow-baseline');
 const OVERFLOW_BASELINE = process.argv.includes('--wallet-overflow-baseline');
 const OVERFLOW_WEEKENDS = process.argv.includes('--wallet-overflow-weekend-pressure');
-const BATTLE_OPTIONS = { signatureSkills: !process.argv.includes('--without-signature-skills') };
+const BATTLE_OPTIONS: BattleOptions = {
+  signatureSkills: !process.argv.includes('--without-signature-skills'),
+  ...(process.argv.includes('--fixed-round-skills') ? { skillTiming: 'rounds' } : {}),
+};
 const SIGNATURE_STAR_STRESS = process.argv.includes('--signature-star-stress') || process.argv.includes('--signature-star-stress-early');
 const STRESS_EARLY = process.argv.includes('--signature-star-stress-early');
 const STRESS_THREE_DAY = STRESS_EARLY ? 8 : 14;
@@ -763,6 +766,10 @@ function simulate(buyMax: boolean) {
   };
 }
 
+if (BATTLE_OPTIONS.skillTiming === 'rounds' && !PAIRED_ECONOMY) {
+  throw new Error('--fixed-round-skills requires --paired-economy to isolate campaign RNG from spending');
+}
+console.log(`[技能触发] ${BATTLE_OPTIONS.skillTiming === 'rounds' ? '固定回合' : '怒气'}`);
 if (WITH_TRAINING) console.log('[新增养成实跑] 空余体力打神兵/技能书本，实算锻造、升星和技能，战斗吃加成。');
 if (WITH_DUNGEONS) console.log(DUNGEON_CEILING ? '[材料本经济压力] 每日全胜打满、不扣体力。' : '[材料本替代] 有空余扫荡时换一场材料本。');
 if (WITH_DAILIES) console.log('[活跃奖励压力测试] 每天领满宝箱，另外领取达成的成就。');
