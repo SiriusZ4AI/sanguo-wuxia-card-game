@@ -1,4 +1,5 @@
 import config from '../../config/equipment.json';
+import { gearTierRatio, restoreGearTier } from './gear-ascension-data';
 import { pick, type Rng } from './rng';
 import { refineRatio, restoreRefinement, type Refinement } from './refinement-data';
 import type { OwnedHero, SaveData } from './types';
@@ -15,6 +16,7 @@ export interface EquipPiece {
   nameIdx: number;
   locked?: boolean;
   refinement?: Refinement;
+  ascensionTier?: number;
 }
 export interface BagItem extends EquipPiece {
   uid: string;
@@ -44,7 +46,7 @@ export function pieceName(slot: string, piece: EquipPiece): string {
 /** 单件装备给对应属性的加成比例（品质基础 + 每级成长，乘槽位系数）。 */
 export function pieceBonus(slot: string, piece: EquipPiece): number {
   const q = qualityDef(piece.quality);
-  return (q.base + q.perLevel * Math.min(piece.level, q.maxLevel)) * slotDef(slot).rate;
+  return (q.base + q.perLevel * Math.min(piece.level, q.maxLevel) + gearTierRatio(piece.quality, piece.ascensionTier)) * slotDef(slot).rate;
 }
 
 /** 套装激活状态：每套穿了几件、2/4 件套是否激活。 */
@@ -119,7 +121,7 @@ export function starterEquip(heroId: string): Record<string, EquipPiece> {
  * 等级原样保留，按等级映射品质（见 config.migrationQualityByLevel），
  * 缺的槽位补绿装；新格式（已是装备对象）原样校验保留。无损、不降战力。
  */
-export function migrateHeroEquip(hero: OwnedHero, preserveEmpty = false): Record<string, EquipPiece> {
+export function migrateHeroEquip(hero: OwnedHero, preserveEmpty = false, preserveAscension = true): Record<string, EquipPiece> {
   const raw = (hero.equip ?? {}) as Record<string, unknown>;
   const setId = starterSetFor(hero.id);
   const out: Record<string, EquipPiece> = {};
@@ -130,7 +132,8 @@ export function migrateHeroEquip(hero: OwnedHero, preserveEmpty = false): Record
       const p = value as EquipPiece;
       if (qualityDef(p.quality) && Number.isInteger(p.level) && setDef(p.setId)) {
         const refinement = restoreRefinement(p.refinement, p.quality, slot.stat);
-        out[slot.id] = { ...(refinement ? { refinement } : {}), level: Math.max(0, Math.min(p.level, qualityDef(p.quality).maxLevel)), quality: p.quality, setId: p.setId, nameIdx: p.nameIdx ?? 0, ...(p.locked === true ? { locked: true } : {}) };
+        const ascensionTier = preserveAscension ? restoreGearTier(p.ascensionTier, p.quality) : undefined;
+        out[slot.id] = { ...(ascensionTier ? { ascensionTier } : {}), ...(refinement ? { refinement } : {}), level: Math.max(0, Math.min(p.level, qualityDef(p.quality).maxLevel)), quality: p.quality, setId: p.setId, nameIdx: p.nameIdx ?? 0, ...(p.locked === true ? { locked: true } : {}) };
         continue;
       }
     }
@@ -141,7 +144,7 @@ export function migrateHeroEquip(hero: OwnedHero, preserveEmpty = false): Record
   return out;
 }
 
-export function restoreEquipmentState(value: unknown): EquipmentState {
+export function restoreEquipmentState(value: unknown, preserveAscension = true): EquipmentState {
   if (!value || typeof value !== 'object') return newEquipmentState();
   const state = value as Partial<EquipmentState>;
   const bag: BagItem[] = [];
@@ -150,8 +153,9 @@ export function restoreEquipmentState(value: unknown): EquipmentState {
     const it = item as BagItem;
     if (!config.slots.some((s) => s.id === it.slot) || !qualityDef(it.quality) || !setDef(it.setId)) continue;
     const refinement = restoreRefinement(it.refinement, it.quality, slotDef(it.slot).stat);
+    const ascensionTier = preserveAscension ? restoreGearTier(it.ascensionTier, it.quality) : undefined;
     bag.push({
-      ...(refinement ? { refinement } : {}),
+      ...(ascensionTier ? { ascensionTier } : {}), ...(refinement ? { refinement } : {}),
       uid: typeof it.uid === 'string' ? it.uid : `eq${bag.length + 1}`,
       slot: it.slot,
       level: Math.max(0, Math.min(Math.floor(it.level ?? 0), qualityDef(it.quality).maxLevel)),

@@ -1,3 +1,5 @@
+import { ascendGear, gearAscensionStatus, GEAR_ASCENSION } from '../src/core/gear-ascension';
+import { ascensionTiers } from '../src/core/gear-ascension-data';
 import { claimSpending, spendingStatus } from '../src/core/spending';
 import { ARENA_SEASON, arenaSeasonStatus, claimArenaSeason } from '../src/core/arena-season';
 import { selectTalent, TALENTS, TALENT_BRANCHES, type TalentBranch } from '../src/core/talents';
@@ -78,6 +80,8 @@ function simTalent(id: string, mode: TalentProbe): TalentBranch {
   const hero = heroDef(id);
   return hero.skill.kind === 'heal' ? 'tech' : ['坦克','猛将'].includes(hero.role) ? 'guard' : 'attack';
 }
+const GEAR_ASCENSION_MODE = process.argv.includes('--gear-ascension-ceiling') ? 'ceiling'
+  : process.argv.includes('--with-gear-ascension') ? 'regular' : process.argv.includes('--gear-ascension-baseline') ? 'baseline' : null;
 const WITH_REFINEMENT = process.argv.includes('--with-refinement');
 const WITH_WEEKEND_DUNGEON = process.argv.includes('--with-weekend-dungeon');
 const WEEKEND_CEILING = process.argv.includes('--weekend-dungeon-ceiling');
@@ -94,7 +98,7 @@ const { players: PLAYERS, days: DAYS, enhancementMinLevel: ENHANCE_AT, enhanceme
 // 估值仅取决于等级和模型配置的装备强化。
 const powerCache = new Map<string, number>();
 function simPower(hero: SaveData['heroes'][string]): number {
-  const key = `${hero.id}:${hero.level}:${hero.talent ?? ""}:${EQUIPMENT.slots.map((slot) => { const piece = hero.equip?.[slot.id]; return piece ? `${piece.quality}${piece.level}${piece.setId}/${piece.refinement?.affix?.stat ?? ''}:${piece.refinement?.affix?.bp ?? 0}` : '-'; }).join(',')}`;
+  const key = `${hero.id}:${hero.level}:${hero.talent ?? ""}:${hero.affinityXp ?? 0}:${EQUIPMENT.slots.map((slot) => { const piece = hero.equip?.[slot.id]; return piece ? `${piece.quality}${piece.level}${piece.setId}/${piece.ascensionTier ?? 0}/${piece.refinement?.affix?.stat ?? ''}:${piece.refinement?.affix?.bp ?? 0}` : '-'; }).join(',')}`;
   const cached = powerCache.get(key);
   if (cached !== undefined) return cached;
   const value = powerOf(hero);
@@ -240,6 +244,7 @@ function simulate(buyMax: boolean) {
   const talentDelta: Record<TalentProbe, number[]> = { role: [], attack: [], guard: [], tech: [] };
   let talentReached = 0;
   let talentSelections = 0;
+  const ascension = { unlocked: 0, users: 0, orange: 0, red: 0, materials: 0, firstDaySum: 0 };
   const refine = { attempts: 0, adopts: 0, max: 0, reached: 0 };
   const weekend = { attempts: 0, wins: 0, skillBooks: 0, shardChoice: 0, artifactShards: 0 };
   let overflowLost = 0, overflowSpent = 0, overflowAtEnd = 0, recycled = 0;
@@ -261,7 +266,8 @@ function simulate(buyMax: boolean) {
     const dropRng = mulberry32((SEED_BASE + p) ^ 0x9e3779b9);
     const refineRng = mulberry32((SEED_BASE + p) ^ 0x267e4011);
     let focus: ReturnType<typeof focusArtifact> = null;
-    const save = newSave(MYSTERY_SCENARIO ? simStart + p : SEVEN_DAY_SCENARIO ? simStart : 0);
+    let usedAscension = false;
+    let save = newSave(MYSTERY_SCENARIO ? simStart + p : SEVEN_DAY_SCENARIO ? simStart : 0);
     let nextStage = 0;
     let seasonEligible = false;
     const signatures = new Set<number>();
@@ -358,6 +364,39 @@ function simulate(buyMax: boolean) {
           }
           // Detect whether this hero produced the single daily roll.
           if (save.equipment.nextRefineId !== refineIdBeforeDay) break;
+        }
+      }
+      if (save.clearedStages.includes(GEAR_ASCENSION.unlockStage) && GEAR_ASCENSION_MODE) {
+        if (GEAR_ASCENSION_MODE === 'ceiling') {
+          for (const hero of Object.values(save.heroes)) for (const piece of Object.values(hero.equip ?? {})) {
+            const max = ascensionTiers(piece.quality).length;
+            if (max) piece.ascensionTier = max;
+          }
+          for (const piece of save.equipment.bag) {
+            const max = ascensionTiers(piece.quality).length;
+            if (max) piece.ascensionTier = max;
+          }
+        } else if (GEAR_ASCENSION_MODE === 'regular') {
+          loop: for (const heroId of bestFormation(save)) {
+            if (!heroId) continue;
+            for (const { id: slot } of EQUIPMENT.slots) {
+              const target = { heroId, slot };
+              const offer = gearAscensionStatus(save, target);
+              if (!offer.quote) continue;
+              const result = ascendGear(save, target, offer.quote, offer.eligibleUids.slice(0, offer.required));
+              if (!result.ok) continue;
+              save = result.save;
+              const quality = save.heroes[heroId].equip![slot].quality;
+              if (quality === 'orange' || quality === 'red') ascension[quality]++;
+              ascension.materials += result.consumedUids.length;
+              if (!usedAscension) {
+                ascension.users++;
+                ascension.firstDaySum += day;
+                usedAscension = true;
+              }
+              break loop;
+            }
+          }
         }
       }
       spend(save, rng, dropRng, now);
@@ -579,6 +618,7 @@ function simulate(buyMax: boolean) {
       for (const tier of status.tiers) if (tier.reached) spendingTiers[tier.amount] = (spendingTiers[tier.amount] ?? 0) + 1;
       if (status.tiers.some(t => t.reached)) spending.participants++;
     }
+    if (save.clearedStages.includes(GEAR_ASCENSION.unlockStage)) ascension.unlocked++;
     if (seasonEligible) arenaSeason.participants++;
     if (save.clearedStages.includes(REFINEMENT.unlockStage)) refine.reached++;
     if (OVERFLOW_SIM) overflowAtEnd += save.staminaReserve;
@@ -611,7 +651,7 @@ function simulate(buyMax: boolean) {
       chapter, medianDay: median(days, PLAYERS), rate: Math.round(days.length / PLAYERS * 100),
     })),
     hasThreeStars, hasFiveStars, castThree, castFive, overflowLost, overflowSpent, overflowAtEnd, recycled,
-    sevenDayEligible, weekend, arenaSeason, spending, endSpend: median(endSpend), spendingTiers, refine, talentReached, talentSelections,
+    sevenDayEligible, weekend, arenaSeason, spending, endSpend: median(endSpend), spendingTiers, refine, ascension, talentReached, talentSelections,
     talentPower: Object.fromEntries(talentModes.map(mode => {
       const sample = talentDelta[mode];
       return [mode, { n: sample.length, median: median(sample)?.toFixed(2), min: sample.length ? Math.min(...sample).toFixed(2) : null, max: sample.length ? Math.max(...sample).toFixed(2) : null }];
@@ -655,6 +695,7 @@ for (const buyMax of [false, true]) {
   if (OVERFLOW_SIM) console.log(` 体力储备（每人平均）：旧版截断损失 ${(r.overflowLost / PLAYERS).toFixed(1)}，动用储备 ${(r.overflowSpent / PLAYERS).toFixed(1)}，期末储备 ${(r.overflowAtEnd / PLAYERS).toFixed(1)}；回收自选碎片合计 ${r.recycled}`);
   if (WITH_WEEKEND_DUNGEON || WEEKEND_CEILING) console.log(` 周常：尝试 ${r.weekend.attempts}，实打或压力发放 ${r.weekend.wins} 箱；书/自选/神兵碎片 ${r.weekend.skillBooks}/${r.weekend.shardChoice}/${r.weekend.artifactShards}`);
   console.log(` 天赋（${TALENT_PROBE ?? '不选基线'}）：开放 ${r.talentReached}/${PLAYERS}，实际选 ${r.talentSelections}；五人同阵战力差% ${JSON.stringify(r.talentPower)}`);
+  if (GEAR_ASCENSION_MODE) console.log(` 升阶（${GEAR_ASCENSION_MODE}）：${JSON.stringify(r.ascension)}`);
   if (WITH_REFINEMENT) console.log(` 洗练：开放 ${r.refine.reached}/${PLAYERS} 人，投入 ${r.refine.attempts} 次/${r.refine.attempts * REFINEMENT.cost.artifactMaterials} 材料/${r.refine.attempts * REFINEMENT.cost.coins} 铜钱；采用 ${r.refine.adopts} 次、满值所选词条 ${r.refine.max} 次。`);
   if (LEADERBOARD_REPORT) for (const [day, boards] of r.boards) console.log(` 江湖榜第 ${day} 天 (名次/玩家/AI中段/AI榜首中位数): ${JSON.stringify(boards)}`);
   if (SEASON_PAIRED) console.log(` 竞技赛季合计：${JSON.stringify(r.arenaSeason)}`);

@@ -103,7 +103,7 @@ export function migrateSave(raw: unknown): SaveData {
         const { talent, affinityXp, ...owned } = hero;
         if (data.version! >= 27 && affinityXp !== undefined && !validAffinityXp(affinityXp)) throw new Error(`武将 ${id} 好感无效`);
         const validTalent = data.version! >= 23 && data.clearedStages?.includes(TALENTS.unlockStage) && isTalentBranch(talent);
-        return [id, { ...owned, star, awakening, equip: migrateHeroEquip({ ...hero, id }, data.version! >= 6),
+        return [id, { ...owned, star, awakening, equip: migrateHeroEquip({ ...hero, id }, data.version! >= 6, data.version! >= 28),
           ...(validTalent ? { talent } : {}), ...(data.version! >= 27 && affinityXp ? { affinityXp } : {}) }];
       }));
       return heroes;
@@ -145,7 +145,7 @@ export function migrateSave(raw: unknown): SaveData {
     // v5 -> v6：招募券/自选碎片/装备背包补默认值；商城状态补齐（累计充值保留）
     tickets: typeof data.tickets === 'number' && data.tickets >= 0 ? Math.floor(data.tickets) : 0,
     shardChoice: typeof data.shardChoice === 'number' && data.shardChoice >= 0 ? Math.floor(data.shardChoice) : 0,
-    equipment: restoreEquipmentState(data.equipment),
+    equipment: restoreEquipmentState(data.equipment, data.version >= 28),
     // v6 -> v7：神兵改锻造获取；旧档按已拥有 SSR 数补偿神兵碎片（宁可多给，可立刻锻造主力专属）
     artifactShards: typeof data.artifactShards === 'number' && data.artifactShards >= 0
       ? Math.floor(data.artifactShards)

@@ -72,7 +72,7 @@ it('v15 旧档沿用原开档日和原进度，已过窗不补发，窗内档不
   const v15 = { ...fulfilled(), version: 15, sevenDay: undefined };
   v15.formationPresetNames = ['推图', '竞技', '讨伐'];
   const save = migrateSave(v15);
-  expect(save.version).toBe(27);
+  expect(save.version).toBe(28);
   expect(save.createdAt).toBe(v15.createdAt);
   expect(save.stageStars).toEqual(v15.stageStars);
   expect(save.formationPresetNames).toEqual(v15.formationPresetNames);

@@ -42,7 +42,7 @@ export interface StageDef {
   firstClear: { coins: number; ingots: number };
 }
 
-export const SAVE_VERSION = 27;
+export const SAVE_VERSION = 28;
 
 export interface SaveData {
   version: number;
