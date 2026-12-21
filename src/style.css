@@ -771,3 +771,11 @@ h2{letter-spacing:3px}
 .place-status{max-width:80px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .scene-hero-plate{bottom:164px}
 .scene-hero-name{font-size:27px}
+
+/* v1.8.0 怒气条（#105） */
+.ragebar{height:5px;background:#000;border:1px solid #6b4a1e;border-radius:99px;overflow:hidden;margin:2px 0}
+.ragebar i{display:block;height:100%;background:linear-gradient(90deg,#c96a1b,#f2a541);transition:width .35s}
+.ragebar.full{border-color:var(--gold);box-shadow:0 0 8px #e8c34a99}
+.ragebar.full i{background:linear-gradient(90deg,#f2a541,#ffe08a)}
+.rage-num{font-size:10px;color:#c98d4b;line-height:1.2}
+.rage-num.full{color:var(--gold);font-weight:800}

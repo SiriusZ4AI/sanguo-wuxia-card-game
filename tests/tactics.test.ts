@@ -23,7 +23,7 @@ function replay(killMember = false) {
   return runBattle(player, enemy, mulberry32(77));
 }
 
-it('含合击独立事件，同种子战报一致并保留原技能节奏', () => {
+it('含合击独立事件，同种子战报一致，合击保持原冷却节奏', () => {
   const result = replay();
   expect(result.events).toEqual(replay().events);
   const combos = result.events.filter((e) => e.kind === 'combo');

@@ -16,7 +16,7 @@ const arena = ARENA.tiers.flatMap(tier => tier.opponents.map(opponent => {
   const level = Math.round(enemy.reduce((sum, unit) => sum + unit.level, 0) / enemy.length);
   const results = formations.flatMap(ids => [-12, -6, 0, 6, 12].flatMap(offset => {
     const player = ids.map((id, slot) => makeCombatant(id, Math.max(1, level + offset), 'player', slot, 5));
-    return Array.from({ length: 24 }, (_, seed) => runBattle(player, enemy, mulberry32(7700 + seed)).win);
+    return Array.from({ length: 24 }, (_, seed) => runBattle(player.map(unit => ({ ...unit })), enemy.map(unit => ({ ...unit })), mulberry32(7700 + seed)).win);
   }));
   return { id: opponent.id, wins: results.filter(Boolean).length, total: results.length };
 }));

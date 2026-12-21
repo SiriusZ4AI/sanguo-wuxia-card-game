@@ -4,7 +4,13 @@
     "critRate": 0.15,
     "damageVariance": 0.1,
     "maxRounds": 30,
-    "skillEveryRounds": 3
+    "skillEveryRounds": 3,
+    "rage": {
+      "initial": 0,
+      "threshold": 100,
+      "normalGain": 50,
+      "hitGain": 5
+    }
   },
   "levelGrowthPerLevel": 0.11,
   "levelUpCostBase": 140,

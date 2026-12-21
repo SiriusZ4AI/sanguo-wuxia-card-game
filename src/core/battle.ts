@@ -34,6 +34,14 @@ borrowedFrom?: string; // Offline expedition guest, never a combo member.
 star?: number; // Explicitly starred units only; campaign mobs and bosses have no signature tier.
 }
 
+export interface RageChange {
+side: Combatant['side'];
+slot: number;
+before: number;
+after: number;
+reason: 'normal' | 'hit' | 'cast';
+}
+
 export interface BattleEvent {
 round: number;
 actorId: string;
@@ -44,12 +52,14 @@ skillName?: string;
 kind?: 'combo';
 comboId?: string;
 comboMembers?: string[];
+rageChanges?: RageChange[];
 signature?: { tier: Exclude<SignatureTier, 0>; effects: { kind: 'splash' | 'slow' | 'guard' | 'cleanse'; slots: number[] }[] };
 hits: { targetId: string; targetSide: 'player' | 'enemy'; targetSlot: number; amount: number; crit: boolean; heal: boolean; hpAfter: number; maxHp: number}[];
 text: string;
 }
 
 export interface BattleResult {
+rage?: { initial: number; threshold: number };
 win: boolean;
 rounds: number;
 events: BattleEvent[];
@@ -269,15 +279,44 @@ function applyCombo(team: Combatant[], foes: Combatant[], round: number, state: 
   return null;
 }
 
-/**
-* 自动战斗。种子随机：同阵容同种子结果一致。
-* 每 skillEveryRounds 回合释放一次技能，其余回合普攻；医师普攻治疗血量最低队友。
-*/
-export interface BattleOptions { signatureSkills?: boolean }
+export const BATTLE_RAGE = BALANCE.battle.rage;
+
+export interface BattleOptions {
+  signatureSkills?: boolean;
+  /** Baseline for controlled simulations and tests of independent battle mechanics. */
+  skillTiming?: 'rounds';
+}
+
+/** Seeded battle. A unit at full rage casts on its own next action. */
 
 export function runBattle(player: Combatant[], enemy: Combatant[], rng: Rng, options: BattleOptions = {}): BattleResult {
 const events: BattleEvent[] = [];
 const all = [...player,...enemy];
+const rage = options.skillTiming === 'rounds' ? null : new Map(all.map(unit => [unit, BATTLE_RAGE.initial]));
+const bySlot = new Map(all.map(unit => [unit.side + ':' + unit.slot, unit]));
+const emit = (event: BattleEvent, actor: Combatant) => {
+  if (rage) {
+    const changes: RageChange[] = [];
+    const change = (unit: Combatant, amount: number, reason: RageChange['reason']) => {
+      const before = rage.get(unit)!;
+      const after = Math.min(BATTLE_RAGE.threshold, Math.max(0, before + amount));
+      if (before === after) return;
+      rage.set(unit, after);
+      changes.push({ side: unit.side, slot: unit.slot, before, after, reason });
+    };
+    change(actor, event.skill ? -BATTLE_RAGE.threshold : BATTLE_RAGE.normalGain, event.skill ? 'cast' : 'normal');
+    const seen = new Set<Combatant>();
+    for (const hit of event.hits) {
+      if (hit.heal || hit.amount <= 0 || hit.hpAfter <= 0 || hit.targetSide === actor.side) continue;
+      const target = bySlot.get(hit.targetSide + ':' + hit.targetSlot);
+      if (!target || seen.has(target)) continue;
+      seen.add(target);
+      change(target, BATTLE_RAGE.hitGain, 'hit');
+    }
+    if (changes.length) event.rageChanges = changes;
+  }
+  events.push(event);
+};
 const tactics: TacticsState = { comboAt: new Map(), sideAt: new Map(), guard: new Map(), slow: new Map() };
 let round = 0;
 while (round < BALANCE.battle.maxRounds && alive(player).length && alive(enemy).length) {
@@ -289,18 +328,18 @@ if (actor.hp <= 0) continue;
 const allies = actor.side === 'player'? player: enemy;
 const foes = actor.side === 'player'? enemy: player;
 if (!alive(foes).length) break;
-const useSkill = round % BALANCE.battle.skillEveryRounds === 0;
+const useSkill = rage ? rage.get(actor)! >= BATTLE_RAGE.threshold : round % BALANCE.battle.skillEveryRounds === 0;
 if (useSkill) {
-  events.push(castSkill(actor, allies, foes, round, tactics, rng, options.signatureSkills !== false));
+  emit(castSkill(actor, allies, foes, round, tactics, rng, options.signatureSkills !== false), actor);
 } else if (actor.role === '医师') {
 const t = lowestHp(allies);
 const amount = Math.round(actor.atk * 0.9);
 t.hp = Math.min(t.maxHp, t.hp + amount);
-events.push({ round, actorId: actor.id, actorSide: actor.side, actorSlot: actor.slot, skill: false, hits: [{ targetId: t.id, targetSide: t.side, targetSlot: t.slot, amount, crit: false, heal: true, hpAfter: t.hp, maxHp: t.maxHp}], text: `${actor.name} 为 ${t.name} 疗伤 +${amount}`});
+emit({ round, actorId: actor.id, actorSide: actor.side, actorSlot: actor.slot, skill: false, hits: [{ targetId: t.id, targetSide: t.side, targetSlot: t.slot, amount, crit: false, heal: true, hpAfter: t.hp, maxHp: t.maxHp}], text: `${actor.name} 为 ${t.name} 疗伤 +${amount}`}, actor);
 } else {
 const t = normalTarget(actor, foes, rng);
 const hit = dealDamage(actor, t, 1, rng, 1 - modifier(tactics.guard, t, round));
-events.push({ round, actorId: actor.id, actorSide: actor.side, actorSlot: actor.slot, skill: false, hits: [hit], text: `${actor.name} 攻击 ${t.name}，-${hit.amount}${hit.crit? '（暴击）': ''}${hit.hpAfter === 0? `，${t.name} 倒下`: ''}`});
+emit({ round, actorId: actor.id, actorSide: actor.side, actorSlot: actor.slot, skill: false, hits: [hit], text: `${actor.name} 攻击 ${t.name}，-${hit.amount}${hit.crit? '（暴击）': ''}${hit.hpAfter === 0? `，${t.name} 倒下`: ''}`}, actor);
 }
 }
 // 合击是回合末独立事件，不替换普通技能、不消耗更多随机数。
@@ -309,5 +348,6 @@ for (const side of new Set(order.map((unit) => unit.side))) {
   if (combo) events.push(combo);
 }
 }
-return { win: alive(enemy).length === 0 && alive(player).length > 0, rounds: round, events, playerTeam: player, enemyTeam: enemy};
+return { win: alive(enemy).length === 0 && alive(player).length > 0, rounds: round, events, playerTeam: player, enemyTeam: enemy,
+  ...(rage ? { rage: { initial: BATTLE_RAGE.initial, threshold: BATTLE_RAGE.threshold } } : {})};
 }

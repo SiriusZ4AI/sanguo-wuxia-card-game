@@ -1,6 +1,12 @@
 # STATUS
 
-最后更新：2026-12-21（Muse，v1.7.9 界面质变：大厅场景化 #103 + 品质色语言 #104）
+最后更新：2026-12-21（Muse，v1.8.0 怒气系统 #98 + 战斗演出 #105）
+
+## v1.8.0 怒气系统 + 战斗演出（2026-12-21，集成 Dot PR #107，Issue #98/#105，存档仍 v32）
+- #98（Dot core `rageChanges`/`result.rage` + config/balance.json `battle.rage` + docs/battle-rage.md）：技能由怒气决定替代固定 3 回合——0 起步、普攻/普疗 +50、存活受击 +5（每次行动至多充能一次、暴击不翻倍、溅射分格）、满 100 在自己下一次行动释放并清零；敌我/Boss/竞技 AI/历练借将同规则，治疗技能耗怒，合击不增不耗；`skillTiming:'rounds'` 仅供旧对照。不改伤害/奖励表与存档。附带勘误 #97 竞技审计（逐场复制阵容，固定回合基线 2735/4320，原 3670 不作数，STATUS v1.7.8 条已指向勘误）。
+- Muse UI #105：战斗画面每人血条下怒气条（橙条+数值，满怒金光边框+「怒满 · 下次放技能」），按 side+slot 依序应用已展示事件 `rageChanges.after`（跳过/播完一致，旧战报无 rage 不显示）；技能横幅保留、合击横幅独立；武将详情技能文案与布阵页规则卡同步怒气口径。更新日志已加 v1.8.0。
+- 验证：232 测试全过（新增 rage 4），build 过；sim（mystery-shop+battle-pass+seven-day+stage-stars+paired-economy）买满六章 17 天/56%、零氪首章 1 天，与 Dot 对照一致；审计脚本竞技 2737/4320 与 Dot 一致。390×844 实拍 1-1：第 1 回合后赵云怒满（普动 50+受击充能）、曹仁 65/袁绍 50/小乔张飞 55，跳过后条值落定、胜负结算正常，零控制台错误。
+- Dot 下一队列：#99 B4 稀有度成长率分档 + 突破成本结构，之后 #100–#102 按序；Muse UI 侧 #103/#104/#105 已收官，下一批待定（P1 神兵图鉴/战力构成明细）。
 
 ## v1.7.9 界面质变：大厅场景化 + 品质色语言（2026-12-21，Muse UI，Issue #103/#104，存档仍 v32）
 - 背景：Sirius 试玩后期待界面质变，借鉴审计 B2/B3 先行（不等 Dot #98 怒气）。只动 UI 侧（src/main.ts、src/style.css、public/assets/scene/lobby-bg.b64.txt），不碰战斗/数值 core 与 config。
@@ -12,7 +18,7 @@
 ## v1.7.8 五星技能形态（2026-12-21，集成 Dot PR #106，Issue #97，存档仍 v32）
 - #97（Dot core `signatureSplashShares` + `docs/signature-evolution.md` + 审计脚本 `tools/signature-evolution-audit.ts`，不改碎片/存档/星级倍率）：单体/前排/后排共 22 位五星把原 22% 溅射分给至多两名未命中敌人（两人各 11%，只剩一名额外目标仍给满 22%，主击不变）；全敌/群疗维持原五星控制/护援不叠层。`signatureSkillStatus` 新增 `current/next` 形态名+说明（原始形态/追击补刀/双锋追击等），旧 tiers 保留；竞技带星 AI 敌我同规则，普通敌人/Boss 不开启。
 - Muse UI：武将详情技能卡改「当前形态「名」（星档）+ 下一形态预告/已是最终形态」；升 3/5 星演出报形态名+说明。战斗演出沿用 hits 结算，splash effects 两格不二次扣血。
-- 验证：228 测试全过，build 过；sim（mystery-shop+battle-pass+seven-day+stage-stars+paired-economy）买满六章 17 天/56%、零氪首章 1 天，--signature-star-stress 买满 14 天/87%，与 Dot 对照一致；审计脚本竞技 3670/4320 胜局、七日 Boss 计分与 Dot 一致。390×844 实拍四星赵云当前「追击补刀」+五星「双锋追击」预告（还差 1 星）、五星当前「双锋追击」+已是最终形态，零控制台错误。更新日志已加 v1.7.8。
+- 验证：228 测试全过，build 过；sim（mystery-shop+battle-pass+seven-day+stage-stars+paired-economy）买满六章 17 天/56%、零氪首章 1 天，--signature-star-stress 买满 14 天/87%，与 Dot 对照一致；审计脚本竞技胜局原报 3670/4320 已勘误（脚本复用被扣血阵容，逐场复制后固定回合基线 2735/4320，见 docs/battle-rage.md）、七日 Boss 计分与 Dot 一致。390×844 实拍四星赵云当前「追击补刀」+五星「双锋追击」预告（还差 1 星）、五星当前「双锋追击」+已是最终形态，零控制台错误。更新日志已加 v1.7.8。
 - Dot 下一队列：#98 B1 P0 怒气系统（技能由怒气决定，替代固定 3 回合），之后 #99–#102 按序；Muse UI 侧 #103 B2 大厅场景化、#104 B3 品质色语言、#105 B8 战斗演出（等 #98）。
 
 ## 借鉴审计（2026-12-21，Sirius 批准，docs/BENCHMARK-FKNSG2.md）

@@ -8,7 +8,7 @@ const skillRound = BALANCE.battle.skillEveryRounds;
 const fighter = (id: string, side: Combatant['side'], slot: number, star?: number, speed = 50) =>
   ({ ...makeCombatant(id, 10, side, slot, star), atk: 100, def: 0, hp: 10000, maxHp: 10000, speed });
 const skillIn = (player: Combatant[], enemy: Combatant[], id: string, signatureSkills = true) =>
-  runBattle(player, enemy, () => 0.5, { signatureSkills }).events
+  runBattle(player, enemy, () => 0.5, { signatureSkills, skillTiming: 'rounds' }).events
     .find(e => e.round === skillRound && e.actorId === id && e.skill && !e.kind)!;
 const enemyLine = () => ['caoren','xuchu','zhugeliang','huangzhong'].map((id, i) => fighter(id, 'enemy', i));
 const slots = (kind: string, event: ReturnType<typeof skillIn>) => event.signature?.effects.find(e => e.kind === kind)?.slots;
@@ -61,7 +61,7 @@ describe('专属技能质变', () => {
       const enemies = enemyLine();
       enemies[2].speed = 99;
       enemies[3].speed = 97;
-      return runBattle(allies, enemies, () => 0.5).events;
+      return runBattle(allies, enemies, () => 0.5, { skillTiming: 'rounds' }).events;
     };
     const third = cast(3), fifth = cast(5);
     const event = (events: typeof third) => events.find(e => e.actorId === 'caocao' && e.round === skillRound && e.skill)!;
@@ -77,7 +77,7 @@ describe('专属技能质变', () => {
     const cast = (star: number) => runBattle(
       [fighter('ningchuan', 'player', 0, star, 90), fighter('guchangfeng', 'player', 1, 0, 95)],
       [fighter('caocao', 'enemy', 0, 3, 100), fighter('weiyan', 'enemy', 1, 0, 80)],
-      () => 0.5);
+      () => 0.5, { skillTiming: 'rounds' });
     const third = cast(3).events, fifth = cast(5).events;
     const spell = fifth.find(e => e.round === skillRound && e.actorId === 'ningchuan')!;
     expect(slots('cleanse', spell)).toEqual([1]);

@@ -61,7 +61,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.7.9';
+export const GAME_VERSION = '1.8.0';
 let vibrateOn = localStorage.getItem('sanguo-vibrate') !== '0';
 function buzz(pattern: number | number[]) {
   if (vibrateOn && 'vibrate' in navigator) { try { navigator.vibrate(pattern); } catch { /* 不支持则忽略 */ } }
@@ -1329,7 +1329,7 @@ return `${viewRecruitPlace()}${!recruitPlace && returnStageId ? (() => { const s
 }).join('') || '<div class="muted">尚未上阵</div>'}
 <div class="muted">套装加成战斗中真实生效；在武将详情里一键穿戴最强/强化装备。</div></div>
 <h2>兵种与合击</h2>
-<div class="card"><div class="muted">兵种克制：骑兵克弓兵、弓兵克步兵、步兵克骑兵，克制方伤害 +12%（与阵营克制叠加，敌我同规则）。谋士/医师不参与克制。合击第 2–3 回合起自动释放（各组不同），同组冷却 5 回合。</div>
+<div class="card"><div class="muted">兵种克制：骑兵克弓兵、弓兵克步兵、步兵克骑兵，克制方伤害 +12%（与阵营克制叠加，敌我同规则）。谋士/医师不参与克制。技能由怒气决定：普攻/普疗 +50、存活受击 +5，满 100 在自己下一次行动释放并清零（被集火的前排可能第 2 回合先放，没挨打的后排第 3 回合放）；合击独立冷却、不增不耗怒气，第 2–3 回合起自动释放（各组不同），同组冷却 5 回合。</div>
 <div style="margin-top:6px">${previewTroops(save.formation).map((x) => `<span class="badge">${esc(heroDef(x.id).name)} · ${x.troop ?? '—'}</span>`).join('') || '<span class="muted">尚未上阵</span>'}</div></div>
 ${previewCombos(save.formation).slice().sort((a, b) => Number(b.ready) - Number(a.ready) || b.members.length - a.members.length).map((c) => `<div class="stage"><div class="grow"><div class="nm">合击「${c.name}」${c.ready ? '<span style="color:var(--gold)"> 已就绪</span>' : ''}</div>
 <div class="muted">${c.tag} ${c.members.map((id) => heroDef(id).name).join('、') || '无成员上阵'}（${c.members.length}/${c.minMembers}）· 战斗中第 ${c.firstRound} 回合起自动释放，冷却 ${c.cooldown} 回合</div></div></div>`).join('')}
@@ -1978,6 +1978,7 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
+<b>v1.8.0 怒气系统 · 战斗演出</b>：接借鉴审计 B1/B8（Dot PR #107 + Muse #105）——技能不再固定第 3 回合全场齐放，改由怒气决定：每人 0 起步、普攻/医师普疗 +50、存活受击 +5（每次行动至多充能一次，暴击不翻倍、合击不增不耗），满 100 在自己下一次行动释放技能并清零；被集火的慢前排有机会第 2 回合抢先放，没挨打的后排仍第 3 回合放。敌我、竞技 AI、Boss、历练借将同规则，治疗技能同样耗怒。战斗画面每人血条下新增怒气条（橙条渐满、满怒金光+「怒满」标，跳过与播完条值一致），技能释放横幅保留、合击横幅独立。伤害/奖励表与存档不变。<br/>
 <b>v1.7.9 界面质变 · 大厅场景化 + 品质色语言</b>：接借鉴审计 B2/B3（#103/#104）——大厅不再是卡片列表：全屏国风江湖夜景场景（自制生图）+ 麾下最强武将大立绘主视觉占屏，推图/招募/武将/布阵/战役/行囊/日常/商城改成场景两侧的地点招牌（城门/酒馆/演武场/点将台/擂台/驿站/茶棚/市集），主公信息、今日待办横幅与主 CTA 融入场景；功能、红点与首章单 CTA 口径不变，江湖新事在场景下方。主线章节改地图节点构成：关卡沿道路左右交替、节点徽记标关号/已通，下一关金边脉冲。品质色全游戏统一一套阶梯（绿&lt;蓝&lt;紫&lt;橙&lt;红&lt;金）：武将 R=蓝、SR=紫（不再银紫两说）、SSR=金，装备绿蓝紫橙红、神兵凡蓝/灵紫/仙橙/神金，材料/碎片/技能同阶梯——边框色+同色深底+名字色三件套贯穿武将卡、装备槽、行囊格子与技能卡，顶级品质（红装/SSR/神品）加光晕流光装饰层；行囊格子改品质底色+切角，装备格右上标强化等级，碎片有斜角标与整件区分。只改呈现，数值与存档不变。<br/>
 <b>v1.7.8 五星技能形态</b>：接专属技能质变（Dot PR #106）——单体/前排/后排共 22 位武将的五星形态把三星的溅射从一名扩到至多两名，但共用原来那一份 22% 预算（两人各 11%、只剩一名额外目标时仍给满 22%，主击与星级倍率不变，不叠第二层倍率）；全敌与群疗维持原有五星控制/护援，不再叠群伤群疗。武将详情技能卡改为「当前形态 + 下一形态预告」（含形态名，如赵云「双锋追击」），升到 3/5 星的演出同步报形态名。竞技带星 AI 敌我同规则，普通敌人与 Boss 不开启。碎片与存档不变。<br/>
 <b>v1.7.7 首章只置顶一个目标</b>：接审计修复 5（Dot PR #96）——第一章未通时大厅首屏只给一个高强调动作：有替补先补齐上阵；否则只有现成免费铜钱奖励恰好补齐一次上阵武将升级时才置顶去领（明示来源与给谁升级，不自动领、不自动升级）；体力不足只定位关卡说明恢复、不推购买；其余直接回当前关/首败原关，章节宝箱等可领奖励不拦路。首章期间大厅与底栏的聚合红点退下（具体领取处的状态与一键领取照旧，不吞奖），通关 1-8 或老档已有后章进度立刻恢复原大厅与红点。存档版本不变。<br/>
@@ -2302,7 +2303,7 @@ return `<div class="detail-page">
 <div class="grow"><div style="font-size:20px;font-weight:800" class="${awakeningRank(owned) >= MAX_AWAKENING ? 'nm-gold' : ''}">${esc(d.name)} <span class="badge">${d.faction}</span><span class="badge">${d.rarity}</span><span class="badge">${d.role}</span>${awakeningRank(owned) >= 1 ? '<span class="badge awk-badge-inline">觉醒立绘已解锁</span>' : ''}</div>
 <div class="muted">Lv.${owned.level}/${BALANCE.maxLevel} · ${'★'.repeat(starOf(owned))}${'☆'.repeat(MAX_STAR - starOf(owned))} · 战力 ${fmt(heroPower(owned))} · 碎片 ${owned.shards}<br/>
 攻击 ${s.atk} · 生命 ${s.hp} · 防御 ${s.def} · 速度 ${s.speed}<br/>
-技能「${esc(d.skill.name)}」${d.skill.kind === 'heal' ? '治疗' : '伤害'} ×${d.skill.multiplier} · ${d.skill.target === 'all' ? '全体' : d.skill.target === 'front' ? '前排' : d.skill.target === 'back' ? '后排' : '单体'}（每 3 回合释放）${d.tags.length ? `<br/>${d.tags.map(esc).join(' · ')}` : ''}${maxed ? '' : `<br/>升到 Lv.${owned.level + 1}：攻击 ${applyStats(statsAt(id, owned.level + 1, starOf(owned), owned.equip, owned.talent, owned.affinityXp), owned).atk} · 生命 ${applyStats(statsAt(id, owned.level + 1, starOf(owned), owned.equip, owned.talent, owned.affinityXp), owned).hp}`}</div></div></div>
+技能「${esc(d.skill.name)}」${d.skill.kind === 'heal' ? '治疗' : '伤害'} ×${d.skill.multiplier} · ${d.skill.target === 'all' ? '全体' : d.skill.target === 'front' ? '前排' : d.skill.target === 'back' ? '后排' : '单体'}（怒气满 100 释放：普动 +50、存活受击 +5）${d.tags.length ? `<br/>${d.tags.map(esc).join(' · ')}` : ''}${maxed ? '' : `<br/>升到 Lv.${owned.level + 1}：攻击 ${applyStats(statsAt(id, owned.level + 1, starOf(owned), owned.equip, owned.talent, owned.affinityXp), owned).atk} · 生命 ${applyStats(statsAt(id, owned.level + 1, starOf(owned), owned.equip, owned.talent, owned.affinityXp), owned).hp}`}</div></div></div>
 ${(() => { const myBonds = BONDS.filter((b) => d.tags.includes(b.tag)); return myBonds.length ? `<h2>缘分</h2>${myBonds.map((b) => { const prog = bondProgress(save.formation).find((x) => x.id === b.id)!; const mates = HEROES.filter((h) => h.tags.includes(b.tag) && h.id !== id).map((h) => `${esc(h.name)}${save.heroes[h.id] ? '' : '（未拥有）'}`).join('、'); return `<div class="stage"><div class="grow"><div class="nm">${b.name} ${prog.active ? '<span style="color:var(--gold)">已激活</span>' : `<span class="muted">上阵 ${prog.members.length}/${b.minMembers}</span>`}</div><div class="muted">同缘：${mates} · ${Object.entries(b.bonus).map(([k, v]) => `${k === 'atk' ? '攻击' : k === 'hp' ? '生命' : '防御'} +${Math.round((v ?? 0) * 100)}%`).join(' ')}</div></div></div>`; }).join('')}` : ''; })()}
 <div class="row wrap" style="margin-top:16px">
 <button class="btn" data-action="levelup" data-id="1" ${maxed || save.coins < cost1? 'disabled': ''}>${maxed? '已满级': `升 1 级 ${curIcon('coin',14)}${fmt(cost1)}`}</button>
@@ -2555,12 +2556,16 @@ function viewBattle(): string {
   const bv = battleView!;
   const hp = new Map<string, number>();
   for (const c of [...bv.result.playerTeam, ...bv.result.enemyTeam]) hp.set(`${c.side}-${c.slot}`, c.maxHp);
+  const rageMax = bv.result.rage?.threshold ?? 100;
+  const rage = new Map<string, number>();
+  if (bv.result.rage) for (const c of [...bv.result.playerTeam, ...bv.result.enemyTeam]) rage.set(`${c.side}-${c.slot}`, bv.result.rage.initial);
   let acting = '';
   let lastEvent = bv.step > 0 ? bv.result.events[bv.step - 1] : null;
   for (let i = 0; i < bv.step; i++) {
     const ev = bv.result.events[i];
     acting = `${ev.actorSide}-${ev.actorSlot}`;
     for (const h of ev.hits) hp.set(`${h.targetSide}-${h.targetSlot}`, h.hpAfter);
+    for (const r of ev.rageChanges ?? []) rage.set(`${r.side}-${r.slot}`, r.after);
   }
   const hitMap = new Map<string, { amount: number; crit: boolean; heal: boolean }>();
   if (lastEvent && bv.step < bv.result.events.length + 1) {
@@ -2582,6 +2587,7 @@ function viewBattle(): string {
         <div class="face ${d ? `f-${d.faction} r-${d.rarity}` : 'boss-fighter'}">${face}${hit && !done ? `<span class="float-num ${hit.heal ? 'heal' : ''} ${hit.crit ? 'crit' : ''}">${hit.heal ? '+' : '-'}${hit.amount}${hit.crit ? ' 暴击' : ''}</span>` : ''}</div>
         <div>${esc(c.name)} Lv.${c.level}</div>
         <div class="hpbar ${c.side === 'enemy' ? 'enemy' : ''}"><i style="width:${Math.max(0, (cur / c.maxHp) * 100)}%"></i></div>
+        ${bv.result.rage ? (() => { const rv = rage.get(`${c.side}-${c.slot}`) ?? 0; const full = rv >= rageMax && cur > 0; return `<div class="ragebar ${full ? 'full' : ''}" title="怒气 ${rv}/${rageMax}${full ? ' · 下次放技能' : ''}"><i style="width:${Math.min(100, (rv / rageMax) * 100)}%"></i></div><div class="rage-num ${full ? 'full' : ''}">${full ? '怒满 · 下次放技能' : `怒气 ${rv}`}</div>`; })() : ''}
         <div class="muted">${fmt(cur)}/${fmt(c.maxHp)}</div></div>`;
     }).join('')}</div>`;
   const logHtml = bv.result.events.slice(0, bv.step).map((ev) =>
