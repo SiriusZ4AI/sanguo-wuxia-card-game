@@ -53,7 +53,7 @@ import { firstChapterFocus } from './core/first-chapter-focus';
 import { isTalentBranch, resetTalent, selectTalent, talentOption, talentStatus, type TalentBranch } from './core/talents';
 import type { StatKey } from './core/equipment';
 import { awardStageLoot } from './core/loot';
-import { chapterStarProgress, claimChapterStarChest, getStageStars, recordStageStars, stageStarRoundLimit } from './core/stage-stars';
+import { chapterStarProgress, claimChapterStarChest, getStageStars, recordStageStars, stageStarGoal, stageStarReview, stageSweepReward, THREE_STAR_SWEEP_COPPER_PCT } from './core/stage-stars';
 import { actionRng, mulberry32, type Rng } from './core/rng';
 import { SAVE_KEY, exportSaveCode, importSaveCode, migrateSave, newSave} from './core/save';
 import type { SaveData, StageDef} from './core/types';
@@ -1123,6 +1123,7 @@ let html = `<div class="card row"><div class="grow"><div style="font-size:17px;f
 <div class="muted">${save.formation.filter(Boolean).length}/5 人上阵 · 已通关 ${save.clearedStages.length}/${STAGES.length} 关</div></div>
 <button class="btn ghost small" data-action="goto" data-id="heroes:formation">布阵</button></div>`;
 if (part === 'main') {
+const sweepVip = vipLevel(save).perks.sweepBonusPct;
 let lastChapter = 0;
 let nodeIdx = 0;
 for (const stage of STAGES) {
@@ -1134,7 +1135,7 @@ if (stage.chapter!== lastChapter) {
   const nextChest = prog.chests.find((c) => !c.claimed && !c.claimable);
   html += `<h2>${esc(stage.chapterName)} <span class="chapter-star-count">${prog.stars}/${prog.maxStars} 星</span></h2>
   <div class="card chapter-stars"><div class="star-bar"><i style="width:${Math.round(prog.stars / prog.maxStars * 100)}%"></i></div>
-  <div class="muted" style="margin:6px 0">三星条件：通关 · 无人倒下 · 回合达标（本章 ≤${stageStarRoundLimit(stage.id)} 回合）。扫荡不改星，实战再战可补星。${nextChest ? `距下一箱还差 ${nextChest.stars - prog.stars} 星。` : prog.chests.every((c) => c.claimed) ? '本章宝箱已全部领取。' : ''}</div>
+  <div class="muted" style="margin:6px 0">三星条件：通关 · 无人倒下 · 达成各关目标。已通即可扫荡，三星额外 +${THREE_STAR_SWEEP_COPPER_PCT}% 基础扫荡铜钱；实战再战可补星。${nextChest ? `距下一箱还差 ${nextChest.stars - prog.stars} 星。` : prog.chests.every((c) => c.claimed) ? '本章宝箱已全部领取。' : ''}</div>
   <div class="chest-row">${prog.chests.map((c) => `<button class="chest-btn${c.claimable ? ' claimable' : ''}" data-action="claim-chapter-chest" data-id="${stage.chapter}:${c.id}" ${c.claimable ? '' : 'disabled'}>
     <span class="chest-stars">${c.stars} 星宝箱</span><span class="muted">${rewardText(c.reward)}</span>
     <span class="chest-state">${c.claimed ? '已领取' : c.claimable ? '点击领取' : `还差 ${c.stars - prog.stars} 星`}</span></button>`).join('')}</div></div><div class="chapter-map">`;
@@ -1143,10 +1144,12 @@ const cleared = save.clearedStages.includes(stage.id);
 const unlocked = stageUnlocked(stage);
 const foes = stage.enemies.map((id) => heroDef(id).name).join('、');
 const isNext = unlocked && !cleared;
+const starGoal = stageStarGoal(stage.id)!;
+const sweepQuote = cleared ? stageSweepReward(save, stage.id, sweepVip) : null;
 html += `<div class="stage map-node ${nodeIdx % 2 ? 'map-r' : 'map-l'} ${unlocked? '': 'locked'} ${cleared ? 'map-done' : ''} ${isNext ? 'map-next' : ''}" id="stage-${stage.id}">
 <span class="map-pin">${cleared ? '✓' : stage.name.split('-')[1] ?? ''}</span>
 <div class="grow"><div class="nm">${stage.name} ${cleared ? starRow(getStageStars(save, stage.id)) : unlocked ? '' : '<svg class="lock-ic" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'}</div>
-<div class="muted">敌军 Lv.${stage.enemyLevel}：${esc(foes)}<br/>奖励 铜钱 ${fmt(stage.rewards.coins)} · 元宝 ${stage.rewards.ingots}${cleared? '': ` · 首通额外 元宝 ${stage.firstClear.ingots}`}${cleared && getStageStars(save, stage.id) < 3 ? `<br/>补星：实战再战，无人倒下且 ≤${stageStarRoundLimit(stage.id)} 回合拿满三星` : ''}</div></div>
+<div class="muted">敌军 Lv.${stage.enemyLevel}：${esc(foes)}<br/>奖励 铜钱 ${fmt(stage.rewards.coins)} · 元宝 ${stage.rewards.ingots}${cleared ? '' : ` · 首通额外 铜钱 ${fmt(stage.firstClear.coins)} · 元宝 ${stage.firstClear.ingots}`}${unlocked ? `<br/>三星：无人倒下 · ${starGoal.text}` : ''}${sweepQuote?.starCopper ? `<br/>三星扫荡每次额外铜钱 +${fmt(sweepQuote.starCopper)}` : ''}</div></div>
 <div class="row" style="flex-direction:column;gap:6px"><button class="btn small" data-action="challenge" data-id="${stage.id}" ${unlocked ? '' : 'disabled'}>${cleared ? '再战' : '出战'} ${curIcon('stamina',14)}${DAILY.stamina.stageCost}</button>${cleared ? `<button class="btn ghost small" data-action="sweep" data-id="${stage.id}">扫荡 ${curIcon('stamina',14)}${DAILY.stamina.sweepCost}</button><button class="btn ghost small" data-action="sweep10" data-id="${stage.id}">扫荡×10</button>` : ''}</div></div>`;
 nodeIdx++;
 }
@@ -2683,12 +2686,9 @@ function challenge(stage: StageDef) {
     const stars = recordStageStars(save, stage.id, result);
     const { drop, aShards } = awardStageLoot(save, stage.chapter, first, lootRng);
     dropUid = drop?.uid;
-    const limit = stageStarRoundLimit(stage.id) ?? 0;
-    const casualty = result.playerTeam.some((u) => u.hp <= 0)
-      || result.events.some((e) => e.hits.some((h) => h.targetSide === 'player' && !h.heal && h.hpAfter === 0));
-    const miss = [casualty ? '有人倒下' : '', result.rounds > limit ? `用了 ${result.rounds} 回合（三星需 ≤${limit}）` : ''].filter(Boolean).join('、');
+    const miss = stageStarReview(stage.id, result).missing.join('、');
     const chestReady = chapterStarProgress(save, stage.chapter).chests.some((c) => c.claimable);
-    return `${first ? '首通！' : ''}本场 ${stars.earned} 星${stars.best > stars.previous && !first ? '（新纪录）' : ''}${miss ? `，差一星：${miss}` : '，三星达成'}${chestReady ? ' · 本章宝箱可领（下方就地领）' : ''}<br/>获得 铜钱 +${fmt(coins)} · 元宝 +${ingots}${aShards ? ` · 神兵碎片 +${aShards}` : ''}${drop ? ` · 掉落装备「${pieceName(drop.slot, drop)}」(${qualityDef(drop.quality).name}装，进背包)` : ''}`;
+    return `${first ? '首通！' : ''}本场 ${stars.earned} 星${stars.best > stars.previous && !first ? '（新纪录）' : ''}${miss ? `，未达成：${miss}` : '，三星达成'}${chestReady ? ' · 本章宝箱可领（下方就地领）' : ''}<br/>获得 铜钱 +${fmt(coins)} · 元宝 +${ingots}${aShards ? ` · 神兵碎片 +${aShards}` : ''}${drop ? ` · 掉落装备「${pieceName(drop.slot, drop)}」(${qualityDef(drop.quality).name}装，进背包)` : ''}`;
   }, undefined, stageEnemyFormation(stage), STAGES[STAGES.findIndex((s) => s.id === stage.id) + 1]?.id, stage.id, { stageId: stage.id, chapter: stage.chapter, dropUid: () => dropUid });
   recordBattle(result);
 }
@@ -3391,8 +3391,8 @@ app.addEventListener('click', (e) => {
     }
     case 'sweep10': {
       const stage = STAGES.find((s) => s.id === id);
-      if (!stage || !save.clearedStages.includes(stage.id)) break;
-      const bonus = 1 + vipLevel(save).perks.sweepBonusPct;
+      const payout = stage ? stageSweepReward(save, stage.id, vipLevel(save).perks.sweepBonusPct) : null;
+      if (!stage || !payout) break;
       let times = 0, coins = 0, ingots = 0;
       const drops: BagItem[] = [];
       const lootRng = actionRng(Date.now(), 'sweep:' + stage.id);
@@ -3400,8 +3400,8 @@ app.addEventListener('click', (e) => {
         times++;
         recordDaily(save, 'stages');
         eventState(save).mainBattles++;
-        coins += Math.round(stage.rewards.coins * bonus);
-        ingots += Math.round(stage.rewards.ingots * bonus);
+        coins += payout.coins;
+        ingots += payout.ingots;
         const drop = rollDrop(save, lootRng, 'sweep', stage.chapter);
         if (drop) drops.push(drop);
       }
@@ -3413,13 +3413,12 @@ app.addEventListener('click', (e) => {
     case 'hero-filter': heroFilter = id; render(); break;
     case 'sweep': {
       const stage = STAGES.find((s) => s.id === id);
-      if (!stage || !save.clearedStages.includes(stage.id)) break;
+      const payout = stage ? stageSweepReward(save, stage.id, vipLevel(save).perks.sweepBonusPct) : null;
+      if (!stage || !payout) break;
       if (!spendStamina(save, DAILY.stamina.sweepCost)) { toast('体力不够，去「更多-日常」买体力或等恢复'); navigate('more', 'daily'); render(); break; }
       recordDaily(save, 'stages');
       eventState(save).mainBattles++;
-      const bonus = 1 + vipLevel(save).perks.sweepBonusPct;
-      const coins = Math.round(stage.rewards.coins * bonus);
-      const ingots = Math.round(stage.rewards.ingots * bonus);
+      const { coins, ingots } = payout;
       save.coins += coins;
       save.ingots += ingots;
       const drop = rollDrop(save, actionRng(Date.now(), 'sweep:' + stage.id), 'sweep', stage.chapter);
