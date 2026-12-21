@@ -779,3 +779,5 @@ h2{letter-spacing:3px}
 .ragebar.full i{background:linear-gradient(90deg,#f2a541,#ffe08a)}
 .rage-num{font-size:10px;color:#c98d4b;line-height:1.2}
 .rage-num.full{color:var(--gold);font-weight:800}
+.float-num.dmg-big{font-size:22px;color:#ffd76a;text-shadow:0 0 8px #c96a1b,0 2px 4px #000}
+.float-num.dmg-small{font-size:11px;opacity:.75}
