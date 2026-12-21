@@ -132,7 +132,7 @@ it('v26 不回填，v27 导入导出保留偏好经验和日账，校验越界�
   const old = migrateSave({ ...save, version: 26 });
   expect(old.affinity).toEqual({ date: '', earned: false, used: 0, bag: {} });
   expect(old.heroes.zhangfei.affinityXp).toBeUndefined();
-  expect(old).toMatchObject({ version: 30, spending: save.spending, dungeons: save.dungeons });
+  expect(old).toMatchObject({ version: 31, spending: save.spending, dungeons: save.dungeons });
   expect(() => migrateSave({ ...save, affinity: { ...save.affinity, used: 3 } })).toThrow('好感存档');
   save.heroes.zhangfei.affinityXp = AFFINITY.levels.at(-1)!.xp + 1;
   expect(() => migrateSave(save)).toThrow('好感无效');

@@ -1,3 +1,4 @@
+import { restoreGuild } from './guild';
 import { emptyMailbox, restoreMailbox } from './mailbox';
 import { emptyIdentity, restoreIdentity } from './identity';
 import { restoreAffinity, validAffinityXp } from './affinity';
@@ -44,6 +45,7 @@ export function newSave(now = Date.now()): SaveData {
     version: SAVE_VERSION,
     identity: emptyIdentity(),
     mailbox: emptyMailbox(),
+    guild: null,
     ingots: BALANCE.starting.ingots,
     coins: BALANCE.starting.coins,
     heroes,
@@ -121,6 +123,7 @@ export function migrateSave(raw: unknown): SaveData {
         ? { date: (data.arena as { date?: string }).date ?? '', challenges: (data.arena as { usedToday?: number }).usedToday ?? 0,
             points: data.arena.points, wins: 0, losses: 0 }
         : newArenaState(),
+    guild: data.version >= 31 ? restoreGuild(data.guild) : null,
     mailbox: data.version >= 30 ? restoreMailbox(data.mailbox) : emptyMailbox(),
     arenaSeason: data.version >= 25 ? restoreArenaSeason(data.arenaSeason) : null,
     spending: restoreSpending(data.version >= 26 ? data.spending : null),

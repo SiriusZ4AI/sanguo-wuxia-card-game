@@ -96,7 +96,7 @@ test('v22 无补发，v23 导入导出无损；未知或未解锁的词条不激
   old.version=22;
   old.heroes[id].talent='attack';
   const s=migrateSave(old);
-  expect(s.version).toBe(30);
+  expect(s.version).toBe(31);
   expect(s.heroes[id].talent).toBeUndefined();
   expect(s.coins).toBe(old.coins);
   expect(s.heroes[id].equip).toEqual(old.heroes[id].equip);

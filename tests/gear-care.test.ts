@@ -34,7 +34,7 @@ it('锁装全流程保留，过滤查询不篡改原件，解锁前不可自动�
   const v12 = { ...newSave(0), version: 12 };
   v12.formationPresets[1] = [h.id, null, null, null, null];
   const old = migrate(v12);
-  expect(old.version).toBe(30);
+  expect(old.version).toBe(31);
   expect(old.formationPresets).toEqual(v12.formationPresets);
   expect(filterBag(old, { locked: true })).toEqual([]);
 });
