@@ -50,6 +50,7 @@ const simStart = Date.parse(UP_POOL.anchorMonday) + upSimShift * WEEK_MS;
 const TRAINING_MAX = process.argv.includes('--all-training');
 const WITH_AWAKENING = process.argv.includes('--with-awakening');
 const AWAKENING_INTERVAL = process.argv.includes('--awakening-daily') ? 1 : 7;
+const LATE_GEAR = process.argv.includes('--late-gear');
 const WITH_ELITES = process.argv.includes('--with-elites');
 const WITH_TRAINING = !process.argv.includes('--legacy-economy');
 const WITH_DUNGEONS = process.argv.includes('--with-dungeons');
@@ -173,7 +174,10 @@ for (const id of formation) if (id) equipBest(save, id);
 return result.win;
 }
 
-function spend(save: SaveData, rng: Rng, dropRng: Rng, now: number) {
+type EnhanceSpend = Record<string, Record<'early' | 'late', { clicks: number; coins: number; levels: number }>>;
+
+function spend(save: SaveData, rng: Rng, dropRng: Rng, now: number, gearSpend: EnhanceSpend, lateRng: Rng) {
+const pursueLateGear = LATE_GEAR && save.clearedStages.includes('4-8');
 // 招募券先抽，元宝全抽十连（不够十连就单抽），铜钱平均升主力 5 人
 while (save.tickets >= 10) recruit(save, 10, rng, now);
 while (save.tickets >= 1) recruit(save, 1, rng, now);
@@ -184,12 +188,19 @@ const team = bestFormation(save).filter((id): id is string =>!!id).map((id) => s
 const weakest = team.filter((h) => h.level < BALANCE.maxLevel).sort((a, b) => a.level - b.level)[0];
 const canEnhance = team.filter((h) => h.level >= ENHANCE_AT).flatMap((hero) =>
   EQUIPMENT.slots.map((slot) => ({ hero, slot: slot.id, piece: hero.equip?.[slot.id] }))
-    .filter((item) => item.piece && item.piece.level < ENHANCE_TARGET)
-    .map((item) => ({ ...item, cost: enhanceCostFor(item.piece!) ?? Infinity })))
+    .filter((item) => item.piece && (pursueLateGear || item.piece.level < ENHANCE_TARGET))
+    .map((item) => ({ ...item, cost: enhanceCostFor(item.piece!) ?? Infinity })).filter(item => Number.isFinite(item.cost)))
   .sort((a, b) => (a.piece!.level - b.piece!.level) || (a.cost - b.cost))[0];
 if (canEnhance && save.coins >= canEnhance.cost &&
     (!weakest || canEnhance.cost < levelUpCost(weakest.level))) {
-  enhancePiece(save, canEnhance.hero.id, canEnhance.slot, dropRng);
+  const piece = canEnhance.piece!;
+  const late = piece.level >= ENHANCE_TARGET;
+  const result = enhancePiece(save, canEnhance.hero.id, canEnhance.slot, late ? lateRng : dropRng);
+  if (!result.ok) throw Error('Invalid affordable enhancement quote');
+  const bucket = gearSpend[piece.quality][late ? 'late' : 'early'];
+  bucket.clicks++;
+  bucket.coins += result.cost;
+  bucket.levels += result.toLevel - result.fromLevel;
   continue;
 }
 if (!weakest || save.coins < levelUpCost(weakest.level)) break;
@@ -248,6 +259,9 @@ function simulate(buyMax: boolean) {
   let chapter4EntryCount = 0;
   let hasThreeStars = 0, hasFiveStars = 0, castThree = 0, castFive = 0;
   let sevenDayEligible = 0;
+  const gearSpend: EnhanceSpend = Object.fromEntries(EQUIPMENT.qualities.map(q => [q.id, {
+    early: { clicks: 0, coins: 0, levels: 0 }, late: { clicks: 0, coins: 0, levels: 0 },
+  }]));
   const awakenings = { count: 0, coins: 0, shards: 0 };
   const talentDelta: Record<TalentProbe, number[]> = { role: [], attack: [], guard: [], tech: [] };
   let talentReached = 0;
@@ -274,6 +288,7 @@ function simulate(buyMax: boolean) {
     const rng = mulberry32(SEED_BASE + p);
     // 掉落/礼包装备/强化暴击用独立随机流，不扰动抽卡与战斗的基线随机流
     const dropRng = mulberry32((SEED_BASE + p) ^ 0x9e3779b9);
+    const lateRng = mulberry32((SEED_BASE + p) ^ 0x6412d91b);
     const refineRng = mulberry32((SEED_BASE + p) ^ 0x267e4011);
     let focus: ReturnType<typeof focusArtifact> = null;
     let usedAscension = false;
@@ -444,7 +459,7 @@ function simulate(buyMax: boolean) {
           }
         }
       }
-      spend(save, rng, dropRng, now);
+      spend(save, rng, dropRng, now, gearSpend, lateRng);
       // Probe actual costs: only after chapter one and ordinary leveling/gear spending,
       // at most one affordable deployed hero per weekly check (daily as a stress case).
       if (WITH_AWAKENING && day % AWAKENING_INTERVAL === 0 && save.clearedStages.includes('1-8')) {
@@ -518,7 +533,7 @@ function simulate(buyMax: boolean) {
           stats.get(chapter)!.push(day);
           if (buyMax) fundChapter(save, chapter, dropRng);
         }
-        spend(save, rng, dropRng, now);
+        spend(save, rng, dropRng, now, gearSpend, lateRng);
       }
       if (WITH_ELITES && runs > 0) {
         const elite = ELITE_STAGES.find(e => e.chapter >= 4 && eliteUnlocked(save,e.id) && !save.eliteCleared?.includes(e.id));
@@ -567,7 +582,7 @@ function simulate(buyMax: boolean) {
         for (let i = 0; i < runs; i++) rollDrop(save, dropRng, 'sweep', stage.chapter);
         for (const id of bestFormation(save)) if (id) equipBest(save, id);
       }
-      spend(save, rng, dropRng, now);
+      spend(save, rng, dropRng, now, gearSpend, lateRng);
       if (WITH_DAILIES) for (const chest of ACTIVITY.chests) grant(save, chest.reward);
       if (WITH_DAILIES) for (const item of achievementProgress(save)) {
         if (!item.claimable) continue;
@@ -711,7 +726,7 @@ function simulate(buyMax: boolean) {
       chapter, medianDay: median(days, PLAYERS), rate: Math.round(days.length / PLAYERS * 100),
     })),
     hasThreeStars, hasFiveStars, castThree, castFive, overflowLost, overflowSpent, overflowAtEnd, recycled,
-    sevenDayEligible, awakenings, weekend, arenaSeason, spending, endSpend: median(endSpend), spendingTiers, mail, guild, refine, ascension, talentReached, talentSelections,
+    sevenDayEligible, gearSpend, awakenings, weekend, arenaSeason, spending, endSpend: median(endSpend), spendingTiers, mail, guild, refine, ascension, talentReached, talentSelections,
     talentPower: Object.fromEntries(talentModes.map(mode => {
       const sample = talentDelta[mode];
       return [mode, { n: sample.length, median: median(sample)?.toFixed(2), min: sample.length ? Math.min(...sample).toFixed(2) : null, max: sample.length ? Math.max(...sample).toFixed(2) : null }];
@@ -752,6 +767,7 @@ for (const buyMax of [false, true]) {
   const r = simulate(buyMax);
   console.log(`\n[${buyMax ? '每天买满限购（模拟）' : '不充值'}] ${PLAYERS} 人 × ${DAYS} 天`);
   console.log(` 专属技能质变：${BATTLE_OPTIONS.signatureSkills ? '开' : '关'}；末日主力至少一名 3/5 星：${r.hasThreeStars}/${r.hasFiveStars} 人（未含压力投影）；在主线战报实际触发 3/5 星：${r.castThree}/${r.castFive} 人`);
+  if (LATE_GEAR) console.log(` 强化投入（全样本；按起始等级区分 0–4 / 5+）：${JSON.stringify(r.gearSpend)}`);
   if (WITH_AWAKENING) console.log(` 突破支出（每 ${AWAKENING_INTERVAL} 天尝试一次，全样本合计）：${r.awakenings.count} 次 / ${r.awakenings.coins} 铜钱 / ${r.awakenings.shards} 本将碎片`);
   if (OVERFLOW_SIM) console.log(` 体力储备（每人平均）：旧版截断损失 ${(r.overflowLost / PLAYERS).toFixed(1)}，动用储备 ${(r.overflowSpent / PLAYERS).toFixed(1)}，期末储备 ${(r.overflowAtEnd / PLAYERS).toFixed(1)}；回收自选碎片合计 ${r.recycled}`);
   if (WITH_WEEKEND_DUNGEON || WEEKEND_CEILING) console.log(` 周常：尝试 ${r.weekend.attempts}，实打或压力发放 ${r.weekend.wins} 箱；书/自选/神兵碎片 ${r.weekend.skillBooks}/${r.weekend.shardChoice}/${r.weekend.artifactShards}`);

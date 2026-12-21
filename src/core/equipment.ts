@@ -89,10 +89,18 @@ export function pieceScore(slot: string, piece: EquipPiece): number {
   return (pieceBonus(slot, piece) + (affix ? refineRatio(affix) * 0.5 : 0)) * 10000 + qualityRank(piece.quality) * 10 + piece.level;
 }
 
+/** Price targets 1–5 exactly as before, then a fixed incremental surcharge per level. */
+export function enhanceCost(level: number, costFactor = 1): number {
+  const target = level + 1;
+  const knee = config.enhanceCostKnee;
+  const base = config.enhanceCostBase * Math.pow(Math.min(knee, target), config.enhanceCostExponent);
+  return Math.round((base + Math.max(0, target - knee) * config.enhanceCostLateStep) * costFactor);
+}
+
 export function enhanceCostFor(piece: EquipPiece): number | null {
   const q = qualityDef(piece.quality);
   if (piece.level >= q.maxLevel) return null;
-  return Math.round(config.enhanceCostBase * Math.pow(piece.level + 1, config.enhanceCostExponent) * q.costFactor);
+  return enhanceCost(piece.level, q.costFactor);
 }
 
 function hashCode(s: string): number {

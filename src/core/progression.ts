@@ -2,7 +2,7 @@ import { affinityBonuses } from './affinity';
 import { isTalentBranch, talentOption, type TalentBranch, type TalentEffects } from './talents';
 import { withCollectionStats, type CollectionBonus } from './collection';
 import { BALANCE, heroDef } from './data';
-import { EQUIPMENT, equipBonuses, type EquipPiece } from './equipment';
+import { equipBonuses, type EquipPiece } from './equipment';
 import { BASE_STAR, STAR_GROWTH, starOf } from './stars';
 import { applyArtifactAndAwakening, artifactBonuses, type ArtifactState } from './artifact';
 import { awakeningBonuses } from './awakening';
@@ -29,9 +29,7 @@ export function statsAt(id: string, level: number, starOrEquip?: number | Record
   };
 }
 
-export function enhanceCost(level: number, costFactor = 1): number {
-  return Math.round(EQUIPMENT.enhanceCostBase * Math.pow(level + 1, EQUIPMENT.enhanceCostExponent) * costFactor);
-}
+export { enhanceCost } from './equipment';
 
 /** 战力：攻防血加权，UI 与 sim 共用同一口径。 */
 export function powerOf(hero: OwnedHero, artifacts?: ArtifactState, collection?: CollectionBonus): number {
