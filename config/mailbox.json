@@ -1,0 +1,15 @@
+{
+  "capacity": 12,
+  "arenaTtlDays": 7,
+  "activeRelease": 1,
+  "releases": [
+    {
+      "serial": 1,
+      "unlockStage": "4-8",
+      "ttlDays": 14,
+      "title": "江湖来信：邮箱开张",
+      "body": "这里会收录版本与结算通知。附一册技能书；签到、战令与竞技赛季等奖励仍从原来的页面领取。",
+      "skillBooks": 1
+    }
+  ]
+}

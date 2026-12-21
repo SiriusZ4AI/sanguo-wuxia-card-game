@@ -38,7 +38,7 @@ test('v28 已达到的进度立即可用，无需领奖，图鉴排除未知武�
   old.heroes.zhaoyun.awakening = 3;
   old.heroes.unknown = {id:'unknown',level:1,shards:0};
   const save = migrateSave(old);
-  expect(save.version).toBe(29);
+  expect(save.version).toBe(30);
   expect(save.identity).toEqual({titleId:null,frameId:null});
   for (const id of ['hanzhong','hanzhong-jade','summit','arena-red','ingot-steward','gatherer','bond-river','awakened']) {
     expect(pick(save,id).unlocked, id).toBe(true);

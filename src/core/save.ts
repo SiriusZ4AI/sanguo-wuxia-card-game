@@ -1,3 +1,4 @@
+import { emptyMailbox, restoreMailbox } from './mailbox';
 import { emptyIdentity, restoreIdentity } from './identity';
 import { restoreAffinity, validAffinityXp } from './affinity';
 import { restoreSpending } from './spending';
@@ -42,6 +43,7 @@ export function newSave(now = Date.now()): SaveData {
   return {
     version: SAVE_VERSION,
     identity: emptyIdentity(),
+    mailbox: emptyMailbox(),
     ingots: BALANCE.starting.ingots,
     coins: BALANCE.starting.coins,
     heroes,
@@ -119,6 +121,7 @@ export function migrateSave(raw: unknown): SaveData {
         ? { date: (data.arena as { date?: string }).date ?? '', challenges: (data.arena as { usedToday?: number }).usedToday ?? 0,
             points: data.arena.points, wins: 0, losses: 0 }
         : newArenaState(),
+    mailbox: data.version >= 30 ? restoreMailbox(data.mailbox) : emptyMailbox(),
     arenaSeason: data.version >= 25 ? restoreArenaSeason(data.arenaSeason) : null,
     spending: restoreSpending(data.version >= 26 ? data.spending : null),
     affinity: restoreAffinity(data.version >= 27 ? data.affinity : null),

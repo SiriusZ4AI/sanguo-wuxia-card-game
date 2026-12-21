@@ -42,10 +42,11 @@ export interface StageDef {
   firstClear: { coins: number; ingots: number };
 }
 
-export const SAVE_VERSION = 29;
+export const SAVE_VERSION = 30;
 
 export interface SaveData {
   version: number;
+  mailbox: import('./mailbox').Mailbox;
   identity: import('./identity').IdentitySelection;
   ingots: number;
   coins: number;
