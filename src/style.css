@@ -646,3 +646,128 @@ h2{letter-spacing:3px}
 .defeat-advice{margin:12px 0;padding:12px 14px;border:1px solid rgba(255,201,77,.45);border-radius:12px;background:linear-gradient(180deg,rgba(255,201,77,.10),rgba(255,201,77,.03));line-height:1.65;text-align:left}
 .defeat-advice .defeat-title{font-weight:800;color:var(--gold,#ffc94d);margin-bottom:4px}
 .defeat-advice .btn{margin-top:10px;width:100%;padding:12px}
+
+/* ===== v1.7.9 界面质变：大厅场景化（#103）+ 品质色语言（#104） ===== */
+/* 品质阶梯 绿<蓝<紫<橙<红<金：--qc 边框/名字色，--qbg 同色深底。
+   武将 R=蓝 SR=紫 SSR=金；装备绿蓝紫橙红；神兵凡蓝/灵紫/仙橙/神金。 */
+:root{--q-green:#57a773;--q-blue:#4da3ff;--q-purple:#b06ee8;--q-orange:#ff9d4d;--q-red:#ff5a5a;--q-gold:#ffd94d}
+.q-green{--qc:var(--q-green);--qbg:#1d3325}
+.q-blue{--qc:var(--q-blue);--qbg:#1a2c42}
+.q-purple{--qc:var(--q-purple);--qbg:#2e1f42}
+.q-orange{--qc:var(--q-orange);--qbg:#3d2812}
+.q-red{--qc:var(--q-red);--qbg:#401d1d}
+.q-gold{--qc:var(--q-gold);--qbg:#3d3010}
+/* 武将稀有度并入阶梯：R 蓝框、SR 紫框（消除银/紫两说）、SSR 金框 */
+.r-R{--qc:var(--q-blue);--metal:linear-gradient(155deg,#bfe0ff,#4da3ff 30%,#e3f2ff 50%,#2c5f9e 72%,#6aa8e8)}
+.r-R .corners i{color:#bfe0ff}
+.r-R .nm{background:linear-gradient(180deg,#ffffff,#bfe0ff 55%,#6aa8e8);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 1px 2px #000a)}
+.r-SR{--qc:var(--q-purple);--metal:linear-gradient(155deg,#ecd9ff,#b06ee8 30%,#f3e8ff 50%,#6d3fa3 72%,#c39bff)}
+.r-SR .corners i{color:#ecd9ff}
+.r-SR .nm{background:linear-gradient(180deg,#ffffff,#e3ccff 52%,#b06ee8);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 1px 2px #000a)}
+.r-SSR{--qc:var(--q-gold)}
+.hero-card .veil{background:linear-gradient(transparent,color-mix(in srgb,var(--qc) 26%,#000000b8) 42%)}
+.rarity-tag{background:linear-gradient(180deg,color-mix(in srgb,var(--qc) 55%,#fff),var(--qc) 60%,color-mix(in srgb,var(--qc) 62%,#000))}
+.codex-art.r-R{border-color:var(--q-blue)}
+.codex-art.r-SR{border-color:var(--q-purple)}
+.fighter .face.r-R{border-color:var(--q-blue)}
+.fighter .face.r-SR{border-color:var(--q-purple)}
+.hist-rarity.r-SR{color:#e3ccff;box-shadow:inset 0 0 0 1px var(--q-purple)}
+.hist-rarity.r-R{color:#bfe0ff;box-shadow:inset 0 0 0 1px var(--q-blue)}
+.exp-boost.r-rare{border-color:var(--q-purple);box-shadow:0 0 10px #b06ee866;background:radial-gradient(circle at 50% 0,#2e1f42,#241c15 78%)}
+/* 行囊格子：品质深底 + 切角 + 名字色；顶级（红/金）装饰层光晕+内框 */
+.pack-cell{background:linear-gradient(170deg,color-mix(in srgb,var(--qc) 30%,#241c15),color-mix(in srgb,var(--qc) 14%,#120e0a));
+  clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px);border-radius:0}
+.pack-cell .pack-name{color:color-mix(in srgb,var(--qc) 68%,#fff)}
+.pack-cell.q-top{box-shadow:inset 0 0 18px color-mix(in srgb,var(--qc) 42%,transparent),0 0 14px color-mix(in srgb,var(--qc) 45%,transparent),0 4px 12px #0007}
+.pack-cell.q-top::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:1;
+  background:linear-gradient(115deg,transparent 42%,#ffffff2e 50%,transparent 58%);background-size:280% 100%;animation:shine 4.8s ease-in-out infinite}
+.pack-lv{position:absolute;right:5px;top:5px;z-index:2;background:var(--qc);color:#171310;font-size:10.5px;font-weight:900;padding:1px 6px;border-radius:99px;box-shadow:0 2px 6px #0009}
+.pack-shard{position:absolute;left:-16px;top:9px;z-index:2;transform:rotate(-38deg);background:var(--qc);color:#171310;
+  font-size:9.5px;font-weight:900;letter-spacing:1px;padding:1px 18px;box-shadow:0 2px 6px #0009}
+.pack-detail-icon{background:radial-gradient(circle at 50% 32%,color-mix(in srgb,var(--qc) 34%,#241c15),#120e0a)}
+.pack-detail-icon.q-top{box-shadow:inset 0 0 18px #000a,0 0 20px color-mix(in srgb,var(--qc) 55%,transparent)}
+/* 装备槽/行、神兵、技能：同语言（边框+深底+名字色） */
+.gear-slot{border-color:var(--qc,#5a482a);background:linear-gradient(170deg,color-mix(in srgb,var(--qc,#5a482a) 26%,#241c15),#171208)}
+.gear-slot .gear-name{color:color-mix(in srgb,var(--qc,#e8dcc0) 72%,#fff)}
+.gear-slot.q-top{box-shadow:inset 0 0 16px color-mix(in srgb,var(--qc) 40%,transparent),0 0 14px color-mix(in srgb,var(--qc) 45%,transparent)}
+.gear-row{border-color:color-mix(in srgb,var(--qc) 62%,#4a3a22);background:linear-gradient(165deg,color-mix(in srgb,var(--qc) 16%,#2b2115),#211a12)}
+.gear-row-icon{border-color:var(--qc,#5a482a);background:radial-gradient(circle at 50% 32%,color-mix(in srgb,var(--qc,#5a482a) 30%,#241c15),#120e0a)}
+.gear-row.q-top{box-shadow:0 0 14px color-mix(in srgb,var(--qc) 38%,transparent)}
+.artifact-card{border-color:color-mix(in srgb,var(--qc) 62%,#4a3a22);background:linear-gradient(165deg,color-mix(in srgb,var(--qc) 15%,#2b2115),#211a12)}
+.artifact-card .artifact-ic{border-color:var(--qc);background:radial-gradient(circle at 50% 32%,color-mix(in srgb,var(--qc) 30%,#241c15),#120e0a)}
+.artifact-card.q-top{box-shadow:0 0 16px color-mix(in srgb,var(--qc) 42%,transparent)}
+.artifact-card.grade-1 .artifact-ic{border-color:var(--q-purple);box-shadow:0 0 10px #b06ee855}
+.artifact-card.grade-2 .artifact-ic{border-color:var(--q-orange);box-shadow:0 0 13px #ff9d4d66}
+.artifact-card.grade-3 .artifact-ic{border-color:var(--q-gold);box-shadow:0 0 18px #ffd94d88}
+.skill-card{border-color:color-mix(in srgb,var(--qc) 62%,#4a3a22);background:linear-gradient(165deg,color-mix(in srgb,var(--qc) 15%,#2b2115),#211a12)}
+.skill-card .nm{color:color-mix(in srgb,var(--qc) 72%,#fff)}
+.skill-card.q-top{box-shadow:0 0 14px color-mix(in srgb,var(--qc) 36%,transparent)}
+
+/* 大厅场景：全屏国风背景 + 主视觉武将占屏 + 地点招牌入口 */
+.scene{position:relative;border-radius:18px;overflow:hidden;height:clamp(540px,78dvh,700px);
+  border:2px solid transparent;background:linear-gradient(#141c2c,#0d0a07) padding-box,linear-gradient(155deg,#f6e27a,#b8860b 30%,#fff2b8 50%,#8a6d1f 68%,#e8c34a) border-box;
+  box-shadow:0 14px 40px #000a,inset 0 0 0 1px #00000088}
+.scene-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 30%;transition:opacity .6s}
+.scene-shade{position:absolute;inset:0;background:linear-gradient(180deg,#0a0d18aa 0,transparent 22%,transparent 52%,#0d0a07d9 88%);pointer-events:none}
+.scene-top{position:absolute;top:0;left:0;right:0;z-index:6;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px}
+.scene-lord,.scene-power{background:#0d0a07b8;border:1px solid #c9a22788;border-radius:99px;padding:4px 11px;font-size:12.5px;font-weight:800;color:#ffe9a8;box-shadow:inset 0 1px 0 #ffffff2a,0 3px 10px #0008;white-space:nowrap}
+.scene-power{color:#e8dcc0;font-weight:700}
+.scene-hero{position:absolute;z-index:2;left:50%;top:9%;transform:translateX(-50%);width:min(64%,300px);height:62%;cursor:pointer;
+  -webkit-mask-image:linear-gradient(180deg,#000 78%,transparent 99%);mask-image:linear-gradient(180deg,#000 78%,transparent 99%)}
+.scene-hero svg{position:absolute;inset:0;width:100%;height:100%}
+.scene-hero img.portrait{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top center;border-radius:14px;
+  box-shadow:0 18px 44px #000c;filter:drop-shadow(0 10px 24px #000a)}
+.scene-hero-plate{position:absolute;z-index:5;left:50%;bottom:158px;transform:translateX(-50%);text-align:center;pointer-events:none;width:max-content;max-width:92%}
+.scene-hero-name{display:block;font-size:30px;font-weight:900;letter-spacing:6px;margin-right:-6px;font-family:serif;
+  background:linear-gradient(180deg,#fff8dc,#ffd94d 55%,#b8860b);-webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 2px 8px #000)}
+.scene-hero-sub{display:inline-block;margin-top:2px;background:#0d0a07b8;border:1px solid #c9a22766;border-radius:99px;padding:2px 12px;font-size:12px;color:#e8dcc0}
+.scene-places{position:absolute;z-index:6;top:15%;display:flex;flex-direction:column;gap:12px}
+.scene-places.left{left:8px}
+.scene-places.right{right:8px;align-items:flex-end}
+.place{position:relative;background:none;border:0;padding:0;cursor:pointer;display:flex;flex-direction:column;gap:3px;align-items:inherit;color:var(--ink);animation:fadein .45s both}
+.scene-places .place:nth-child(2){animation-delay:.06s}
+.scene-places .place:nth-child(3){animation-delay:.12s}
+.scene-places .place:nth-child(4){animation-delay:.18s}
+.place-sign{display:flex;flex-direction:column;align-items:center;gap:2px;width:58px;padding:9px 2px 7px;border-radius:9px;
+  background:linear-gradient(180deg,#3a2413,#241407);border:1.5px solid #c9a227;box-shadow:inset 0 1px 0 #ffe9a844,inset 0 -10px 16px #00000088,0 6px 16px #000a}
+.place:active .place-sign{transform:translateY(2px) scale(.95);filter:brightness(1.25)}
+.place-icon{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:900;color:#ffd94d;
+  background:radial-gradient(circle at 50% 30%,#5a4310,#1d1306);border:1px solid #e8c34a;box-shadow:inset 0 1px 0 #ffffff33,0 0 10px #c9a22755}
+.place-name{font-size:15px;font-weight:900;letter-spacing:2px;margin-right:-2px;color:#ffe9a8;text-shadow:0 1px 4px #000}
+.place-status{font-size:9.5px;line-height:1.3;color:#f0e4c4;background:#0d0a07a6;border-radius:6px;padding:1px 5px;max-width:86px;text-align:center}
+.place .dot{position:absolute;top:-4px;right:-2px;width:10px;height:10px;border-radius:50%;background:#e5484d;box-shadow:0 0 8px #e5484d;z-index:2}
+.scene-places.right .place .dot{right:auto;left:-2px}
+.scene-foot{position:absolute;z-index:6;left:10px;right:10px;bottom:10px;display:flex;flex-direction:column;gap:9px}
+.scene-today{display:flex;align-items:center;gap:10px;background:#171208d9;border:1px solid #c9a22788;border-radius:13px;padding:9px 12px;box-shadow:inset 0 1px 0 #ffe9a822,0 6px 18px #0009;backdrop-filter:blur(4px)}
+.scene-today-text{flex:1;font-size:13.5px;line-height:1.45;color:#f0e4c4}
+.scene-today-text small{color:var(--muted)}
+.scene-cta{width:100%;min-height:56px;font-size:18px;font-weight:900;letter-spacing:1px;border-radius:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:8px 14px}
+.scene-cta small{font-size:12px;font-weight:700;opacity:.9;letter-spacing:0}
+.scene-cta-badge{align-self:center;font-size:14px;padding:8px 18px}
+@media (max-height:700px){.scene{height:clamp(500px,80dvh,620px)}.scene-hero-plate{bottom:150px}.scene-places{gap:9px}}
+@media (prefers-reduced-motion:reduce){.place,.pack-cell.q-top::before{animation:none}}
+
+/* 主线章节地图：道路节点左右交替，下一关脉冲 */
+.chapter-map{position:relative;padding:6px 0 2px}
+.chapter-map::before{content:"";position:absolute;left:50%;top:0;bottom:8px;width:0;border-left:3px dashed #c9a22755;transform:translateX(-50%)}
+.map-node{position:relative;width:86%;margin-bottom:14px}
+.map-node.map-r{margin-left:auto}
+.map-pin{position:absolute;top:-11px;z-index:2;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-size:12px;font-weight:900;color:#241c15;background:linear-gradient(180deg,#e8dcc0,#a89878);border:2px solid #5a482a;box-shadow:0 3px 8px #0009}
+.map-l .map-pin{right:-13px}
+.map-r .map-pin{left:-13px}
+.map-node.map-done .map-pin{background:linear-gradient(180deg,#fff3c4,#c9a227);border-color:#8a6d1f}
+.map-node.map-next{border-color:var(--gold);box-shadow:0 0 16px #c9a22755;animation:pulse 1.8s ease-in-out infinite}
+.map-node.map-next .map-pin{background:linear-gradient(180deg,#fff8dc,#ffd94d);border-color:#b8860b;box-shadow:0 0 14px #ffd94d99}
+.map-node.locked .map-pin{background:linear-gradient(180deg,#6b5d45,#453a28);color:#cbbd9d}
+/* 场景实拍修正：立绘收小露场景，招牌四行不被底部横幅遮 */
+.scene-hero{width:min(54%,250px);top:11%;height:56%}
+.scene-hero img.portrait{border-radius:18px}
+.scene-places{top:12.5%;gap:9px}
+.place-sign{width:54px;padding:7px 2px 6px}
+.place-icon{width:29px;height:29px;font-size:15px}
+.place-name{font-size:14px}
+.place-status{max-width:80px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scene-hero-plate{bottom:164px}
+.scene-hero-name{font-size:27px}
