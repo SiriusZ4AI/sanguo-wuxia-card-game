@@ -152,7 +152,7 @@ let equipView: { heroId: string; slot: string; uid: string | null } | null = nul
 let ascendPick: string[] = [];
 let lastRenderedTab: string | null = null;
 let lastDetailHero: string | null = null;
-let battleView: { title: string; subtitle: string; result: BattleResult; step: number; timer?: number; rewardText: string; nextStageId?: string; resultLabel?: string } | null = null;
+let battleView: { title: string; subtitle: string; result: BattleResult; step: number; timer?: number; rewardText: string; nextStageId?: string; retryStageId?: string; resultLabel?: string; defeatLeveledTo?: number } | null = null;
 let dungeonTierSel: Record<string, string> = {};
 let trainHeroPick: string | null = null;
 let exchangeUnits: Record<string, number> = {};
@@ -1848,6 +1848,7 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
+<b>v1.7.4 首败有处方</b>：按新档试玩审计（Dot PR #90）修败北结算——战败不再只给一句泛建议，而是摆出战报证据（第几回合谁击倒我军首位、敌军还剩几人约多少生命、是不是近败），再给一个现在就能做的动作：阵上有空位先补齐上阵；满阵且铜钱够时一键把全员升到目标等级（明示总价、确认后才扣）；无医师时提示换治疗上场。不推抽卡、不承诺必胜。败北页可直接「回到原关再战」。武将详情新增「升到 Lv.+4」档位，空阵挑战不再误扣体力。不降难度、不增入口，存档版本不变。<br/>
 <b>v1.7.3 江湖频道</b>：新增单机模拟世界频道「江湖频道」（大厅「江湖新事」与「更多」入口）——通关 1-3 后开放，每日本地午夜换一刊：2 条江湖传闻、4 条具名江湖人物闲聊、2 条与你已达进度呼应的话（祝贺/邀你试阵各一）。八期主题轮转（渡口/试炼塔/行囊/拓影谷/照夜军/竞技/汉中/茶棚，共 96 条文案），当天六位发言人来自风云榜同一批 36 位具名人物；同日重进不变、离线不补旧刊。固定标注「单机模拟 · 非真实玩家」：不联网、无发言/点赞/在线人数、无红点、无任何奖励或战力效果，纯看个江湖人气。老存档首开直接看当期。存档升 v32。<br/>
 <b>v1.7.2 照夜军</b>：新增单机模拟军团「照夜军」（大厅「江湖新事」与「更多」入口）——通关 4-8 后手动加入，8 名成员是风云榜同一批江湖人物（固定标注单机模拟，不联网、不聊天、不踢人、无红点）。成员每天各自贡献推军团经验（只记你到访当天，不补历史、与充值无关），110/300 经验升 2/3 级。你每天可捐一档铜钱（900 铜钱，Lv.1）与一档元宝（90 元宝，Lv.2，纯自愿），各得 10 军团币 + 8 贡献；捐献不计累消/活跃/战令。军团商店固定周货架：技能书×2（38 币，Lv.1）、自选武将碎片×1（45 币，Lv.2）、神兵碎片×1（55 币，Lv.3），每格每周一次、周一刷新、军团币可跨周攒（买齐一周需 138 币，单捐铜钱一周最多 70 币，按缺口攒）。老存档不补历史贡献。存档升 v31。<br/>
 <b>v1.7.1 游戏感第一批 · 行囊与装备演出</b>：新增「江湖行囊」背包（大厅与「更多」入口）——装备（含已穿戴标识与神兵）、材料（神兵材料/碎片、技能书、教习札、好感礼物）、武将碎片与自选碎片、消耗品（招募券、灯会令、体力、元宝、铜钱）统一进格子背包，稀有度框、数量角标、分类页签，点格子看用途、来源与去使用跳转。装备穿戴、一键换装、强化（暴击更隆重）、一键强化、精炼升阶、洗练采用新词条都有全屏演出：光柱射线、装备大图标、属性变化与战力增减逐行浮现，点任意处关闭，不再只是一闪而过的提示。界面质感同步提升：底部页签选中态、按钮按压、卡片与格子入场、弹窗出入动画、顶栏资源质感。数值与存档不变。<br/>
@@ -2170,6 +2171,7 @@ return `<div class="detail-page">
 ${(() => { const myBonds = BONDS.filter((b) => d.tags.includes(b.tag)); return myBonds.length ? `<h2>缘分</h2>${myBonds.map((b) => { const prog = bondProgress(save.formation).find((x) => x.id === b.id)!; const mates = HEROES.filter((h) => h.tags.includes(b.tag) && h.id !== id).map((h) => `${esc(h.name)}${save.heroes[h.id] ? '' : '（未拥有）'}`).join('、'); return `<div class="stage"><div class="grow"><div class="nm">${b.name} ${prog.active ? '<span style="color:var(--gold)">已激活</span>' : `<span class="muted">上阵 ${prog.members.length}/${b.minMembers}</span>`}</div><div class="muted">同缘：${mates} · ${Object.entries(b.bonus).map(([k, v]) => `${k === 'atk' ? '攻击' : k === 'hp' ? '生命' : '防御'} +${Math.round((v ?? 0) * 100)}%`).join(' ')}</div></div></div>`; }).join('')}` : ''; })()}
 <div class="row wrap" style="margin-top:16px">
 <button class="btn" data-action="levelup" data-id="1" ${maxed || save.coins < cost1? 'disabled': ''}>${maxed? '已满级': `升 1 级 ${curIcon('coin',14)}${fmt(cost1)}`}</button>
+${(() => { const to4 = Math.min(BALANCE.maxLevel, owned.level + 4); const cost4 = levelUpCostTo(owned.level, to4); return to4 < to10 ? `<button class="btn ghost" data-action="levelup" data-id="4" ${maxed || save.coins < cost4? 'disabled': ''}>升到 Lv.${to4} ${curIcon('coin',14)}${fmt(cost4)}</button>` : ''; })()}
 <button class="btn ghost" data-action="levelup" data-id="10" ${maxed || save.coins < cost10? 'disabled': ''}>升到 Lv.${to10} ${curIcon('coin',14)}${fmt(cost10)}</button>
 <button class="btn ghost" data-action="codex-view" data-id="${id}">立绘大图</button>
 </div>
@@ -2356,6 +2358,64 @@ function battleStatsHtml(result: BattleResult): string {
     `<div class="bs-row"><span class="bs-name">${esc(r.name)}</span><span class="bs-bar"><i style="width:${Math.round((r.dmg / max) * 100)}%"></i></span><span class="bs-num">伤害 ${fmt(r.dmg)}${r.heal ? ` · 治疗 ${fmt(r.heal)}` : ''} · 承伤 ${fmt(r.taken)}</span></div>`).join('')}</div>`;
 }
 
+/** 败北诊断（#89 审计修复 1）：只陈述战报里的确定事实，给一个现在就能做的动作，不承诺必胜、不推抽卡。 */
+function defeatAdvice(): { evidence: string; actionHtml: string } {
+  const bv = battleView!;
+  const result = bv.result;
+  const nameOf = (side: string, slot: number) =>
+    (side === 'player' ? result.playerTeam : result.enemyTeam).find((c) => c.slot === slot)?.name ?? '未知';
+  let firstFall = '';
+  outer: for (const ev of result.events) {
+    for (const h of ev.hits) {
+      if (h.targetSide === 'player' && !h.heal && h.hpAfter <= 0) {
+        firstFall = `第 ${ev.round} 回合，${nameOf(ev.actorSide, ev.actorSlot)}击倒${nameOf(h.targetSide, h.targetSlot)}（我军首位倒下）`;
+        break outer;
+      }
+    }
+  }
+  const finalHp = new Map<string, number>();
+  for (const c of [...result.playerTeam, ...result.enemyTeam]) finalHp.set(`${c.side}-${c.slot}`, c.maxHp);
+  for (const ev of result.events) for (const h of ev.hits) finalHp.set(`${h.targetSide}-${h.targetSlot}`, h.hpAfter);
+  const enemyAlive = result.enemyTeam.filter((c) => (finalHp.get(`enemy-${c.slot}`) ?? 0) > 0);
+  const enemyHpPct = Math.round(100 * enemyAlive.reduce((a, c) => a + Math.max(0, finalHp.get(`enemy-${c.slot}`) ?? 0), 0)
+    / Math.max(1, result.enemyTeam.reduce((a, c) => a + c.maxHp, 0)));
+  const closeness = enemyHpPct <= 25 ? '已经接近打穿，补一点战力或换个站位可能就够——但不保证。'
+    : enemyHpPct >= 60 ? '这不是差一招的近败，原样再战多半还是输，先改变一件事再回来。'
+    : '差距不小，先改变一件事再回来试。';
+  const evidence = `${firstFall ? `${firstFall}；` : ''}终局敌军还剩 ${enemyAlive.length} 人、约 ${enemyHpPct}% 生命。${closeness}`;
+
+  const formationIds = save.formation.filter((id): id is string => !!id && !!save.heroes[id]);
+  const emptySlots = save.formation.length - formationIds.length;
+  const bench = Object.keys(save.heroes).filter((id) => !formationIds.includes(id));
+  let actionHtml: string;
+  if (emptySlots > 0 && bench.length > 0) {
+    actionHtml = `<div>下一步先试这个：阵上还有 <b>${emptySlots} 个空位</b>，麾下还有 ${bench.length} 位武将没上场——少打 ${emptySlots} 人是最亏的，先补齐再战。</div>
+      <button class="btn" data-action="defeat-formation">去补齐上阵</button>`;
+  } else if (bv.defeatLeveledTo) {
+    actionHtml = `<div>已把全员升到 <b>Lv.${bv.defeatLeveledTo}</b>——先点下方「回到原关再战」验证这一招，别急着再花。</div>`;
+  } else {
+    const levels = formationIds.map((id) => save.heroes[id].level);
+    const target = Math.min(BALANCE.maxLevel, Math.max(...levels, 1) + 4);
+    const cost = formationIds.reduce((a, id) => a + levelUpCostTo(save.heroes[id].level, Math.max(target, save.heroes[id].level)), 0);
+    const benchHealer = bench.find((id) => heroDef(id).role === '医师');
+    const hasHealer = formationIds.some((id) => heroDef(id).role === '医师');
+    if (cost > 0 && save.coins >= cost) {
+      actionHtml = `<div>下一步先试这个：${emptySlots > 0 ? `阵上还有 <b>${emptySlots} 个空位</b>且暂无替补武将（招募到新将记得补上阵）；眼下能立刻做的是升级——` : ''}你有铜钱 ${save.coins.toLocaleString('zh-CN')}，足够把上阵 ${formationIds.length} 人全升到 <b>Lv.${target}</b>（共 ${cost.toLocaleString('zh-CN')} 铜钱）——不用等材料、不用再抽，升完回原关再试。</div>
+        <button class="btn" data-action="defeat-level-team" data-id="${target}">全员升到 Lv.${target}（铜钱 ${cost.toLocaleString('zh-CN')}）</button>`;
+    } else if (!hasHealer && benchHealer) {
+      actionHtml = `<div>下一步先试这个：阵上没有医师，${esc(heroDef(benchHealer).name)} 还在场下——换上治疗再战，续航完全不同。</div>
+        <button class="btn" data-action="defeat-formation">去调整阵容</button>`;
+    } else if (cost > 0) {
+      actionHtml = `<div>下一步先试这个：上阵全员升到 Lv.${target} 需铜钱 ${cost.toLocaleString('zh-CN')}，你还差 ${(cost - save.coins).toLocaleString('zh-CN')}——先扫荡已通关卡或领挂机收益补铜钱，或调整前后排再战。</div>
+        <button class="btn" data-action="defeat-formation">去调整阵容</button>`;
+    } else {
+      actionHtml = `<div>下一步先试这个：调整前后排与上阵人选再战——前排站坦克/猛将，后排站输出与医师。</div>
+        <button class="btn" data-action="defeat-formation">去调整阵容</button>`;
+    }
+  }
+  return { evidence, actionHtml };
+}
+
 function viewBattle(): string {
   const bv = battleView!;
   const hp = new Map<string, number>();
@@ -2395,16 +2455,16 @@ function viewBattle(): string {
     <div class="row"><div class="grow" style="font-size:17px;font-weight:800">${esc(bv.title)} · ${esc(bv.subtitle)}</div>
     ${done ? `<span class="${bv.result.win ? 'win' : 'lose'}">${bv.resultLabel ?? (bv.result.win ? '胜 利' : '败 北')}</span>` : `<span class="muted">第 ${bv.result.events[Math.min(bv.step, bv.result.events.length - 1)]?.round ?? 1} 回合</span>`}</div>
     <div class="arena" data-action="skip-battle" title="点任意处跳过">${lastEvent?.kind === 'combo' && !done ? `<div class="combo-banner"><div class="combo-title">合击 · ${esc(lastEvent.skillName ?? '')}</div><div class="combo-members">${(lastEvent.comboMembers ?? []).map((id) => esc(heroDef(id).name)).join(' × ')}</div></div>` : lastEvent?.skill && !done ? `<div class="skill-banner">${esc((lastEvent.actorSide === 'player' ? bv.result.playerTeam : bv.result.enemyTeam).find((c) => c.slot === lastEvent.actorSlot)?.name ?? '')} · ${esc(lastEvent.skillName ?? '')}</div>` : ''}${teamHtml(bv.result.enemyTeam, '敌军')}${teamHtml(bv.result.playerTeam, '我军')}</div>
+    ${done && !bv.result.win && !bv.resultLabel ? (() => { const adv = defeatAdvice(); return `<div class="defeat-advice"><div class="defeat-title">这一战输在哪</div><div>${esc(adv.evidence)}</div>${adv.actionHtml}</div>`; })() : ''}
     <div class="log" id="battle-log">${logHtml || '<div class="muted">战斗开始…</div>'}</div>
     ${done ? battleStatsHtml(bv.result) : ''}
     ${done && bv.rewardText ? `<p style="text-align:center">${bv.rewardText}</p>` : ''}
-    ${done && !bv.result.win && !bv.resultLabel ? '<p class="muted" style="text-align:center">打不过就去招募新将、给主力升级，或调整前后排再来。</p>' : ''}
     <div class="row battle-actions" style="justify-content:center;margin-top:12px">
-      ${done ? `${bv.nextStageId ? `<button class="btn" data-action="next-stage" data-id="${bv.nextStageId}">下一关</button>` : ''}<button class="btn ghost" data-action="close-battle">收兵</button>` : `<button class="btn ghost" data-action="battle-speed">${battleSpeed}x 速度</button><button class="btn" data-action="skip-battle" style="flex:1;padding:14px">跳过战斗（点画面也行）</button>`}
+      ${done ? `${bv.nextStageId ? `<button class="btn" data-action="next-stage" data-id="${bv.nextStageId}">下一关</button>` : ''}${!bv.result.win && bv.retryStageId ? `<button class="btn ${bv.nextStageId ? 'ghost' : ''}" data-action="retry-stage" data-id="${bv.retryStageId}">回到 ${esc(STAGES.find((x) => x.id === bv.retryStageId)?.name ?? '原关')} 再战（体力 ${DAILY.stamina.stageCost}）</button>` : ''}<button class="btn ghost" data-action="close-battle">收兵</button>` : `<button class="btn ghost" data-action="battle-speed">${battleSpeed}x 速度</button><button class="btn" data-action="skip-battle" style="flex:1;padding:14px">跳过战斗（点画面也行）</button>`}
     </div></div></div>`;
 }
 
-function startBattle(title: string, subtitle: string, enemies: string[], enemyLevel: number, onWin: (lootRng: Rng, result: BattleResult) => string, onLose?: () => string, enemyTeam?: ReturnType<typeof enemyFormation>, nextStageId?: string): BattleResult | null {
+function startBattle(title: string, subtitle: string, enemies: string[], enemyLevel: number, onWin: (lootRng: Rng, result: BattleResult) => string, onLose?: () => string, enemyTeam?: ReturnType<typeof enemyFormation>, nextStageId?: string, retryStageId?: string): BattleResult | null {
   const ids = save.formation.filter((id): id is string => !!id && !!save.heroes[id]);
   if (!ids.length) { toast('先布阵上阵武将'); navigate('heroes', 'formation'); render(); return null; }
   const player = playerFormation(save);
@@ -2413,9 +2473,9 @@ function startBattle(title: string, subtitle: string, enemies: string[], enemyLe
   const result = runBattle(player, enemy, mulberry32(seed));
   const rewardText = result.win ? onWin(actionRng(seed, 'loot'), result) : (onLose ? onLose() : '');
   persist();
-  battleView = { title, subtitle, result, step: autoSkipBattle ? result.events.length : 0, rewardText, nextStageId: result.win ? nextStageId : undefined };
+  battleView = { title, subtitle, result, step: autoSkipBattle ? result.events.length : 0, rewardText, nextStageId: result.win ? nextStageId : undefined, retryStageId: result.win ? undefined : retryStageId };
   render();
-  if (autoSkipBattle) { playSound(result.win ? 'win' : 'lose'); return result; }
+  if (autoSkipBattle) { playSound(result.win ? 'win' : 'lose'); if (!result.win) scrollDefeatAdvice(); return result; }
   startBattleTimer();
   return result;
 }
@@ -2433,6 +2493,9 @@ function showCommittedBattle(title: string, subtitle: string, result: BattleResu
   startBattleTimer();
 }
 
+function scrollDefeatAdvice() {
+  window.setTimeout(() => document.querySelector('.defeat-advice')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60);
+}
 function startBattleTimer() {
   if (!battleView) return;
   clearInterval(battleView.timer);
@@ -2443,6 +2506,7 @@ function startBattleTimer() {
       clearInterval(battleView.timer);
       battleView.step = battleView.result.events.length;
       playSound(battleView.result.win ? 'win' : 'lose');
+      if (!battleView.result.win) scrollDefeatAdvice();
     }
     // 只重绘战斗浮层，不全量重绘整页（真机体感待实测，找不到浮层时回退全量）
     const root = document.getElementById('battle-root');
@@ -2456,6 +2520,7 @@ function startBattleTimer() {
 }
 
 function challenge(stage: StageDef) {
+  if (!save.formation.some((id) => id && save.heroes[id])) { toast('先布阵上阵武将（未扣体力）'); navigate('heroes', 'formation'); render(); return; }
   if (!spendStamina(save, DAILY.stamina.stageCost)) { toast('体力不够，去「更多-日常」买体力或等恢复'); navigate('more', 'daily'); render(); return; }
   recordDaily(save, 'stages');
   eventState(save).mainBattles++;
@@ -2474,7 +2539,7 @@ function challenge(stage: StageDef) {
     const miss = [casualty ? '有人倒下' : '', result.rounds > limit ? `用了 ${result.rounds} 回合（三星需 ≤${limit}）` : ''].filter(Boolean).join('、');
     const chestReady = chapterStarProgress(save, stage.chapter).chests.some((c) => c.claimable);
     return `${first ? '首通！' : ''}本场 ${stars.earned} 星${stars.best > stars.previous && !first ? '（新纪录）' : ''}${miss ? `，差一星：${miss}` : '，三星达成'}${chestReady ? ' · 本章宝箱可领，去主线页领取' : ''}<br/>获得 铜钱 +${fmt(coins)} · 元宝 +${ingots}${aShards ? ` · 神兵碎片 +${aShards}` : ''}${drop ? ` · 掉落装备「${pieceName(drop.slot, drop)}」(${qualityDef(drop.quality).name}装，进背包)` : ''}`;
-  }, undefined, stageEnemyFormation(stage), STAGES[STAGES.findIndex((s) => s.id === stage.id) + 1]?.id);
+  }, undefined, stageEnemyFormation(stage), STAGES[STAGES.findIndex((s) => s.id === stage.id) + 1]?.id, stage.id);
   recordBattle(result);
 }
 
@@ -2499,6 +2564,7 @@ function challengeTower(floorNum: number) {
 function challengeElite(eliteId: string) {
   const elite = TOWER.eliteStages.find((e) => e.id === eliteId);
   if (!elite || !eliteUnlocked(save, eliteId)) { toast('通关对应主线章后解锁'); return; }
+  if (!save.formation.some((id) => id && save.heroes[id])) { toast('先布阵上阵武将（未扣体力）'); navigate('heroes', 'formation'); render(); return; }
   if (!spendStamina(save, DAILY.stamina.stageCost)) { toast('体力不够，去「更多-日常」买体力或等恢复'); navigate('more', 'daily'); render(); return; }
   recordDaily(save, 'stages');
   eventState(save).mainBattles++;
@@ -3242,9 +3308,33 @@ app.addEventListener('click', (e) => {
       break;
     }
     case 'skip-battle':
-      if (battleView) { clearInterval(battleView.timer); battleView.step = battleView.result.events.length; render(); }
+      if (battleView) { clearInterval(battleView.timer); battleView.step = battleView.result.events.length; render(); if (!battleView.result.win) scrollDefeatAdvice(); }
       break;
     case 'close-battle': battleView = null; render(); break;
+    case 'retry-stage': {
+      const stage = STAGES.find((x) => x.id === id);
+      battleView = null;
+      if (stage) challenge(stage);
+      break;
+    }
+    case 'defeat-formation': battleView = null; navigate('heroes', 'formation'); render(); break;
+    case 'defeat-level-team': {
+      const target = Math.min(BALANCE.maxLevel, Number(id) || 0);
+      const ids = save.formation.filter((x): x is string => !!x && !!save.heroes[x]);
+      const cost = ids.reduce((a, x) => a + levelUpCostTo(save.heroes[x].level, Math.max(target, save.heroes[x].level)), 0);
+      if (!ids.length || cost <= 0 || save.coins < cost) { toast('铜钱不够，或全员已达该等级'); break; }
+      if (!window.confirm(`把上阵 ${ids.length} 人全升到 Lv.${target}，共花铜钱 ${fmt(cost)}（现有 ${fmt(save.coins)}）？`)) break;
+      const powerBeforeTeam = teamPower();
+      save.coins -= cost;
+      let gained = 0;
+      for (const x of ids) { const owned = save.heroes[x]; if (owned.level < target) { gained += target - owned.level; owned.level = target; } }
+      recordDaily(save, 'levelups', gained);
+      if (battleView) battleView.defeatLeveledTo = target;
+      persist(); render();
+      playSound('levelup');
+      toast(`全员升到 Lv.${target}，战力 ${fmt(powerBeforeTeam)} → ${fmt(teamPower())}，回原关再试`);
+      break;
+    }
     case 'preset-save': {
       const next = saveFormationPreset(save, Number(id));
       if (next) { save = next; persist(); render(); toast(`已把当前阵容存为「${presetNamesOf(save)[Number(id)]}」`); }

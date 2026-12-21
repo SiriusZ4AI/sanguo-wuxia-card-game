@@ -642,3 +642,7 @@ h2{letter-spacing:3px}
   .pack-cell,.lobby-entry,.hub-entry,.modal,.modal .sheet,.gear-show-ring,.gear-show-title{animation-duration:.01s}
   .gear-show-ring::after,.gear-show .sparkles i{animation:none}
 }
+
+.defeat-advice{margin:12px 0;padding:12px 14px;border:1px solid rgba(255,201,77,.45);border-radius:12px;background:linear-gradient(180deg,rgba(255,201,77,.10),rgba(255,201,77,.03));line-height:1.65;text-align:left}
+.defeat-advice .defeat-title{font-weight:800;color:var(--gold,#ffc94d);margin-bottom:4px}
+.defeat-advice .btn{margin-top:10px;width:100%;padding:12px}
