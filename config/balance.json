@@ -12,7 +12,11 @@
       "hitGain": 5
     }
   },
-  "levelGrowthPerLevel": 0.11,
+  "rarityGrowthPerLevel": {
+    "R": 0.11,
+    "SR": 0.1125,
+    "SSR": 0.115
+  },
   "levelUpCostBase": 140,
   "levelUpCostExponent": 1.35,
   "maxLevel": 30,

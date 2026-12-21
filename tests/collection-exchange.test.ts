@@ -43,14 +43,14 @@ it('拒绝负数、小数、超批、钱不够；买入再卖出不可套利，�
 });
 it('未满星不能分解，满星也保留尚未完成突破所需碎片',()=>{
   const s=newSave(0),id='zhangfei';
-  s.heroes[id].shards=139;
+  s.heroes[id].shards=154;
   expect(exchangeQuote(s,'recycle-hero-shard',1,id)).toMatchObject({ok:false,reason:'max_star_required'});
   s.heroes[id].star=5;
   expect(recyclableHeroShards(s,id)).toBe(4);
   expect(exchangeQuote(s,'recycle-hero-shard',1,id)).toMatchObject({ok:false,reason:'insufficient_balance'});
-  s.heroes[id].shards=140;
+  s.heroes[id].shards=155;
   const r=exchangeCurrency(s,'recycle-hero-shard',1,id);
   if(!r.ok)throw Error(r.reason);
-  expect(r.save.heroes[id].shards).toBe(135);
+  expect(r.save.heroes[id].shards).toBe(150);
   expect(r.save.shardChoice).toBe(1);
 });
