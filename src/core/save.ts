@@ -1,3 +1,4 @@
+import { restoreWorldChannelDate } from './world-channel';
 import { restoreGuild } from './guild';
 import { emptyMailbox, restoreMailbox } from './mailbox';
 import { emptyIdentity, restoreIdentity } from './identity';
@@ -70,6 +71,7 @@ export function newSave(now = Date.now()): SaveData {
     mysteryShop: null,
     weekendDungeon: null,
     leaderboardDate: '',
+    worldChannelDate: '',
     achievements: newAchievementState(),
     boss: newBossState(),
     stamina: DAILY.stamina.max,
@@ -137,6 +139,7 @@ export function migrateSave(raw: unknown): SaveData {
     battlePass: data.version >= 17 ? restoreBattlePass(data.battlePass) : null,
     mysteryShop: data.version >= 18 ? restoreMysteryShop(data.mysteryShop) : null,
     weekendDungeon: data.version >= 20 ? restoreWeekendDungeon(data.weekendDungeon) : null,
+    worldChannelDate: data.version >= 32 ? restoreWorldChannelDate(data.worldChannelDate) : '',
     leaderboardDate: data.version >= 21 ? restoreLeaderboardDate(data.leaderboardDate) : '',
     dungeons: data.version >= 10 ? restoreDungeonState(data.dungeons!) : newDungeonState(),
     formation: Array.isArray(data.formation) && data.formation.length === 5 ? data.formation : base.formation,

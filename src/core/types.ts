@@ -42,7 +42,7 @@ export interface StageDef {
   firstClear: { coins: number; ingots: number };
 }
 
-export const SAVE_VERSION = 31;
+export const SAVE_VERSION = 32;
 
 export interface SaveData {
   version: number;
@@ -74,6 +74,7 @@ export interface SaveData {
   idle?: { lastClaimAt: number; shardBank: number };
   towerCleared?: number;
   leaderboardDate: string;
+  worldChannelDate: string;
   eliteCleared?: string[];
   arena: import('./arena').ArenaState;
   arenaSeason: import('./arena-season').ArenaSeasonProgress | null;
