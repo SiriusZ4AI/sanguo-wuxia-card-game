@@ -1,3 +1,4 @@
+import { restoreFreeRecruitDate } from './free-recruit';
 import { restoreWorldChannelDate } from './world-channel';
 import { restoreGuild } from './guild';
 import { emptyMailbox, restoreMailbox } from './mailbox';
@@ -54,6 +55,7 @@ export function newSave(now = Date.now()): SaveData {
     clearedStages: [],
     stageStars: { best: {}, claimedChests: [] },
     sevenDay: { claimed: [] },
+    freeRecruitDate: '',
     gacha: { sinceSSR: 0, sinceSR: 0, totalPulls: 0 },
     gachaHistory: [],
     createdAt: now,
@@ -145,6 +147,7 @@ export function migrateSave(raw: unknown): SaveData {
     formation: Array.isArray(data.formation) && data.formation.length === 5 ? data.formation : base.formation,
     clearedStages: data.clearedStages ?? [],
     stageStars: restoreStageStars(data.version >= 14 ? data.stageStars : undefined, data.clearedStages ?? []),
+    freeRecruitDate: restoreFreeRecruitDate(data.freeRecruitDate),
     gacha: { ...base.gacha, ...(data.gacha ?? {}) },
     sevenDay: data.version >= 16 ? restoreSevenDay(data.sevenDay) : { claimed: [] },
     gachaHistory: data.version >= 15 ? restoreGachaHistory(data.gachaHistory) : [],

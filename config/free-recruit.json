@@ -1,0 +1,6 @@
+{
+  "unlockStage": "1-8",
+  "rates": { "shards": 0.85, "R": 0.12, "SR": 0.03 },
+  "duplicateShards": { "R": 1, "SR": 2 },
+  "directShards": 1
+}
