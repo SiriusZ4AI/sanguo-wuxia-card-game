@@ -49,6 +49,7 @@ import { buyGuild, donateGuild, guildStatus, joinGuild, visitGuild, type GuildQu
 import { visitWorldChannel, worldChannelStatus } from './core/world-channel';
 import { confirmRecruitPlacement, previewRecruitPlacement, type RecruitPlacement } from './core/recruit-formation';
 import { findBattleDrop, previewBattleDropEquip } from './core/battle-rewards';
+import { firstChapterFocus } from './core/first-chapter-focus';
 import { isTalentBranch, resetTalent, selectTalent, talentOption, talentStatus, type TalentBranch } from './core/talents';
 import type { StatKey } from './core/equipment';
 import { awardStageLoot } from './core/loot';
@@ -60,7 +61,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.7.6';
+export const GAME_VERSION = '1.7.7';
 let vibrateOn = localStorage.getItem('sanguo-vibrate') !== '0';
 function buzz(pattern: number | number[]) {
   if (vibrateOn && 'vibrate' in navigator) { try { navigator.vibrate(pattern); } catch { /* 不支持则忽略 */ } }
@@ -297,7 +298,10 @@ function subDot(key: string): boolean {
     default: return false;
   }
 }
+function focusNow() { return firstChapterFocus(save, Date.now(), returnStageId); }
+function inFirstChapter(): boolean { return focusNow().kind !== 'normal'; }
 function redDot(t: Tab): boolean {
+  if (inFirstChapter()) return false;
   if (t === 'home') return claimableCount() > 0;
   if (t === 'campaign') return subDot('main') || subDot('boss') || subDot('expedition') || subDot('event') || subDot('arena');
   if (t === 'heroes') return subDot('roster') || subDot('codex');
@@ -794,8 +798,10 @@ function viewHome(): string {
   const idle = idleAccrual(save);
   const arenaLeft = Math.max(0, ARENA.dailyLimit - arenaDailyState(save.arena, Date.now()).challenges);
   const nextStage = STAGES.find((s) => !save.clearedStages.includes(s.id) && stageUnlocked(s));
+  const focus = focusNow();
+  const firstCh = focus.kind !== 'normal';
   const entry = (route: string, icon: string, name: string, status: string, dotKey?: string) =>
-    `<button class="lobby-entry" data-action="goto" data-id="${route}"><span class="lobby-icon">${icon}</span><span class="lobby-name">${name}</span><span class="lobby-status">${status}</span>${dotKey && subDot(dotKey) ? '<i class="dot"></i>' : ''}</button>`;
+    `<button class="lobby-entry" data-action="goto" data-id="${route}"><span class="lobby-icon">${icon}</span><span class="lobby-name">${name}</span><span class="lobby-status">${status}</span>${!firstCh && dotKey && subDot(dotKey) ? '<i class="dot"></i>' : ''}</button>`;
   const gotoEntry = entry;
   const boss = bossView(save, Date.now());
   const activity = activityState(save);
@@ -812,19 +818,24 @@ function viewHome(): string {
   </div>
   <div class="card row"><div class="grow"><b>主公 · VIP ${vip.level}</b>${identityStatus(save).title ? ` <span class="title-badge">${esc(identityStatus(save).title!.name)}</span>` : ''}${identityStatus(save).frame ? ` <span class="badge" style="border:1px solid ${identityStatus(save).frame!.color ?? 'currentColor'}">${esc(identityStatus(save).frame!.name)}</span>` : ''}
     <div class="muted">阵容战力 ${fmt(teamPower())} · 收集 ${owned.length}/${HEROES.length} 将 · 已通关 ${save.clearedStages.length}/${STAGES.length} 关 · 试炼塔 ${save.towerCleared ?? 0} 层</div></div>
-    ${nextStage ? (() => { const deployed = save.formation.filter(Boolean).length; const bench = Object.keys(save.heroes).filter((id) => !save.formation.includes(id)).length;
+    ${focus.kind !== 'normal' ? (() => { const st = STAGES.find((x) => x.id === focus.stageId)!;
+      if (focus.kind === 'formation') return `<button class="btn small" data-action="home-fill-formation" data-id="${st.id}">${esc(st.name)} · 已上阵 ${focus.deployed}/5<br/><small>补齐上阵 →</small></button>`;
+      if (focus.kind === 'reward') return `<button class="btn small" data-action="goto" data-id="more:daily">去领 ${fmt(focus.reward.coins)} 铜钱 · 给${esc(heroDef(focus.upgradeHeroId).name)}升一级<br/><small>${esc(st.name)} · 已上阵 ${focus.deployed}/5 · 还差 ${fmt(focus.shortBy)} 铜钱</small></button>`;
+      if (focus.reason === 'stamina_short') return `<button class="btn small" data-action="recruit-place-return" data-id="${st.id}">${esc(st.name)} · 还差 ${focus.staminaCost - focus.stamina} 体力<br/><small>查看关卡 →</small></button>`;
+      return `<button class="btn small" data-action="recruit-place-return" data-id="${st.id}">${focus.reason === 'retry' ? `回到 ${esc(st.name)}` : focus.deployed < 5 ? `前往 ${esc(st.name)}` : `继续 ${esc(st.name)}`}<br/><small>已上阵 ${focus.deployed}/5</small></button>`; })()
+    : nextStage ? (() => { const deployed = save.formation.filter(Boolean).length; const bench = Object.keys(save.heroes).filter((id) => !save.formation.includes(id)).length;
       return deployed < 5 && bench > 0
         ? `<button class="btn small" data-action="home-fill-formation" data-id="${nextStage.id}">${esc(nextStage.name)} · 已上阵 ${deployed}/5<br/><small>补齐上阵 →</small></button>`
         : `<button class="btn small" data-action="goto" data-id="campaign:main">${deployed < 5 ? `前往 ${esc(nextStage.name)}` : `继续 ${esc(nextStage.name)}`}<br/><small>已上阵 ${deployed}/5</small></button>`; })() : '<span class="badge">主线已通关</span>'}
   </div>
   <div class="card row"><div class="grow"><b>今日待办</b>
     <div class="muted">${claimable > 0 ? `有 ${claimable} 项奖励可领取（签到/任务/挂机/活跃宝箱/成就/讨伐结算等）` : '奖励都领完了'}${idle.coins > 0 ? ` · 挂机已积累 ${idle.hours.toFixed(1)} 小时` : ''}<br/>讨伐剩 ${boss.attemptsLeft} 刀${boss.pending.length ? ` · ${boss.pending.length} 份讨伐结算待领` : ''} · 活跃度 ${activity.points}/100 · 材料副本剩 ${dungeonLeft} 次</div></div>
-    <button class="btn" data-action="claim-all" ${claimable > 0 ? '' : 'disabled'}>一键领取</button>
+    <button class="btn ${firstCh ? 'ghost small' : ''}" data-action="claim-all" ${claimable > 0 ? '' : 'disabled'}>一键领取</button>
   </div>
   <div class="row wrap" style="margin:-4px 0 12px">
-    <button class="btn ghost small" data-action="goto" data-id="more:daily">签到/任务${subDot('daily') ? ' ●' : ''}</button>
-    <button class="btn ghost small" data-action="goto" data-id="more:activity">活跃度 ${activity.points}/100${subDot('activity') ? ' ●' : ''}</button>
-    <button class="btn ghost small" data-action="goto" data-id="campaign:boss">讨伐 ${boss.attemptsLeft} 刀${subDot('boss') ? ' ●' : ''}</button>
+    <button class="btn ghost small" data-action="goto" data-id="more:daily">签到/任务${!firstCh && subDot('daily') ? ' ●' : ''}</button>
+    <button class="btn ghost small" data-action="goto" data-id="more:activity">活跃度 ${activity.points}/100${!firstCh && subDot('activity') ? ' ●' : ''}</button>
+    <button class="btn ghost small" data-action="goto" data-id="campaign:boss">讨伐 ${boss.attemptsLeft} 刀${!firstCh && subDot('boss') ? ' ●' : ''}</button>
     <button class="btn ghost small" data-action="goto" data-id="campaign:dungeons">材料本 ${dungeonLeft} 次</button>
   </div>
   <div class="lobby-grid">
@@ -1921,6 +1932,7 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
+<b>v1.7.7 首章只置顶一个目标</b>：接审计修复 5（Dot PR #96）——第一章未通时大厅首屏只给一个高强调动作：有替补先补齐上阵；否则只有现成免费铜钱奖励恰好补齐一次上阵武将升级时才置顶去领（明示来源与给谁升级，不自动领、不自动升级）；体力不足只定位关卡说明恢复、不推购买；其余直接回当前关/首败原关，章节宝箱等可领奖励不拦路。首章期间大厅与底栏的聚合红点退下（具体领取处的状态与一键领取照旧，不吞奖），通关 1-8 或老档已有后章进度立刻恢复原大厅与红点。存档版本不变。<br/>
 <b>v1.7.6 奖励衔接到下一战</b>：接审计修复 4（Dot PR #94）——主线胜利掉装在结算页直接「查看这件」（按背包唯一 UID 定位，不猜同名；已穿戴/分解诚实提示），行囊详情里选上阵武将先对比部位/现装/战力/套装激活，确认才走现有穿戴演出，锁定/待选词条不快捷替换，穿完回同一战果。章节宝箱在结算页就地领取（与主线页、大厅一键领同一账本防重复），不再提示去主线页找。补阵补满后保留「返回原关」按钮并定位到该关卡（不自动开战）。存档版本不变。<br/>
 <b>v1.7.5 招到的人立即上阵</b>：接审计修复 2（Dot PR #92）——招募结果里新将卡直接给「用到阵里」（已上阵只标注、全重复不打扰），点开在同一布阵面板顶部选槽：空位先列、推荐前后排、点槽先预览（换下谁、战力前后、治疗名单；会失去最后一位治疗时红字明示原治疗者，仍可确认或换槽），确认才落档，不自动下将、不动预设/装备/养成。首十连补完一位留在同一面板继续补下一位新将；面板可直达待打关（不自动开战）。败北页「去补齐/调整」现在保留原关目标，布阵后能回原关。大厅主动作合成「待打关 · 已上阵 x/5 → 补齐上阵」，没有替补或已满阵则直达待打关，不强制满五人才开战。存档版本不变。<br/>
 <b>v1.7.4 首败有处方</b>：按新档试玩审计（Dot PR #90）修败北结算——战败不再只给一句泛建议，而是摆出战报证据（第几回合谁击倒我军首位、敌军还剩几人约多少生命、是不是近败），再给一个现在就能做的动作：阵上有空位先补齐上阵；满阵且铜钱够时一键把全员升到目标等级（明示总价、确认后才扣）；无医师时提示换治疗上场。不推抽卡、不承诺必胜。败北页可直接「回到原关再战」。武将详情新增「升到 Lv.+4」档位，空阵挑战不再误扣体力。不降难度、不增入口，存档版本不变。<br/>
