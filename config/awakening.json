@@ -3,31 +3,31 @@
   "ranks": [
     {
       "shards": 8,
-      "coins": 3000,
+      "coins": 2250,
       "statBonus": 0.035,
       "skillBonus": 0.025
     },
     {
       "shards": 15,
-      "coins": 6000,
+      "coins": 4500,
       "statBonus": 0.07,
       "skillBonus": 0.05
     },
     {
-      "shards": 24,
-      "coins": 10000,
+      "shards": 26,
+      "coins": 7500,
       "statBonus": 0.11,
       "skillBonus": 0.08
     },
     {
-      "shards": 36,
-      "coins": 16000,
+      "shards": 40,
+      "coins": 12000,
       "statBonus": 0.155,
       "skillBonus": 0.11
     },
     {
-      "shards": 52,
-      "coins": 25000,
+      "shards": 61,
+      "coins": 18750,
       "statBonus": 0.2,
       "skillBonus": 0.15
     }

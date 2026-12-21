@@ -1,3 +1,4 @@
+import { awaken } from '../src/core/awakening';
 import { claimMail, syncMailbox } from '../src/core/mailbox';
 import { buyGuild, donateGuild, guildStatus, joinGuild, visitGuild } from '../src/core/guild';
 import { ascendGear, gearAscensionStatus, GEAR_ASCENSION } from '../src/core/gear-ascension';
@@ -47,6 +48,8 @@ const upSimShift = Number(process.argv.find((arg) => arg.startsWith('--up-shift=
 if (!Number.isSafeInteger(upSimShift)) throw new Error('--up-shift 必须为整数周');
 const simStart = Date.parse(UP_POOL.anchorMonday) + upSimShift * WEEK_MS;
 const TRAINING_MAX = process.argv.includes('--all-training');
+const WITH_AWAKENING = process.argv.includes('--with-awakening');
+const AWAKENING_INTERVAL = process.argv.includes('--awakening-daily') ? 1 : 7;
 const WITH_ELITES = process.argv.includes('--with-elites');
 const WITH_TRAINING = !process.argv.includes('--legacy-economy');
 const WITH_DUNGEONS = process.argv.includes('--with-dungeons');
@@ -99,10 +102,10 @@ const STRESS_THREE_DAY = STRESS_EARLY ? 8 : 14;
 const STRESS_FIVE_DAY = STRESS_EARLY ? 15 : 21;
 const { players: PLAYERS, days: DAYS, enhancementMinLevel: ENHANCE_AT, enhancementTarget: ENHANCE_TARGET, seedBase: SEED_BASE } = BALANCE.simAssumptions;
 
-// 估值仅取决于等级和模型配置的装备强化。
+// 缓存键覆盖模拟可能修改的突破、装备、命格与好感。
 const powerCache = new Map<string, number>();
 function simPower(hero: SaveData['heroes'][string]): number {
-  const key = `${hero.id}:${hero.level}:${hero.talent ?? ""}:${hero.affinityXp ?? 0}:${EQUIPMENT.slots.map((slot) => { const piece = hero.equip?.[slot.id]; return piece ? `${piece.quality}${piece.level}${piece.setId}/${piece.ascensionTier ?? 0}/${piece.refinement?.affix?.stat ?? ''}:${piece.refinement?.affix?.bp ?? 0}` : '-'; }).join(',')}`;
+  const key = `${hero.id}:${hero.level}:${hero.awakening ?? 0}:${hero.talent ?? ""}:${hero.affinityXp ?? 0}:${EQUIPMENT.slots.map((slot) => { const piece = hero.equip?.[slot.id]; return piece ? `${piece.quality}${piece.level}${piece.setId}/${piece.ascensionTier ?? 0}/${piece.refinement?.affix?.stat ?? ''}:${piece.refinement?.affix?.bp ?? 0}` : '-'; }).join(',')}`;
   const cached = powerCache.get(key);
   if (cached !== undefined) return cached;
   const value = powerOf(hero);
@@ -245,6 +248,7 @@ function simulate(buyMax: boolean) {
   let chapter4EntryCount = 0;
   let hasThreeStars = 0, hasFiveStars = 0, castThree = 0, castFive = 0;
   let sevenDayEligible = 0;
+  const awakenings = { count: 0, coins: 0, shards: 0 };
   const talentDelta: Record<TalentProbe, number[]> = { role: [], attack: [], guard: [], tech: [] };
   let talentReached = 0;
   let talentSelections = 0;
@@ -441,6 +445,21 @@ function simulate(buyMax: boolean) {
         }
       }
       spend(save, rng, dropRng, now);
+      // Probe actual costs: only after chapter one and ordinary leveling/gear spending,
+      // at most one affordable deployed hero per weekly check (daily as a stress case).
+      if (WITH_AWAKENING && day % AWAKENING_INTERVAL === 0 && save.clearedStages.includes('1-8')) {
+        for (const id of bestFormation(save)) {
+          if (!id) continue;
+          const result = awaken(save.heroes[id], save.coins);
+          if (!result.ok) continue;
+          save.coins = result.coins;
+          save.heroes[id] = result.hero;
+          awakenings.count++;
+          awakenings.coins += result.spent.coins;
+          awakenings.shards += result.spent.shards;
+          break;
+        }
+      }
       let runs = BALANCE.simAssumptions.dailyStageRuns + Math.floor(staminaFromShop / DAILY.stamina.stageCost);
       if (OVERFLOW_SIM && OVERFLOW_BASELINE) {
         overflowLost += save.staminaReserve;
@@ -692,7 +711,7 @@ function simulate(buyMax: boolean) {
       chapter, medianDay: median(days, PLAYERS), rate: Math.round(days.length / PLAYERS * 100),
     })),
     hasThreeStars, hasFiveStars, castThree, castFive, overflowLost, overflowSpent, overflowAtEnd, recycled,
-    sevenDayEligible, weekend, arenaSeason, spending, endSpend: median(endSpend), spendingTiers, mail, guild, refine, ascension, talentReached, talentSelections,
+    sevenDayEligible, awakenings, weekend, arenaSeason, spending, endSpend: median(endSpend), spendingTiers, mail, guild, refine, ascension, talentReached, talentSelections,
     talentPower: Object.fromEntries(talentModes.map(mode => {
       const sample = talentDelta[mode];
       return [mode, { n: sample.length, median: median(sample)?.toFixed(2), min: sample.length ? Math.min(...sample).toFixed(2) : null, max: sample.length ? Math.max(...sample).toFixed(2) : null }];
@@ -733,6 +752,7 @@ for (const buyMax of [false, true]) {
   const r = simulate(buyMax);
   console.log(`\n[${buyMax ? '每天买满限购（模拟）' : '不充值'}] ${PLAYERS} 人 × ${DAYS} 天`);
   console.log(` 专属技能质变：${BATTLE_OPTIONS.signatureSkills ? '开' : '关'}；末日主力至少一名 3/5 星：${r.hasThreeStars}/${r.hasFiveStars} 人（未含压力投影）；在主线战报实际触发 3/5 星：${r.castThree}/${r.castFive} 人`);
+  if (WITH_AWAKENING) console.log(` 突破支出（每 ${AWAKENING_INTERVAL} 天尝试一次，全样本合计）：${r.awakenings.count} 次 / ${r.awakenings.coins} 铜钱 / ${r.awakenings.shards} 本将碎片`);
   if (OVERFLOW_SIM) console.log(` 体力储备（每人平均）：旧版截断损失 ${(r.overflowLost / PLAYERS).toFixed(1)}，动用储备 ${(r.overflowSpent / PLAYERS).toFixed(1)}，期末储备 ${(r.overflowAtEnd / PLAYERS).toFixed(1)}；回收自选碎片合计 ${r.recycled}`);
   if (WITH_WEEKEND_DUNGEON || WEEKEND_CEILING) console.log(` 周常：尝试 ${r.weekend.attempts}，实打或压力发放 ${r.weekend.wins} 箱；书/自选/神兵碎片 ${r.weekend.skillBooks}/${r.weekend.shardChoice}/${r.weekend.artifactShards}`);
   console.log(` 天赋（${TALENT_PROBE ?? '不选基线'}）：开放 ${r.talentReached}/${PLAYERS}，实际选 ${r.talentSelections}；五人同阵战力差% ${JSON.stringify(r.talentPower)}`);

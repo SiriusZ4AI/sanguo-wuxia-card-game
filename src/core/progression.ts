@@ -13,7 +13,7 @@ export interface Stats { atk: number; hp: number; def: number; speed: number }
 export function statsAt(id: string, level: number, starOrEquip?: number | Record<string, EquipPiece>, equipArg?: Record<string, EquipPiece>, talent?: TalentBranch, affinityXp?: number): Stats {
   const def = heroDef(id);
   const base = BALANCE.rarityBase[def.rarity];
-  const grow = 1 + BALANCE.levelGrowthPerLevel * (level - 1);
+  const grow = 1 + BALANCE.rarityGrowthPerLevel[def.rarity] * (level - 1);
   const star = typeof starOrEquip === 'number' ? starOrEquip : BASE_STAR;
   const equip = typeof starOrEquip === 'object' ? starOrEquip : equipArg;
   const steps = star - BASE_STAR;

@@ -61,7 +61,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.8.0';
+export const GAME_VERSION = '1.8.1';
 let vibrateOn = localStorage.getItem('sanguo-vibrate') !== '0';
 function buzz(pattern: number | number[]) {
   if (vibrateOn && 'vibrate' in navigator) { try { navigator.vibrate(pattern); } catch { /* 不支持则忽略 */ } }
@@ -1978,6 +1978,7 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
+<b>v1.8.1 稀有度成长 · 突破改价</b>：接借鉴审计 B4（Dot PR #108）——等级成长按稀有度分档：R 每级 11% 不变、SR 11.25%、SSR 11.50%（一级全不变，Lv.30 战力 SR 约 +1.6~1.75%、SSR 约 +3.4~3.5%，同稀有度敌将同涨，旧档直接重算不扣资源）。突破总价改少铜钱多碎片：铜钱合计 60,000→45,000，本将碎片 135→150（前两阶碎片不变，三至五阶增加）；已完成阶数不追扣，未来阶按新价，满星碎片回收预留也按新价留足——可回收变少是预留变多，不是库存被扣。武将详情突破区明示本将成长率与新报价。存档不变。<br/>
 <b>v1.8.0 怒气系统 · 战斗演出</b>：接借鉴审计 B1/B8（Dot PR #107 + Muse #105）——技能不再固定第 3 回合全场齐放，改由怒气决定：每人 0 起步、普攻/医师普疗 +50、存活受击 +5（每次行动至多充能一次，暴击不翻倍、合击不增不耗），满 100 在自己下一次行动释放技能并清零；被集火的慢前排有机会第 2 回合抢先放，没挨打的后排仍第 3 回合放。敌我、竞技 AI、Boss、历练借将同规则，治疗技能同样耗怒。战斗画面每人血条下新增怒气条（橙条渐满、满怒金光+「怒满」标，跳过与播完条值一致），技能释放横幅保留、合击横幅独立，伤害数字按占目标生命比例分档（≥15% 放大金字、<3% 缩小，暴击/治疗原样）。伤害/奖励表与存档不变。<br/>
 <b>v1.7.9 界面质变 · 大厅场景化 + 品质色语言</b>：接借鉴审计 B2/B3（#103/#104）——大厅不再是卡片列表：全屏国风江湖夜景场景（自制生图）+ 麾下最强武将大立绘主视觉占屏，推图/招募/武将/布阵/战役/行囊/日常/商城改成场景两侧的地点招牌（城门/酒馆/演武场/点将台/擂台/驿站/茶棚/市集），主公信息、今日待办横幅与主 CTA 融入场景；功能、红点与首章单 CTA 口径不变，江湖新事在场景下方。主线章节改地图节点构成：关卡沿道路左右交替、节点徽记标关号/已通，下一关金边脉冲。品质色全游戏统一一套阶梯（绿&lt;蓝&lt;紫&lt;橙&lt;红&lt;金）：武将 R=蓝、SR=紫（不再银紫两说）、SSR=金，装备绿蓝紫橙红、神兵凡蓝/灵紫/仙橙/神金，材料/碎片/技能同阶梯——边框色+同色深底+名字色三件套贯穿武将卡、装备槽、行囊格子与技能卡，顶级品质（红装/SSR/神品）加光晕流光装饰层；行囊格子改品质底色+切角，装备格右上标强化等级，碎片有斜角标与整件区分。只改呈现，数值与存档不变。<br/>
 <b>v1.7.8 五星技能形态</b>：接专属技能质变（Dot PR #106）——单体/前排/后排共 22 位武将的五星形态把三星的溅射从一名扩到至多两名，但共用原来那一份 22% 预算（两人各 11%、只剩一名额外目标时仍给满 22%，主击与星级倍率不变，不叠第二层倍率）；全敌与群疗维持原有五星控制/护援，不再叠群伤群疗。武将详情技能卡改为「当前形态 + 下一形态预告」（含形态名，如赵云「双锋追击」），升到 3/5 星的演出同步报形态名。竞技带星 AI 敌我同规则，普通敌人与 Boss 不开启。碎片与存档不变。<br/>
@@ -2323,6 +2324,7 @@ ${save.shardChoice > 0 ? `<div class="row wrap" style="margin-top:10px"><span cl
 <div class="stage"><div class="grow"><div class="nm">突破 ${awakeningRank(owned)}/${MAX_AWAKENING} 阶</div>
 <div class="muted">${nextAwakeningCost(owned) ? `下一阶：碎片 ${owned.shards}/${nextAwakeningCost(owned)!.shards} · 铜钱 ${curIcon('coin',14)}${fmt(nextAwakeningCost(owned)!.coins)}，全属性与技能倍率提升` : '已满阶'}</div></div>
 <button class="btn small" data-action="awaken" ${nextAwakeningCost(owned) && owned.shards >= nextAwakeningCost(owned)!.shards && save.coins >= nextAwakeningCost(owned)!.coins ? '' : 'disabled'}>突破</button></div>
+<div class="hint">${d.rarity} 成长：每升一级攻/血/防按一级底数 +${(BALANCE.rarityGrowthPerLevel[d.rarity] * 100).toFixed(2).replace(/0+$/, '').replace(/\.$/, '')}%（R 11% · SR 11.25% · SSR 11.50%）。突破已完成阶不变、不追扣；未来阶少铜钱、多本将碎片，满星回收预留按新价留足。</div>
 ${(() => {
   const st = skillTrainingStatus(save, id)!;
   const talentSkill = isTalentBranch(owned.talent) ? talentOption(d, owned.talent).effects.skill ?? 0 : 0;
