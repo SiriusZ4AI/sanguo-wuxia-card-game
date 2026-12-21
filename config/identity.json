@@ -1,0 +1,200 @@
+{
+  "titles": [
+    {
+      "id": "river-rookie",
+      "name": "江湖行客",
+      "condition": "通关主线 1-8",
+      "metric": "stage",
+      "target": "1-8",
+      "tier": "early"
+    },
+    {
+      "id": "tower-walker",
+      "name": "踏塔听风",
+      "condition": "通关试炼塔第 10 层",
+      "metric": "tower",
+      "target": 10,
+      "tier": "early"
+    },
+    {
+      "id": "gatherer",
+      "name": "四方座上客",
+      "condition": "图鉴拥有 12 名武将",
+      "metric": "collection",
+      "target": 12,
+      "tier": "mid"
+    },
+    {
+      "id": "confidant",
+      "name": "同袍相望",
+      "condition": "任一武将好感达到相知",
+      "metric": "affinity",
+      "target": 2,
+      "tier": "mid"
+    },
+    {
+      "id": "awakened",
+      "name": "磨刃入锋",
+      "condition": "任一武将突破至第 3 阶",
+      "metric": "awakening",
+      "target": 3,
+      "tier": "mid"
+    },
+    {
+      "id": "ingot-steward",
+      "name": "江湖掌柜",
+      "condition": "累计实付游戏内元宝 6,000",
+      "metric": "ingots",
+      "target": 6000,
+      "tier": "mid"
+    },
+    {
+      "id": "hanzhong",
+      "name": "汉中凯旋",
+      "condition": "通关主线 6-8",
+      "metric": "stage",
+      "target": "6-8",
+      "tier": "late",
+      "legacy": "汉中凯旋"
+    },
+    {
+      "id": "arena-master",
+      "name": "擂台宗师",
+      "condition": "当前竞技积分或已记录的上季结算达到宗师",
+      "metric": "arenaRank",
+      "target": "master",
+      "tier": "late"
+    },
+    {
+      "id": "legacy-first-edge",
+      "name": "初露锋芒",
+      "condition": "既有模拟累充 ¥328 档",
+      "metric": "recharge",
+      "target": 328,
+      "tier": "archive",
+      "legacy": "初露锋芒"
+    },
+    {
+      "id": "legacy-roaming-hero",
+      "name": "江湖豪侠",
+      "condition": "既有模拟累充 ¥1,288 档",
+      "metric": "recharge",
+      "target": 1288,
+      "tier": "archive",
+      "legacy": "江湖豪侠"
+    },
+    {
+      "id": "legacy-overlord",
+      "name": "一方霸主",
+      "condition": "既有模拟累充 ¥6,488 档",
+      "metric": "recharge",
+      "target": 6488,
+      "tier": "archive",
+      "legacy": "一方霸主"
+    },
+    {
+      "id": "legacy-unifier",
+      "name": "天下归心",
+      "condition": "既有模拟累充 ¥12,888 档",
+      "metric": "recharge",
+      "target": 12888,
+      "tier": "archive",
+      "legacy": "天下归心"
+    }
+  ],
+  "frames": [
+    {
+      "id": "sprout",
+      "name": "青竹框",
+      "condition": "通关主线 2-8",
+      "metric": "stage",
+      "target": "2-8",
+      "tier": "early",
+      "color": "#83aa87"
+    },
+    {
+      "id": "tower-iron",
+      "name": "塔檐铁纹",
+      "condition": "通关试炼塔第 5 层",
+      "metric": "tower",
+      "target": 5,
+      "tier": "early",
+      "color": "#a9b4bd"
+    },
+    {
+      "id": "collection-ink",
+      "name": "百将墨纹",
+      "condition": "图鉴拥有 28 名武将",
+      "metric": "collection",
+      "target": 28,
+      "tier": "late",
+      "color": "#927fbb"
+    },
+    {
+      "id": "bond-river",
+      "name": "江灯流纹",
+      "condition": "任一武将好感达到同心",
+      "metric": "affinity",
+      "target": 4,
+      "tier": "mid",
+      "color": "#73b8cc"
+    },
+    {
+      "id": "arena-red",
+      "name": "擂台赤纹",
+      "condition": "竞技场累计获胜 20 场",
+      "metric": "arenaWins",
+      "target": 20,
+      "tier": "mid",
+      "color": "#c98576"
+    },
+    {
+      "id": "hanzhong-jade",
+      "name": "汉中玉纹",
+      "condition": "通关主线 6-8",
+      "metric": "stage",
+      "target": "6-8",
+      "tier": "late",
+      "color": "#72c5ad"
+    },
+    {
+      "id": "summit",
+      "name": "凌霄塔冠",
+      "condition": "通关试炼塔第 30 层",
+      "metric": "tower",
+      "target": 30,
+      "tier": "late",
+      "color": "#e2a669"
+    },
+    {
+      "id": "legacy-bronze",
+      "name": "青铜头像框",
+      "condition": "既有模拟累充 ¥648 档",
+      "metric": "recharge",
+      "target": 648,
+      "tier": "archive",
+      "legacy": "bronze",
+      "color": "#b08d57"
+    },
+    {
+      "id": "legacy-silver",
+      "name": "白银头像框",
+      "condition": "既有模拟累充 ¥3,288 档",
+      "metric": "recharge",
+      "target": 3288,
+      "tier": "archive",
+      "legacy": "silver",
+      "color": "#c7d2e0"
+    },
+    {
+      "id": "legacy-gold",
+      "name": "鎏金头像框",
+      "condition": "既有模拟累充 ¥12,888 档",
+      "metric": "recharge",
+      "target": 12888,
+      "tier": "archive",
+      "legacy": "gold",
+      "color": "#ffd94d"
+    }
+  ]
+}

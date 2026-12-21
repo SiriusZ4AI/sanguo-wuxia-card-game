@@ -42,10 +42,11 @@ export interface StageDef {
   firstClear: { coins: number; ingots: number };
 }
 
-export const SAVE_VERSION = 28;
+export const SAVE_VERSION = 29;
 
 export interface SaveData {
   version: number;
+  identity: import('./identity').IdentitySelection;
   ingots: number;
   coins: number;
   heroes: Record<string, OwnedHero>;

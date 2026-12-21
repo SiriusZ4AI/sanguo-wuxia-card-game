@@ -79,7 +79,7 @@ test('v27 无损迁移；v28 保留合法档、待选和锁，拒绝非法档', 
   const b=add({quality:'red',ascensionTier:3});
   const c=add({quality:'purple',ascensionTier:1});
   const v28=migrateSave(save), v27=migrateSave({...save,version:27});
-  expect(v27.version).toBe(28);
+  expect(v27.version).toBe(29);
   expect(findGear(v27,worn)!.piece).toMatchObject({level:8, quality:'orange', locked:true});
   expect(findGear(v27,worn)!.piece.ascensionTier).toBeUndefined();
   expect(findGear(v28,worn)!.piece.ascensionTier).toBe(2);

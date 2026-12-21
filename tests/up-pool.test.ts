@@ -67,7 +67,7 @@ it('v14 不补造记录，保留原保底、章节星级；多抽后裁成 100 �
   old.clearedStages = ['1-1'];
   old.stageStars = { best: { '1-1': 3 }, claimedChests: [] };
   const save = migrateSave({ ...old, version: 14, gachaHistory: undefined });
-  expect(save.version).toBe(28);
+  expect(save.version).toBe(29);
   expect(save.gacha).toEqual(old.gacha);
   expect(save.stageStars).toEqual(old.stageStars);
   expect(gachaHistory(save)).toEqual([]);

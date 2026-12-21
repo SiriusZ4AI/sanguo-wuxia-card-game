@@ -43,6 +43,7 @@ import { EQUIPMENT as GEAR, dismantle, dismantleLow, enhanceAll, enhanceCostFor,
 import { previewReassignment, reassignHero } from './core/reassignment';
 import { refineRatio, refinementStatus, settleRefinement, startRefinement } from './core/refinement';
 import { ascendGear, gearAscensionStatus, GEAR_ASCENSION } from './core/gear-ascension';
+import { identityStatus, setIdentity, type IdentityEntry, type IdentityKind } from './core/identity';
 import { isTalentBranch, resetTalent, selectTalent, talentOption, talentStatus, type TalentBranch } from './core/talents';
 import type { StatKey } from './core/equipment';
 import { awardStageLoot } from './core/loot';
@@ -54,7 +55,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.6.8';
+export const GAME_VERSION = '1.6.9';
 let vibrateOn = localStorage.getItem('sanguo-vibrate') !== '0';
 function buzz(pattern: number | number[]) {
   if (vibrateOn && 'vibrate' in navigator) { try { navigator.vibrate(pattern); } catch { /* 不支持则忽略 */ } }
@@ -542,13 +543,13 @@ function viewHome(): string {
   return `${dayRolledOver ? `<div class="card row daily-reset"><div class="grow"><b>新的一天，江湖刷新</b>
     <div class="muted">签到、每日任务、竞技场与历练次数、VIP/月卡每日奖励都已重置，先一键领取再出发。</div></div>
     <button class="btn ghost small" data-action="dismiss-daily">知道了</button></div>` : ''}
-  <div class="lobby-hero" ${shopState(save).equippedFrame ? `style="border-color:${SHOP.frames.find((f) => f.id === shopState(save).equippedFrame)?.color};box-shadow:0 0 26px ${SHOP.frames.find((f) => f.id === shopState(save).equippedFrame)?.color}66,inset 0 0 0 2px ${SHOP.frames.find((f) => f.id === shopState(save).equippedFrame)?.color}88"` : ''}>
+  <div class="lobby-hero" ${identityStatus(save).frame?.color ? `style="border-color:${identityStatus(save).frame!.color};box-shadow:0 0 26px ${identityStatus(save).frame!.color}66,inset 0 0 0 2px ${identityStatus(save).frame!.color}88"` : ''}>
     ${featured ? `<div class="lobby-art" data-action="detail" data-id="${featured.id}">${portraitSVG(heroDef(featured.id))}${portraitImg(displayPortraitId(featured.id))}</div>
     <div class="lobby-hero-info"><div class="lobby-hero-name">${esc(heroDef(featured.id).name)}${awakeningRank(featured) >= 1 ? ' <span class="badge awk-badge-inline">觉醒</span>' : ''}</div>
     <div class="muted">${heroDef(featured.id).faction} · ${heroDef(featured.id).rarity} · Lv.${featured.level} · ${starOf(featured)} 星 · 战力 ${fmt(heroPower(featured))}</div>
     <div class="muted">麾下最强武将，点立绘看详情</div></div>` : '<div class="muted" style="padding:20px">还没有武将，去招募吧</div>'}
   </div>
-  <div class="card row"><div class="grow"><b>主公 · VIP ${vip.level}</b>${shopState(save).equippedTitle ? ` <span class="title-badge">${esc(shopState(save).equippedTitle)}</span>` : ''}${shopState(save).equippedFrame ? ` <span class="badge">${esc(SHOP.frames.find((f) => f.id === shopState(save).equippedFrame)?.name ?? '')}</span>` : ''}
+  <div class="card row"><div class="grow"><b>主公 · VIP ${vip.level}</b>${identityStatus(save).title ? ` <span class="title-badge">${esc(identityStatus(save).title!.name)}</span>` : ''}${identityStatus(save).frame ? ` <span class="badge" style="border:1px solid ${identityStatus(save).frame!.color ?? 'currentColor'}">${esc(identityStatus(save).frame!.name)}</span>` : ''}
     <div class="muted">阵容战力 ${fmt(teamPower())} · 收集 ${owned.length}/${HEROES.length} 将 · 已通关 ${save.clearedStages.length}/${STAGES.length} 关 · 试炼塔 ${save.towerCleared ?? 0} 层</div></div>
     ${nextStage ? `<button class="btn small" data-action="goto" data-id="campaign:main">继续推图<br/><small>${esc(nextStage.name)}</small></button>` : '<span class="badge">主线已通关</span>'}
   </div>
@@ -689,7 +690,7 @@ function viewLeaderboard(): string {
   const val = (v: number) => leaderboardBoard === 'tower' ? `${v} 层` : leaderboardBoard === 'arena' ? `${fmt(v)} 分` : fmt(v);
   const rowHtml = (r: typeof board.rows[number]) => `<div class="card${r.isPlayer ? ' lb-me' : ''}" style="padding:10px 14px"><div class="row">
     <span class="lb-rank${r.rank <= 3 ? ' top' : ''}">${r.rank}</span>
-    <div class="grow"><b>${r.isPlayer ? '你（主公）' : esc(r.name)}</b>${r.isPlayer ? ' <span class="badge" style="color:var(--gold)">我的名次</span>' : ''}${r.division ? ` <span class="badge">${esc(r.division)}</span>` : ''}
+    <div class="grow"><b>${r.isPlayer ? '你（主公）' : esc(r.name)}</b>${r.isPlayer && identityStatus(save).title ? ` <span class="title-badge">${esc(identityStatus(save).title!.name)}</span>` : ''}${r.isPlayer && identityStatus(save).frame ? ` <span class="badge" style="border:1px solid ${identityStatus(save).frame!.color ?? 'currentColor'}">${esc(identityStatus(save).frame!.name)}</span>` : ''}${r.isPlayer ? ' <span class="badge" style="color:var(--gold)">我的名次</span>' : ''}${r.division ? ` <span class="badge">${esc(r.division)}</span>` : ''}
     ${leaderboardBoard === 'arena' && r.template ? `<div class="muted">参考流派：${esc(r.template.name)}（示意编队，非实战对手）</div>` : ''}</div>
     <b>${val(r.value)}</b></div></div>`;
   const top5 = board.rows.slice(0, 5);
@@ -949,7 +950,7 @@ function viewShop(): string {
   const vipProgress = vip.nextThreshold
     ? Math.min(100, Math.round(state.totalSpent / vip.nextThreshold * 100)) : 100;
   let html = `<h2>商城（假钱，随便充）</h2>
-  <div class="card vip-card"><div style="font-size:20px;font-weight:900">VIP ${vip.level}${state.equippedTitle ? ` <span class="title-badge">${esc(state.equippedTitle)}</span>` : ''}
+  <div class="card vip-card"><div style="font-size:20px;font-weight:900">VIP ${vip.level}${identityStatus(save).title ? ` <span class="title-badge">${esc(identityStatus(save).title!.name)}</span>` : ''}
     <span class="muted" style="font-size:13px;font-weight:400">累计充值 ¥${fmt(state.totalSpent)}${vip.nextThreshold ? ` · 距 VIP${vip.level + 1} 还差 ¥${fmt(vip.nextThreshold - state.totalSpent)}` : ' · 已满级'}</span></div>
   <div class="vip-bar"><i style="width:${vipProgress}%"></i></div>
   <div class="muted">当前特权：${perkText(vip.perks)}${nextVip ? `<br/>VIP${nextVip.level} 特权：${perkText(nextVip.perks as typeof vip.perks)}` : ''}</div>
@@ -997,16 +998,8 @@ function viewShop(): string {
       <div class="muted">${rewardText(tier.reward)}${tier.reached ? '' : ` · 还差 ${fmt(tier.amount - spend.total)}`}</div></div>
       <button class="btn small" data-action="claim-spending" data-id="${tier.amount}" ${tier.claimable ? '' : 'disabled'}>${tier.claimed ? '已领取' : tier.claimable ? '领取' : '未达成'}</button></div>`).join('');
 
-  // 称号 / 头像框
-  if (state.titles.length || state.frames.length) {
-    html += `<h2>称号与头像框</h2><div class="card">
-    ${state.titles.length ? `<div class="muted">称号（大厅主公信息条展示）：</div><div class="row wrap" style="margin:6px 0 10px">${state.titles.map((t) =>
-      `<button class="btn small ${state.equippedTitle === t ? '' : 'ghost'}" data-action="equip-title" data-id="${esc(t)}">${esc(t)}${state.equippedTitle === t ? ' ✓' : ''}</button>`).join('')}</div>` : ''}
-    ${state.frames.length ? `<div class="muted">头像框（大厅立绘边框）：</div><div class="row wrap" style="margin-top:6px">${state.frames.map((f) => {
-      const def = SHOP.frames.find((x) => x.id === f);
-      return `<button class="btn small ${state.equippedFrame === f ? '' : 'ghost'}" data-action="equip-frame" data-id="${f}" style="border-color:${def?.color}">${def?.name ?? f}${state.equippedFrame === f ? ' ✓' : ''}</button>`;
-    }).join('')}</div>` : ''}</div>`;
-  }
+  // 称号 / 头像框（统一入口，与成就页同一 setter）
+  html += identitySection();
 
   // 礼包
   html += '<h2>礼包</h2>';
@@ -1334,6 +1327,37 @@ function viewActivity(): string {
   </div>`;
 }
 
+const IDENTITY_TIER: Record<IdentityEntry['tier'], string> = { early: '前期', mid: '中期', late: '后期', archive: '档案' };
+const AFFINITY_LEVEL_NAMES = ['初识', '相谈', '相知', '相托', '同心', '知己'];
+function identityProgressText(e: IdentityEntry): string {
+  if (e.metric === 'stage') return e.current >= e.required ? '已通关' : e.unlocked ? '旧藏品已归档解锁' : '尚未通关';
+  if (e.metric === 'affinity') return `当前最高 ${AFFINITY_LEVEL_NAMES[e.current] ?? e.current} / 需 ${AFFINITY_LEVEL_NAMES[e.required] ?? e.required}`;
+  if (e.metric === 'arenaRank') return `当前证据 ${fmt(e.current)} 分 / 宗师 ${fmt(e.required)} 分（现状展示，非永久解锁）`;
+  if (e.metric === 'recharge') return e.unlocked && e.current < e.required ? '旧藏品已归档解锁' : `模拟累充 ¥${fmt(e.current)} / ¥${fmt(e.required)}`;
+  if (e.metric === 'ingots') return `累计实付 ${fmt(e.current)} / ${fmt(e.required)} 元宝`;
+  return `${fmt(e.current)} / ${fmt(e.required)}`;
+}
+function identitySection(): string {
+  const st = identityStatus(save);
+  const chosen: Record<IdentityKind, string | null> = { title: save.identity?.titleId ?? null, frame: save.identity?.frameId ?? null };
+  const row = (kind: IdentityKind, e: IdentityEntry) => {
+    const hidden = chosen[kind] === e.id && !e.unlocked;
+    return `<div class="stage ${e.selected ? 'claimable' : ''}"><div class="grow">
+      <div class="nm">${e.color ? `<span class="badge" style="border:2px solid ${e.color};color:${e.color}">框</span> ` : ''}${esc(e.name)} <span class="badge">${IDENTITY_TIER[e.tier]}</span>${e.selected ? ' <span class="badge ach-ready">佩戴中</span>' : ''}${hidden ? ' <span class="badge">已选 · 资格暂缺，暂隐藏</span>' : ''}</div>
+      <div class="muted">${esc(e.condition)} · ${identityProgressText(e)}${e.unlocked ? '' : ' · 未解锁'}</div>
+      ${e.metric === 'stage' ? '' : progressBar(Math.min(e.current, e.required), e.required, 'ach-bar')}</div>
+      <button class="btn small ${e.selected ? 'ghost' : ''}" data-action="equip-${kind}" data-id="${e.id}" ${e.unlocked && !e.selected ? '' : 'disabled'}>${e.selected ? '佩戴中' : e.unlocked ? '佩戴' : '未解锁'}</button></div>`;
+  };
+  const group = (kind: IdentityKind, name: string, list: IdentityEntry[], effective: IdentityEntry | null) => `
+    <h3 style="margin:14px 0 6px">${name} <span class="badge">${list.filter((e) => e.unlocked).length}/${list.length} 已解锁</span>
+    ${chosen[kind] ? `<button class="btn ghost small" data-action="equip-${kind}" data-id="">卸下${effective ? `「${esc(effective.name)}」` : '已选外观'}</button>` : '<span class="muted">未佩戴</span>'}</h3>
+    ${list.map((e) => row(kind, e)).join('')}`;
+  return `<h2 id="identity-section">称号与头像框 <span class="badge">纯外观 · 无属性无红点</span></h2>
+  <div class="card"><div class="muted">按已有进度直接解锁（主线/试炼塔/图鉴/好感/突破/竞技/累消实付），旧档达标即可佩戴，不用先领成就奖励；累充相关项只是既有模拟档位的档案展示，不是新增门槛。称号在大厅、商城 VIP 卡与风云榜「我的」行展示，头像框给大厅立绘描边。两种外观可分别佩戴、分别卸下，不自动佩戴。擂台宗师按当前积分或仍保留的上季结算判定，资格消失时暂隐藏、恢复后重新显示。</div></div>
+  ${group('title', '称号', st.titles, st.title)}
+  ${group('frame', '头像框', st.frames, st.frame)}`;
+}
+
 function viewAchievements(): string {
   const all = achievementProgress(save);
   const groups = ['全部', ...new Set(all.map((a) => a.group))];
@@ -1348,7 +1372,8 @@ function viewAchievements(): string {
       <div class="nm">${esc(a.name)} <span class="badge">${a.group}</span>${a.claimable ? ' <span class="badge ach-ready">可领取</span>' : ''}</div>
       <div class="muted">${esc(a.description)} · ${Math.min(a.value, a.target)}/${a.target} · ${rewardText(a.reward)}</div>
       ${progressBar(Math.min(a.value, a.target), a.target, 'ach-bar')}</div>
-      <button class="btn small" data-action="claim-achievement" data-id="${a.id}" ${a.claimable ? '' : 'disabled'}>${a.claimed ? '已领取' : '领取'}</button></div>`).join('')}`;
+      <button class="btn small" data-action="claim-achievement" data-id="${a.id}" ${a.claimable ? '' : 'disabled'}>${a.claimed ? '已领取' : '领取'}</button></div>`).join('')}
+  ${identitySection()}`;
 }
 
 function viewCollection(): string {
@@ -1530,6 +1555,7 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
+<b>v1.6.9 称号与头像框</b>：新增 12 个称号、10 个头像框，全部按已有进度直接解锁（主线/试炼塔/图鉴收集/武将好感与突破/竞技胜场/累消实付），旧档达标即可佩戴、不用先领成就奖励；在「更多-成就」页末尾或商城里佩戴、分别卸下，称号显示在大厅主公信息条、商城 VIP 卡与风云榜「我的」行，头像框给大厅立绘描边。纯外观：无属性、无奖励、无红点、不自动佩戴；累充相关项只是既有模拟档位的档案展示，旧商城已佩戴的汉中凯旋与三色框自动迁移保留。擂台宗师按当前竞技积分或仍保留的上季结算判定，资格消失时暂隐藏、恢复后重新显示，不是永久赛季奖。存档升 v29。<br/>
 <b>v1.6.8 装备精炼升阶</b>：通关 5-8 后开放——橙装、红装可在装备详情里精炼升阶（各两档，不变色）：逐档消耗 1 / 2 件同品质未投资背包装（0 级、未锁、无洗练记录，槽位套装不限，自己手选、默认不勾），主属性累计橙装 +0.80 / +1.60 个百分点、红装 +1.00 / +2.00 个百分点（乘槽位系数前，已计入面板与战力）。已穿装备可作目标；锁定或有待选洗练时先处理。升阶不可撤销、分解不加价也不退材料，好套装先留够再喂。无新货币、无随机、无红点。老存档装备原样保留。存档升 v28。<br/>
 <b>v1.6.7 武将好感度</b>：通关 3-8 后开放——每天首次打赢或扫荡成功任一材料本，附赠一份礼物（照夜金山行旅茶/演武场砺刃石/拓影谷江灯笺/铁雨坞旧谱签，四本共享一份、可囤积、不补发）。在武将详情赠礼涨好感：常礼 +8、阵营偏好 +12，每天全队最多送 2 份。好感分初识/相谈/相知/相托/同心/知己六级，相谈、相托、知己各解锁一段剧情可反复点阅；相知起给微小生命/防御加成（知己最高生命 +0.80% / 防御 +0.60%，已计入面板）。没有付费礼物、没有红点，好感跟武将本人走，无损换将不交换。老存档从空礼袋、0 好感起算。存档升 v27。<br/>
 <b>v1.6.6 累消里程碑</b>：商城新增与累充分开的「累消里程碑」——累计实付游戏内元宝达 6,000 / 15,000 / 30,000 / 60,000 / 120,000 / 240,000 / 480,000 / 960,000 八档，逐档返还招募券/自选碎片/神兵碎片/技能书（全领合计 20 券/25 自选/25 神兵碎片/37 技能书），花出去的元宝也有可见回报。只统计更新后实付：元宝招募、元宝装备匣、买体力、神秘商店元宝货架（折后价）计入；招募券/铜钱消费、货币兑换回收、模拟 ¥ 充值、失败扣款都不计，老存档从 0 起算（历史消费无法区分券/元宝，不推算误发）。八档一次性、长期有效、不重置、无倒计时，可领时商城与招募页签亮红点并进一键领取；商城卡明示已累计、下一档还差多少与计入口径。存档升 v26。<br/>
@@ -2539,11 +2565,17 @@ app.addEventListener('click', (e) => {
       break;
     }
     case 'equip-title':
-      shopState(save).equippedTitle = id; persist(); render(); toast(`称号已佩戴：${id}`);
+    case 'equip-frame': {
+      const kind: IdentityKind = action === 'equip-title' ? 'title' : 'frame';
+      const result = setIdentity(save, kind, id || null);
+      if (!result.ok) { toast(result.reason === 'locked' ? '尚未满足佩戴条件' : result.reason === 'unknown_id' ? '这个外观不存在' : '外观类别无效'); break; }
+      save = result.save;
+      if (result.changed) persist();
+      render();
+      const st = identityStatus(save);
+      toast(id ? `${kind === 'title' ? '称号' : '头像框'}已佩戴：${(kind === 'title' ? st.title : st.frame)?.name ?? id}${kind === 'frame' ? '，去大厅看看' : ''}` : `${kind === 'title' ? '称号' : '头像框'}已卸下`);
       break;
-    case 'equip-frame':
-      shopState(save).equippedFrame = id; persist(); render(); toast('头像框已佩戴，去大厅看看');
-      break;
+    }
     case 'claim-monthly': {
       const reward = claimMonthlyDaily(save);
       if (reward) { persist(); render(); toast(`月卡今日奖励：${rewardText(reward)}`); }
