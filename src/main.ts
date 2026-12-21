@@ -48,6 +48,7 @@ import { claimMail, mailboxStatus, readMail, syncMailbox } from './core/mailbox'
 import { buyGuild, donateGuild, guildStatus, joinGuild, visitGuild, type GuildQuote } from './core/guild';
 import { visitWorldChannel, worldChannelStatus } from './core/world-channel';
 import { confirmRecruitPlacement, previewRecruitPlacement, type RecruitPlacement } from './core/recruit-formation';
+import { findBattleDrop, previewBattleDropEquip } from './core/battle-rewards';
 import { isTalentBranch, resetTalent, selectTalent, talentOption, talentStatus, type TalentBranch } from './core/talents';
 import type { StatKey } from './core/equipment';
 import { awardStageLoot } from './core/loot';
@@ -59,7 +60,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.7.5';
+export const GAME_VERSION = '1.7.6';
 let vibrateOn = localStorage.getItem('sanguo-vibrate') !== '0';
 function buzz(pattern: number | number[]) {
   if (vibrateOn && 'vibrate' in navigator) { try { navigator.vibrate(pattern); } catch { /* 不支持则忽略 */ } }
@@ -165,7 +166,9 @@ let equipView: { heroId: string; slot: string; uid: string | null } | null = nul
 let ascendPick: string[] = [];
 let lastRenderedTab: string | null = null;
 let lastDetailHero: string | null = null;
-let battleView: { title: string; subtitle: string; result: BattleResult; step: number; timer?: number; rewardText: string; nextStageId?: string; retryStageId?: string; resultLabel?: string; defeatLeveledTo?: number } | null = null;
+let battleView: { title: string; subtitle: string; result: BattleResult; step: number; timer?: number; rewardText: string; nextStageId?: string; retryStageId?: string; resultLabel?: string; defeatLeveledTo?: number; stageId?: string; chapter?: number; dropUid?: string; dropEquippedTo?: string } | null = null;
+let dropEquipHero: string | null = null;
+const BATTLE_DROP_REASON: Record<string,string> = { invalid_uid:'本场没有有效的掉装定位', not_in_bag:'这件装备已不在行囊（可能已穿戴或分解），不代选同名件', ambiguous_uid:'无法唯一定位这件装备，不代选同名件', hero_not_owned:'当前名单已变，请重新选佩戴武将', worn_locked:'该武将这格装备已锁定，保留原装，去装备页处理', pending_refinement:'涉及的装备有待确认词条，先处理词条，不自动选' };
 let dungeonTierSel: Record<string, string> = {};
 let trainHeroPick: string | null = null;
 let exchangeUnits: Record<string, number> = {};
@@ -436,14 +439,15 @@ app.innerHTML = `
 <main>${detailHero ? viewDetail(detailHero) : viewRoute()}</main>
 <nav>${tabs.map(([t, label]) => `<button class="${tab === t && !detailHero ? 'on' : ''}" data-action="tab" data-id="${t}">${tabIcon(t)}<span>${label}</span>${redDot(t) ? '<i class="dot"></i>' : ''}</button>`).join('')}</nav>
 ${equipView? viewEquipPopup(): ''}
-${packItem? viewPackDetail(): ''}
-${gearShow? viewGearShow(): ''}
+
 ${codexView? viewCodex(codexView.id, codexView.awk): ''}
 ${awakenShow? viewAwakenShow(awakenShow): ''}
 ${starShow? viewStarShow(starShow.id, starShow.star): ''}
 ${summonShow? viewSummonShow(): ''}
 ${rechargeFx? viewRechargeFx(): ''}
-${battleView? `<div id="battle-root">${viewBattle()}</div>`: ''}`;
+${battleView? `<div id="battle-root">${viewBattle()}</div>`: ''}
+${packItem? viewPackDetail(): ''}
+${gearShow? viewGearShow(): ''}`;
 document.body.style.overflow = (equipView || packItem || gearShow || codexView || awakenShow || starShow || summonShow || battleView) ? 'hidden' : '';
 lastRenderedTab = routeKey;
 lastDetailHero = detailHero;
@@ -668,7 +672,7 @@ function viewPackDetail(): string {
   const e = packEntries().find((x) => x.id === packItem);
   if (!e) return '';
   return `<div class="modal pack-modal" data-action="close-pack"><div class="sheet pack-sheet" data-stop="1">
-    <div class="sheet-head"><button class="btn ghost small" data-action="close-pack">← 返回行囊</button><span class="muted">物品详情</span></div>
+    <div class="sheet-head"><button class="btn ghost small" data-action="close-pack">← ${battleView?.dropUid && e.id === `bag:${battleView.dropUid}` ? '回战果' : '返回行囊'}</button><span class="muted">物品详情</span></div>
     <div class="pack-detail-top">
       <span class="pack-detail-icon" style="--qc:${e.color}">${e.icon}</span>
       <div class="grow"><div class="pack-detail-name" style="color:${e.color}">${esc(e.name)}</div>
@@ -676,6 +680,17 @@ function viewPackDetail(): string {
     </div>
     <div class="card" style="margin-top:12px"><b>用途</b><div class="muted" style="margin-top:4px">${esc(e.desc)}</div></div>
     <div class="card"><b>来源</b><div class="muted" style="margin-top:4px">${esc(e.source)}</div></div>
+    ${battleView?.dropUid && e.id === `bag:${battleView.dropUid}` ? (() => {
+      const heroes = save.formation.filter((x): x is string => !!x && !!save.heroes[x]);
+      const sel = dropEquipHero && heroes.includes(dropEquipHero) ? dropEquipHero : heroes[0];
+      const prev = sel ? previewBattleDropEquip(save, battleView!.dropUid!, sel) : null;
+      return `<div class="card" style="margin-top:12px"><b>穿给谁（先对比，确认才穿）</b>
+      <div class="row wrap" style="margin-top:8px">${heroes.map((hid) => `<button class="btn ${hid === sel ? '' : 'ghost'} small" data-action="drop-equip-hero" data-id="${hid}">${esc(heroDef(hid).name)}</button>`).join('')}</div>
+      ${prev && prev.ok ? `<div class="muted" style="margin-top:8px">${GEAR.slots.find((x) => x.id === prev.slot)?.name}：${prev.current ? esc(prev.current.name) : '（空）'} → ${esc(prev.proposedName)}<br/>战力 ${fmt(prev.before.power)} → ${fmt(prev.after.power)}${prev.addsStarterGear ? '（含补齐起始装）' : ''}<br/>套装：${prev.before.sets.map((x) => `${x.name}${x.active4 ? '4件' : '2件'}`).join('、') || '无激活'} → ${prev.after.sets.map((x) => `${x.name}${x.active4 ? '4件' : '2件'}`).join('、') || '无激活'}</div>
+      <button class="btn" style="margin-top:10px" data-action="drop-equip-confirm" data-id="${sel}">确认穿给 ${esc(heroDef(sel!).name)}</button>`
+      : `<div class="muted" style="margin-top:8px">${prev ? BATTLE_DROP_REASON[prev.reason] : '先布阵上阵武将'}</div>`}
+      </div>`;
+    })() : ''}
     <div class="row wrap">
       ${e.heroId ? `<button class="btn" data-action="pack-hero" data-id="${e.heroId}">${esc(e.gotoLabel ?? '查看武将')}</button>` : ''}
       ${e.goto ? `<button class="btn ${e.heroId ? 'ghost' : ''}" data-action="goto" data-id="${e.goto}">${esc(e.gotoLabel ?? '去使用')}</button>` : ''}
@@ -1074,7 +1089,7 @@ if (stage.chapter!== lastChapter) {
 const cleared = save.clearedStages.includes(stage.id);
 const unlocked = stageUnlocked(stage);
 const foes = stage.enemies.map((id) => heroDef(id).name).join('、');
-html += `<div class="stage ${unlocked? '': 'locked'}">
+html += `<div class="stage ${unlocked? '': 'locked'}" id="stage-${stage.id}">
 <div class="grow"><div class="nm">${stage.name} ${cleared ? starRow(getStageStars(save, stage.id)) : unlocked ? '' : '<svg class="lock-ic" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'}</div>
 <div class="muted">敌军 Lv.${stage.enemyLevel}：${esc(foes)}<br/>奖励 铜钱 ${fmt(stage.rewards.coins)} · 元宝 ${stage.rewards.ingots}${cleared? '': ` · 首通额外 元宝 ${stage.firstClear.ingots}`}${cleared && getStageStars(save, stage.id) < 3 ? `<br/>补星：实战再战，无人倒下且 ≤${stageStarRoundLimit(stage.id)} 回合拿满三星` : ''}</div></div>
 <div class="row" style="flex-direction:column;gap:6px"><button class="btn small" data-action="challenge" data-id="${stage.id}" ${unlocked ? '' : 'disabled'}>${cleared ? '再战' : '出战'} ${curIcon('stamina',14)}${DAILY.stamina.stageCost}</button>${cleared ? `<button class="btn ghost small" data-action="sweep" data-id="${stage.id}">扫荡 ${curIcon('stamina',14)}${DAILY.stamina.sweepCost}</button><button class="btn ghost small" data-action="sweep10" data-id="${stage.id}">扫荡×10</button>` : ''}</div></div>`;
@@ -1224,7 +1239,7 @@ const bench = Object.values(save.heroes).sort((a, b) => heroPower(b) - heroPower
 const presets = formationPresetsOf(save);
 const presetNames = presetNamesOf(save);
 const presetPower = (preset: (string | null)[]) => preset.reduce((sum, id) => sum + (id && save.heroes[id] ? heroPower(save.heroes[id]) : 0), 0);
-return `${viewRecruitPlace()}<h2>阵容预设</h2>
+return `${viewRecruitPlace()}${!recruitPlace && returnStageId ? (() => { const st = STAGES.find((x) => x.id === returnStageId); return st ? `<div class="card row" style="border-color:var(--gold)"><div class="grow"><b>阵容已就绪（${save.formation.filter(Boolean).length}/5）</b><div class="muted">回到 ${esc(st.name)} 继续，不自动开战、不扣体力。</div></div><button class="btn" data-action="recruit-place-return" data-id="${st.id}">返回 ${esc(st.name)}</button></div>` : ''; })() : ''}<h2>阵容预设</h2>
 <div class="preset-row">${presets.map((preset, i) => {
   const members = preset.filter((id): id is string => !!id);
   const current = isCurrentPreset(save, i);
@@ -1906,6 +1921,7 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
+<b>v1.7.6 奖励衔接到下一战</b>：接审计修复 4（Dot PR #94）——主线胜利掉装在结算页直接「查看这件」（按背包唯一 UID 定位，不猜同名；已穿戴/分解诚实提示），行囊详情里选上阵武将先对比部位/现装/战力/套装激活，确认才走现有穿戴演出，锁定/待选词条不快捷替换，穿完回同一战果。章节宝箱在结算页就地领取（与主线页、大厅一键领同一账本防重复），不再提示去主线页找。补阵补满后保留「返回原关」按钮并定位到该关卡（不自动开战）。存档版本不变。<br/>
 <b>v1.7.5 招到的人立即上阵</b>：接审计修复 2（Dot PR #92）——招募结果里新将卡直接给「用到阵里」（已上阵只标注、全重复不打扰），点开在同一布阵面板顶部选槽：空位先列、推荐前后排、点槽先预览（换下谁、战力前后、治疗名单；会失去最后一位治疗时红字明示原治疗者，仍可确认或换槽），确认才落档，不自动下将、不动预设/装备/养成。首十连补完一位留在同一面板继续补下一位新将；面板可直达待打关（不自动开战）。败北页「去补齐/调整」现在保留原关目标，布阵后能回原关。大厅主动作合成「待打关 · 已上阵 x/5 → 补齐上阵」，没有替补或已满阵则直达待打关，不强制满五人才开战。存档版本不变。<br/>
 <b>v1.7.4 首败有处方</b>：按新档试玩审计（Dot PR #90）修败北结算——战败不再只给一句泛建议，而是摆出战报证据（第几回合谁击倒我军首位、敌军还剩几人约多少生命、是不是近败），再给一个现在就能做的动作：阵上有空位先补齐上阵；满阵且铜钱够时一键把全员升到目标等级（明示总价、确认后才扣）；无医师时提示换治疗上场。不推抽卡、不承诺必胜。败北页可直接「回到原关再战」。武将详情新增「升到 Lv.+4」档位，空阵挑战不再误扣体力。不降难度、不增入口，存档版本不变。<br/>
 <b>v1.7.3 江湖频道</b>：新增单机模拟世界频道「江湖频道」（大厅「江湖新事」与「更多」入口）——通关 1-3 后开放，每日本地午夜换一刊：2 条江湖传闻、4 条具名江湖人物闲聊、2 条与你已达进度呼应的话（祝贺/邀你试阵各一）。八期主题轮转（渡口/试炼塔/行囊/拓影谷/照夜军/竞技/汉中/茶棚，共 96 条文案），当天六位发言人来自风云榜同一批 36 位具名人物；同日重进不变、离线不补旧刊。固定标注「单机模拟 · 非真实玩家」：不联网、无发言/点赞/在线人数、无红点、无任何奖励或战力效果，纯看个江湖人气。老存档首开直接看当期。存档升 v32。<br/>
@@ -2518,12 +2534,16 @@ function viewBattle(): string {
     <div class="log" id="battle-log">${logHtml || '<div class="muted">战斗开始…</div>'}</div>
     ${done ? battleStatsHtml(bv.result) : ''}
     ${done && bv.rewardText ? `<p style="text-align:center">${bv.rewardText}</p>` : ''}
+    ${done && bv.result.win && bv.dropUid ? (() => { const f = findBattleDrop(save, bv.dropUid);
+      return `<div class="row" style="justify-content:center;margin-top:8px">${bv.dropEquippedTo ? `<span class="badge">掉装已穿到 ${esc(bv.dropEquippedTo)}</span>` : f.ok ? `<button class="btn small" data-action="view-battle-drop">查看这件掉装</button>` : `<span class="muted">${BATTLE_DROP_REASON[f.reason]}</span>`}</div>`; })() : ''}
+    ${done && bv.result.win && bv.chapter ? (() => { const claimable = chapterStarProgress(save, bv.chapter).chests.filter((c) => c.claimable);
+      return claimable.length ? `<div class="card" style="margin-top:10px"><b>本章宝箱可领</b><span class="muted">（也可在大厅一键领，同一账本不重复）</span>${claimable.map((c) => `<div class="row" style="margin-top:8px"><span class="grow">${c.stars} 星宝箱 · ${rewardText(c.reward)}</span><button class="btn small" data-action="claim-chapter-chest" data-id="${bv.chapter}:${c.id}">领取</button></div>`).join('')}</div>` : ''; })() : ''}
     <div class="row battle-actions" style="justify-content:center;margin-top:12px">
       ${done ? `${bv.nextStageId ? `<button class="btn" data-action="next-stage" data-id="${bv.nextStageId}">下一关</button>` : ''}${!bv.result.win && bv.retryStageId ? `<button class="btn ${bv.nextStageId ? 'ghost' : ''}" data-action="retry-stage" data-id="${bv.retryStageId}">回到 ${esc(STAGES.find((x) => x.id === bv.retryStageId)?.name ?? '原关')} 再战（体力 ${DAILY.stamina.stageCost}）</button>` : ''}<button class="btn ghost" data-action="close-battle">收兵</button>` : `<button class="btn ghost" data-action="battle-speed">${battleSpeed}x 速度</button><button class="btn" data-action="skip-battle" style="flex:1;padding:14px">跳过战斗（点画面也行）</button>`}
     </div></div></div>`;
 }
 
-function startBattle(title: string, subtitle: string, enemies: string[], enemyLevel: number, onWin: (lootRng: Rng, result: BattleResult) => string, onLose?: () => string, enemyTeam?: ReturnType<typeof enemyFormation>, nextStageId?: string, retryStageId?: string): BattleResult | null {
+function startBattle(title: string, subtitle: string, enemies: string[], enemyLevel: number, onWin: (lootRng: Rng, result: BattleResult) => string, onLose?: () => string, enemyTeam?: ReturnType<typeof enemyFormation>, nextStageId?: string, retryStageId?: string, meta?: { stageId: string; chapter: number; dropUid?: () => string | undefined }): BattleResult | null {
   const ids = save.formation.filter((id): id is string => !!id && !!save.heroes[id]);
   if (!ids.length) { toast('先布阵上阵武将'); navigate('heroes', 'formation'); render(); return null; }
   const player = playerFormation(save);
@@ -2532,7 +2552,7 @@ function startBattle(title: string, subtitle: string, enemies: string[], enemyLe
   const result = runBattle(player, enemy, mulberry32(seed));
   const rewardText = result.win ? onWin(actionRng(seed, 'loot'), result) : (onLose ? onLose() : '');
   persist();
-  battleView = { title, subtitle, result, step: autoSkipBattle ? result.events.length : 0, rewardText, nextStageId: result.win ? nextStageId : undefined, retryStageId: result.win ? undefined : retryStageId };
+  battleView = { title, subtitle, result, step: autoSkipBattle ? result.events.length : 0, rewardText, nextStageId: result.win ? nextStageId : undefined, retryStageId: result.win ? undefined : retryStageId, stageId: meta?.stageId, chapter: meta?.chapter, dropUid: result.win ? meta?.dropUid?.() : undefined };
   render();
   if (autoSkipBattle) { playSound(result.win ? 'win' : 'lose'); if (!result.win) scrollDefeatAdvice(); return result; }
   startBattleTimer();
@@ -2583,6 +2603,7 @@ function challenge(stage: StageDef) {
   if (!spendStamina(save, DAILY.stamina.stageCost)) { toast('体力不够，去「更多-日常」买体力或等恢复'); navigate('more', 'daily'); render(); return; }
   recordDaily(save, 'stages');
   eventState(save).mainBattles++;
+  let dropUid: string | undefined;
   const result = startBattle(stage.name, stage.chapterName, stage.enemies, stage.enemyLevel, (lootRng, result) => {
     const first = !save.clearedStages.includes(stage.id);
     const coins = stage.rewards.coins + (first ? stage.firstClear.coins : 0);
@@ -2592,13 +2613,14 @@ function challenge(stage: StageDef) {
     if (first) save.clearedStages.push(stage.id);
     const stars = recordStageStars(save, stage.id, result);
     const { drop, aShards } = awardStageLoot(save, stage.chapter, first, lootRng);
+    dropUid = drop?.uid;
     const limit = stageStarRoundLimit(stage.id) ?? 0;
     const casualty = result.playerTeam.some((u) => u.hp <= 0)
       || result.events.some((e) => e.hits.some((h) => h.targetSide === 'player' && !h.heal && h.hpAfter === 0));
     const miss = [casualty ? '有人倒下' : '', result.rounds > limit ? `用了 ${result.rounds} 回合（三星需 ≤${limit}）` : ''].filter(Boolean).join('、');
     const chestReady = chapterStarProgress(save, stage.chapter).chests.some((c) => c.claimable);
-    return `${first ? '首通！' : ''}本场 ${stars.earned} 星${stars.best > stars.previous && !first ? '（新纪录）' : ''}${miss ? `，差一星：${miss}` : '，三星达成'}${chestReady ? ' · 本章宝箱可领，去主线页领取' : ''}<br/>获得 铜钱 +${fmt(coins)} · 元宝 +${ingots}${aShards ? ` · 神兵碎片 +${aShards}` : ''}${drop ? ` · 掉落装备「${pieceName(drop.slot, drop)}」(${qualityDef(drop.quality).name}装，进背包)` : ''}`;
-  }, undefined, stageEnemyFormation(stage), STAGES[STAGES.findIndex((s) => s.id === stage.id) + 1]?.id, stage.id);
+    return `${first ? '首通！' : ''}本场 ${stars.earned} 星${stars.best > stars.previous && !first ? '（新纪录）' : ''}${miss ? `，差一星：${miss}` : '，三星达成'}${chestReady ? ' · 本章宝箱可领（下方就地领）' : ''}<br/>获得 铜钱 +${fmt(coins)} · 元宝 +${ingots}${aShards ? ` · 神兵碎片 +${aShards}` : ''}${drop ? ` · 掉落装备「${pieceName(drop.slot, drop)}」(${qualityDef(drop.quality).name}装，进背包)` : ''}`;
+  }, undefined, stageEnemyFormation(stage), STAGES[STAGES.findIndex((s) => s.id === stage.id) + 1]?.id, stage.id, { stageId: stage.id, chapter: stage.chapter, dropUid: () => dropUid });
   recordBattle(result);
 }
 
@@ -3290,6 +3312,7 @@ app.addEventListener('click', (e) => {
       const [ch, tier] = id.split(':');
       const reward = claimChapterStarChest(save, Number(ch), tier);
       if (reward) { persist(); render(); toast(`章节宝箱：${rewardText(reward)}`); playSound('buy'); }
+      else { render(); toast('这个宝箱已领取或星数未达，未重复发放'); }
       break;
     }
     case 'claim-codex': {
@@ -3392,7 +3415,28 @@ app.addEventListener('click', (e) => {
       render(); break;
     }
     case 'recruit-place-close': recruitPlace = null; render(); break;
-    case 'recruit-place-return': recruitPlace = null; returnStageId = null; navigate('campaign', 'main'); render(); break;
+    case 'recruit-place-return': { recruitPlace = null; const target = id; returnStageId = null; navigate('campaign', 'main'); render();
+      window.setTimeout(() => document.getElementById(`stage-${target}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60); break; }
+    case 'view-battle-drop': {
+      if (!battleView?.dropUid) break;
+      const f = findBattleDrop(save, battleView.dropUid);
+      if (!f.ok) { toast(BATTLE_DROP_REASON[f.reason]); render(); break; }
+      dropEquipHero = null; packItem = f.packEntryId; render(); break;
+    }
+    case 'drop-equip-hero': dropEquipHero = id; render(); break;
+    case 'drop-equip-confirm': {
+      if (!battleView?.dropUid) break;
+      const prev = previewBattleDropEquip(save, battleView.dropUid, id);
+      if (!prev.ok) { toast(BATTLE_DROP_REASON[prev.reason]); render(); break; }
+      const powerBefore = prev.before.power;
+      if (!equipFromBag(save, id, battleView.dropUid)) { toast('这件装备已不在行囊，未穿戴'); render(); break; }
+      persist();
+      battleView.dropEquippedTo = heroDef(id).name;
+      packItem = null;
+      showGearShow({ title: '穿戴成功', name: prev.proposedName, slot: prev.slot, color: qualityDef(prev.item.quality).color,
+        lines: [`已穿到 ${heroDef(id).name}`, prev.current ? `换下 ${prev.current.name}` : '填补空槽'], powerDelta: prev.after.power - powerBefore, intensity: 1 });
+      render(); break;
+    }
     case 'recruit-place-confirm': {
       if (!recruitPlace || recruitPlace.slot === null) break;
       const preview = previewRecruitPlacement(save, recruitPlace.heroId, recruitPlace.slot);

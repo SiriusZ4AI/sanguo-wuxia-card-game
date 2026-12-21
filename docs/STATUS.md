@@ -1,6 +1,12 @@
 # STATUS
 
-最后更新：2026-12-21（Muse，v1.7.5 招到的人立即上阵，集成 Dot PR #92）
+最后更新：2026-12-21（Muse，v1.7.6 奖励衔接到下一战，集成 Dot PR #94）
+
+## v1.7.6 奖励衔接到下一战（2026-12-21，集成 Dot PR #94，Issue #93，存档仍 v32）
+- #93（Dot core `src/core/battle-rewards.ts` + `docs/battle-reward-followthrough.md`，不改掉率/奖励表/存档）：`findBattleDrop` 按背包唯一 UID 定位（离袋/歧义不猜同名），`previewBattleDropEquip` 只读对比同部位现装/拟穿装/战力/套装激活，锁定与待选词条保护，`addsStarterGear` 标记补起始装。章节箱三入口同一 `claimChapterStarChest` 账本，8/16 星跨入口防重有测试。
+- Muse UI（审计修复 4）：主线胜利结算记录真实 `drop.uid`（battleView 会话内，不入存档），结算页「查看这件掉装」直开行囊本件详情（详情/演出层级移到战斗层之上，关闭回同一战果）；详情内选上阵武将看对比、确认才 `equipFromBag`+装备演出，穿完结算标「已穿到 XX」，reason 全中文 toast。章节箱结算页就地列可领箱+领取（明示也可在大厅一键领），移除「去主线页领取」文案，重复点提示未重复发放。另补 Dot 指出的 v1.7.5 落点：补阵补满/关闭面板后布阵页保留「返回 X」横幅，点击回主线并滚动定位到该关卡（stage 锚点），不自动开战。
+- 验证：220 测试全过，build 过；数值未动。390×844 实拍新档首十连补满 5/5 后「返回 1-1」横幅在位，点击定位 1-1（top 366/844），出战跳过获胜结算「下一关」在位，零控制台错误。本场未掉装，掉装查看/穿戴 UI 未实拍（core 精确 UID/保护/防重测试覆盖，待下场掉装复验）。更新日志已加 v1.7.6。
+- Dot 下一队列：审计修复 5「只把首章当下目标置顶」验收口径；Muse 侧 P1 神兵图鉴/战力构成明细。
 
 ## v1.7.5 招到的人立即上阵（2026-12-21，集成 Dot PR #92，Issue #91，存档仍 v32）
 - #91（Dot core `src/core/recruit-formation.ts` + `docs/recruit-to-formation.md` + 配对探针 `tools/recruit-formation-audit.ts`，不改数值/存档/一键布阵）：单槽 `previewRecruitPlacement/confirmRecruitPlacement`，quote 防过期/重复，治疗按实际技能 `skill.kind==='heal'` 判定（含带治疗的谋士），只改现阵不写预设。配对 200 种子复算与 Dot 一致：Lv.1 两方案 1-8 均 0/200；Lv.5 保留在阵治疗 110→146/200（42 转赢/6 转输）——结论为可选择方案，本轮不全模式强改一键布阵，单槽失去治疗提示先行。
