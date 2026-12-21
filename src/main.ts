@@ -61,7 +61,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.8.1';
+export const GAME_VERSION = '1.8.2';
 let vibrateOn = localStorage.getItem('sanguo-vibrate') !== '0';
 function buzz(pattern: number | number[]) {
   if (vibrateOn && 'vibrate' in navigator) { try { navigator.vibrate(pattern); } catch { /* 不支持则忽略 */ } }
@@ -1978,6 +1978,7 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
+<b>v1.8.2 装备强化后段平滑</b>：接借鉴审计 B5（Dot PR #109）——强化 +1~+5 原价不变，+6 起每级只小涨一档，不再陡峭翻倍：红装最后一级 105,248→16,066 铜钱，单件红装满强化约 136.9 万→33.4 万（不算暴击跳级）；已强化等级与属性原样保留，已付费用不追溯。单次与一键强化同一报价。套装说明同步修正：百分比显示小数（如青锋 2 件攻击 +2.4%），并明示四件套在两件套之上额外叠加。存档不变。<br/>
 <b>v1.8.1 稀有度成长 · 突破改价</b>：接借鉴审计 B4（Dot PR #108）——等级成长按稀有度分档：R 每级 11% 不变、SR 11.25%、SSR 11.50%（一级全不变，Lv.30 战力 SR 约 +1.6~1.75%、SSR 约 +3.4~3.5%，同稀有度敌将同涨，旧档直接重算不扣资源）。突破总价改少铜钱多碎片：铜钱合计 60,000→45,000，本将碎片 135→150（前两阶碎片不变，三至五阶增加）；已完成阶数不追扣，未来阶按新价，满星碎片回收预留也按新价留足——可回收变少是预留变多，不是库存被扣。武将详情突破区明示本将成长率与新报价。存档不变。<br/>
 <b>v1.8.0 怒气系统 · 战斗演出</b>：接借鉴审计 B1/B8（Dot PR #107 + Muse #105）——技能不再固定第 3 回合全场齐放，改由怒气决定：每人 0 起步、普攻/医师普疗 +50、存活受击 +5（每次行动至多充能一次，暴击不翻倍、合击不增不耗），满 100 在自己下一次行动释放技能并清零；被集火的慢前排有机会第 2 回合抢先放，没挨打的后排仍第 3 回合放。敌我、竞技 AI、Boss、历练借将同规则，治疗技能同样耗怒。战斗画面每人血条下新增怒气条（橙条渐满、满怒金光+「怒满」标，跳过与播完条值一致），技能释放横幅保留、合击横幅独立，伤害数字按占目标生命比例分档（≥15% 放大金字、<3% 缩小，暴击/治疗原样）。伤害/奖励表与存档不变。<br/>
 <b>v1.7.9 界面质变 · 大厅场景化 + 品质色语言</b>：接借鉴审计 B2/B3（#103/#104）——大厅不再是卡片列表：全屏国风江湖夜景场景（自制生图）+ 麾下最强武将大立绘主视觉占屏，推图/招募/武将/布阵/战役/行囊/日常/商城改成场景两侧的地点招牌（城门/酒馆/演武场/点将台/擂台/驿站/茶棚/市集），主公信息、今日待办横幅与主 CTA 融入场景；功能、红点与首章单 CTA 口径不变，江湖新事在场景下方。主线章节改地图节点构成：关卡沿道路左右交替、节点徽记标关号/已通，下一关金边脉冲。品质色全游戏统一一套阶梯（绿&lt;蓝&lt;紫&lt;橙&lt;红&lt;金）：武将 R=蓝、SR=紫（不再银紫两说）、SSR=金，装备绿蓝紫橙红、神兵凡蓝/灵紫/仙橙/神金，材料/碎片/技能同阶梯——边框色+同色深底+名字色三件套贯穿武将卡、装备槽、行囊格子与技能卡，顶级品质（红装/SSR/神品）加光晕流光装饰层；行囊格子改品质底色+切角，装备格右上标强化等级，碎片有斜角标与整件区分。只改呈现，数值与存档不变。<br/>
@@ -2091,8 +2092,8 @@ function viewGearSection(heroId: string): string {
   }).join('');
   return `<div class="gear-grid">${GEAR.slots.map((slot) => gearSlotHtml(heroId, slot.id)).join('')}</div>
   <div class="muted" style="margin:8px 0">${sets.length
-    ? sets.map((x) => `${x.set.name} ${x.count}/4：2件套${x.active2 ? '已激活' : '未激活'}（${Object.entries(x.set.bonus2).map(([k, v]) => `${STAT_LABEL[k]} +${Math.round((v as number) * 100)}%`).join(' ')}）· 4件套${x.active4 ? '已激活' : '未激活'}（${Object.entries(x.set.bonus4).map(([k, v]) => `${STAT_LABEL[k]} +${Math.round((v as number) * 100)}%`).join(' ')}）`).join('<br/>')
-    : '尚未穿戴装备'}<br/>强化暴击概率 ${Math.round((GEAR.crit.chance + GEAR.crit.bigChance) * 100)}% 跳级，品质越高强化上限越高（绿${GEAR.qualities[0].maxLevel}/蓝${GEAR.qualities[1].maxLevel}/紫${GEAR.qualities[2].maxLevel}/橙${GEAR.qualities[3].maxLevel}/红${GEAR.qualities[4].maxLevel}）。点装备看详情、强化、卸下。</div>
+    ? sets.map((x) => `${x.set.name} ${x.count}/4：2件套${x.active2 ? '已激活' : '未激活'}（${Object.entries(x.set.bonus2).map(([k, v]) => `${STAT_LABEL[k]} +${((v as number) * 100).toFixed(1).replace(/\.0$/, '')}%`).join(' ')}）· 4件套（在2件上额外叠加）${x.active4 ? '已激活' : '未激活'}（${Object.entries(x.set.bonus4).map(([k, v]) => `${STAT_LABEL[k]} +${((v as number) * 100).toFixed(1).replace(/\.0$/, '')}%`).join(' ')}）`).join('<br/>')
+    : '尚未穿戴装备'}<br/>强化暴击概率 ${Math.round((GEAR.crit.chance + GEAR.crit.bigChance) * 100)}% 跳级，品质越高强化上限越高（绿${GEAR.qualities[0].maxLevel}/蓝${GEAR.qualities[1].maxLevel}/紫${GEAR.qualities[2].maxLevel}/橙${GEAR.qualities[3].maxLevel}/红${GEAR.qualities[4].maxLevel}）。强化 +1~+5 原价，+6 起每级只小涨（红装末次约 1.6 万铜钱）。点装备看详情、强化、卸下。</div>
   <div class="row wrap">
     <button class="btn small" data-action="equip-best">一键穿戴最强</button>
     <button class="btn small" data-action="enhance-all">一键强化全部</button>
@@ -2207,8 +2208,8 @@ function viewEquipPopup(): string {
     ${ascendCardHtml(view, bagItem, piece)}
     ${refineCardHtml(view, bagItem, piece)}
     <div class="card"><b>${set.name}</b> <span class="muted">（${esc(heroDef(view.heroId).name)}身上 ${setCount}/4 件）</span>
-    <div class="muted">2件套：${Object.entries(set.bonus2).map(([k, v]) => `${STAT_LABEL[k]} +${Math.round((v as number) * 100)}%`).join(' ')}${setCount >= 2 ? ' <span class="up">已激活</span>' : ''}<br/>
-    4件套：${Object.entries(set.bonus4).map(([k, v]) => `${STAT_LABEL[k]} +${Math.round((v as number) * 100)}%`).join(' ')}${setCount >= 4 ? ' <span class="up">已激活</span>' : ''}</div></div>
+    <div class="muted">2件套：${Object.entries(set.bonus2).map(([k, v]) => `${STAT_LABEL[k]} +${((v as number) * 100).toFixed(1).replace(/\.0$/, '')}%`).join(' ')}${setCount >= 2 ? ' <span class="up">已激活</span>' : ''}<br/>
+    4件套（在2件上额外叠加）：${Object.entries(set.bonus4).map(([k, v]) => `${STAT_LABEL[k]} +${((v as number) * 100).toFixed(1).replace(/\.0$/, '')}%`).join(' ')}${setCount >= 4 ? ' <span class="up">已激活</span>' : ''}</div></div>
     <div class="row wrap">
     ${bagItem
       ? `<button class="btn" data-action="equip-from-bag" data-id="${bagItem.uid}">穿戴到${esc(heroDef(view.heroId).name)}</button>
