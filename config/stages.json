@@ -509,7 +509,7 @@
         "ingots": 30
       },
       "firstClear": {
-        "coins": 2800,
+        "coins": 10000,
         "ingots": 100
       },
       "enemyGrowthLevel": 21.2
@@ -531,7 +531,7 @@
         "ingots": 30
       },
       "firstClear": {
-        "coins": 2800,
+        "coins": 10500,
         "ingots": 100
       },
       "enemyGrowthLevel": 21.2
@@ -553,7 +553,7 @@
         "ingots": 30
       },
       "firstClear": {
-        "coins": 2800,
+        "coins": 11000,
         "ingots": 100
       },
       "enemyGrowthLevel": 22.2
@@ -576,7 +576,7 @@
         "ingots": 30
       },
       "firstClear": {
-        "coins": 2800,
+        "coins": 11500,
         "ingots": 100
       },
       "enemyGrowthLevel": 22.2
@@ -598,7 +598,7 @@
         "ingots": 30
       },
       "firstClear": {
-        "coins": 2800,
+        "coins": 12000,
         "ingots": 100
       },
       "enemyGrowthLevel": 23.2
@@ -620,7 +620,7 @@
         "ingots": 30
       },
       "firstClear": {
-        "coins": 2800,
+        "coins": 12500,
         "ingots": 100
       },
       "enemyGrowthLevel": 23.2
@@ -643,7 +643,7 @@
         "ingots": 30
       },
       "firstClear": {
-        "coins": 2800,
+        "coins": 13000,
         "ingots": 100
       },
       "enemyGrowthLevel": 24.2
@@ -688,7 +688,7 @@
         "ingots": 30
       },
       "firstClear": {
-        "coins": 4000,
+        "coins": 10000,
         "ingots": 100
       },
       "enemyGrowthLevel": 24.4
@@ -710,7 +710,7 @@
         "ingots": 30
       },
       "firstClear": {
-        "coins": 4000,
+        "coins": 10500,
         "ingots": 100
       },
       "enemyGrowthLevel": 24.4
@@ -732,7 +732,7 @@
         "ingots": 30
       },
       "firstClear": {
-        "coins": 4000,
+        "coins": 11000,
         "ingots": 100
       },
       "enemyGrowthLevel": 25.4
@@ -755,7 +755,7 @@
         "ingots": 30
       },
       "firstClear": {
-        "coins": 4000,
+        "coins": 11500,
         "ingots": 100
       },
       "enemyGrowthLevel": 25.4
@@ -777,7 +777,7 @@
         "ingots": 30
       },
       "firstClear": {
-        "coins": 4000,
+        "coins": 12000,
         "ingots": 100
       },
       "enemyGrowthLevel": 26.4
@@ -800,7 +800,7 @@
         "ingots": 30
       },
       "firstClear": {
-        "coins": 4000,
+        "coins": 12500,
         "ingots": 100
       },
       "enemyGrowthLevel": 26.4
@@ -822,7 +822,7 @@
         "ingots": 30
       },
       "firstClear": {
-        "coins": 4000,
+        "coins": 13000,
         "ingots": 100
       },
       "enemyGrowthLevel": 26.4
@@ -868,7 +868,7 @@
         "ingots": 30
       },
       "firstClear": {
-        "coins": 5200,
+        "coins": 10000,
         "ingots": 100
       },
       "enemyGrowthLevel": 27.55
@@ -890,7 +890,7 @@
         "ingots": 30
       },
       "firstClear": {
-        "coins": 5200,
+        "coins": 10500,
         "ingots": 100
       },
       "enemyGrowthLevel": 27.55
@@ -913,7 +913,7 @@
         "ingots": 30
       },
       "firstClear": {
-        "coins": 5200,
+        "coins": 11000,
         "ingots": 100
       },
       "enemyGrowthLevel": 28.55
@@ -936,7 +936,7 @@
         "ingots": 30
       },
       "firstClear": {
-        "coins": 5200,
+        "coins": 11500,
         "ingots": 100
       },
       "enemyGrowthLevel": 28.55
@@ -959,7 +959,7 @@
         "ingots": 30
       },
       "firstClear": {
-        "coins": 5200,
+        "coins": 12000,
         "ingots": 100
       },
       "enemyGrowthLevel": 28.55
@@ -983,7 +983,7 @@
         "ingots": 30
       },
       "firstClear": {
-        "coins": 5200,
+        "coins": 12500,
         "ingots": 100
       }
     },
@@ -1005,7 +1005,7 @@
         "ingots": 30
       },
       "firstClear": {
-        "coins": 5200,
+        "coins": 13000,
         "ingots": 100
       },
       "enemyGrowthLevel": 29.55

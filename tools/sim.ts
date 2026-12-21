@@ -36,7 +36,7 @@ import { buyMysteryShop, mysteryShopStatus, visitMysteryShop } from '../src/core
 import { DAY_MS, UP_POOL, WEEK_MS } from '../src/core/up-pool';
 import { ARENA, arenaOpponentChoices, playArena } from '../src/core/arena';
 import { claimAllSevenDay, SEVEN_DAY, sevenDayStatus } from '../src/core/seven-day';
-import { chapterStarProgress, claimChapterStarChest, recordStageStars } from '../src/core/stage-stars';
+import { chapterStarProgress, claimChapterStarChest, recordStageStars, stageSweepReward } from '../src/core/stage-stars';
 import type { SaveData} from '../src/core/types';
 
 import SHOP from '../config/shop.json';
@@ -574,11 +574,12 @@ function simulate(buyMax: boolean) {
       }
       if (runs > 0 && nextStage > 0) {
         // 已通关扫荡必定发放重复奖励，不能用重新模拟战斗代替。VIP 扫荡加成与扫荡掉装入模。
-        const bonus = 1 + (buyMax ? vipLevel(save).perks.sweepBonusPct : 0);
+        const vip = buyMax ? vipLevel(save).perks.sweepBonusPct : 0;
         const stage = STAGES[nextStage - 1];
         passStages += runs;
-        save.coins += Math.round(stage.rewards.coins * bonus) * runs;
-        save.ingots += Math.round(stage.rewards.ingots * bonus) * runs;
+        const payout = stageSweepReward(save, stage.id, vip)!;
+        save.coins += payout.coins * runs;
+        save.ingots += payout.ingots * runs;
         for (let i = 0; i < runs; i++) rollDrop(save, dropRng, 'sweep', stage.chapter);
         for (const id of bestFormation(save)) if (id) equipBest(save, id);
       }
