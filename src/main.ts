@@ -47,6 +47,7 @@ import { identityStatus, setIdentity, type IdentityEntry, type IdentityKind } fr
 import { claimMail, mailboxStatus, readMail, syncMailbox } from './core/mailbox';
 import { buyGuild, donateGuild, guildStatus, joinGuild, visitGuild, type GuildQuote } from './core/guild';
 import { visitWorldChannel, worldChannelStatus } from './core/world-channel';
+import { confirmRecruitPlacement, previewRecruitPlacement, type RecruitPlacement } from './core/recruit-formation';
 import { isTalentBranch, resetTalent, selectTalent, talentOption, talentStatus, type TalentBranch } from './core/talents';
 import type { StatKey } from './core/equipment';
 import { awardStageLoot } from './core/loot';
@@ -58,7 +59,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.7.3';
+export const GAME_VERSION = '1.7.5';
 let vibrateOn = localStorage.getItem('sanguo-vibrate') !== '0';
 function buzz(pattern: number | number[]) {
   if (vibrateOn && 'vibrate' in navigator) { try { navigator.vibrate(pattern); } catch { /* 不支持则忽略 */ } }
@@ -138,6 +139,18 @@ let heroFilter = '全部';
 let battleSpeed = Number(localStorage.getItem('sanguo-battle-speed') ?? 1) || 1;
 let autoSkipBattle = localStorage.getItem('sanguo-auto-skip') === '1';
 let lastPull: PullResult[] | null = null;
+let recruitPlace: { heroId: string; slot: number | null; quote: RecruitPlacement | null } | null = null;
+let returnStageId: string | null = null;
+const RECRUIT_PLACE_REASON: Record<string,string> = {
+  invalid_slot: '槽位不可用，已刷新当前阵容',
+  not_owned: '这位武将不在本档，已刷新候选',
+  already_deployed: '这位武将已上阵，不会复制到第二格',
+  invalid_formation: '当前阵容数据不完整，请在下方常规布阵确认',
+  stale_preview: '阵容或战力已变化，已重算预览，请重新确认',
+};
+function nextStageId(): string | null {
+  return STAGES.find((st) => !save.clearedStages.includes(st.id) && stageUnlocked(st))?.id ?? null;
+}
 let gachaShowHistory = false;
 let codexView: { id: string; awk: boolean } | null = null;
 let awakenShow: string | null = null;
@@ -784,7 +797,10 @@ function viewHome(): string {
   </div>
   <div class="card row"><div class="grow"><b>主公 · VIP ${vip.level}</b>${identityStatus(save).title ? ` <span class="title-badge">${esc(identityStatus(save).title!.name)}</span>` : ''}${identityStatus(save).frame ? ` <span class="badge" style="border:1px solid ${identityStatus(save).frame!.color ?? 'currentColor'}">${esc(identityStatus(save).frame!.name)}</span>` : ''}
     <div class="muted">阵容战力 ${fmt(teamPower())} · 收集 ${owned.length}/${HEROES.length} 将 · 已通关 ${save.clearedStages.length}/${STAGES.length} 关 · 试炼塔 ${save.towerCleared ?? 0} 层</div></div>
-    ${nextStage ? `<button class="btn small" data-action="goto" data-id="campaign:main">继续推图<br/><small>${esc(nextStage.name)}</small></button>` : '<span class="badge">主线已通关</span>'}
+    ${nextStage ? (() => { const deployed = save.formation.filter(Boolean).length; const bench = Object.keys(save.heroes).filter((id) => !save.formation.includes(id)).length;
+      return deployed < 5 && bench > 0
+        ? `<button class="btn small" data-action="home-fill-formation" data-id="${nextStage.id}">${esc(nextStage.name)} · 已上阵 ${deployed}/5<br/><small>补齐上阵 →</small></button>`
+        : `<button class="btn small" data-action="goto" data-id="campaign:main">${deployed < 5 ? `前往 ${esc(nextStage.name)}` : `继续 ${esc(nextStage.name)}`}<br/><small>已上阵 ${deployed}/5</small></button>`; })() : '<span class="badge">主线已通关</span>'}
   </div>
   <div class="card row"><div class="grow"><b>今日待办</b>
     <div class="muted">${claimable > 0 ? `有 ${claimable} 项奖励可领取（签到/任务/挂机/活跃宝箱/成就/讨伐结算等）` : '奖励都领完了'}${idle.coins > 0 ? ` · 挂机已积累 ${idle.hours.toFixed(1)} 小时` : ''}<br/>讨伐剩 ${boss.attemptsLeft} 刀${boss.pending.length ? ` · ${boss.pending.length} 份讨伐结算待领` : ''} · 活跃度 ${activity.points}/100 · 材料副本剩 ${dungeonLeft} 次</div></div>
@@ -1129,7 +1145,10 @@ if (gachaShowHistory) {
 if (lastPull) {
 html += `<h2>招募结果</h2><div class="hero-grid reveal">${lastPull.map((r, i) =>
       `<div class="reveal-item${r.hero.rarity === 'SSR' ? ' reveal-ssr' : ''}" style="animation-delay:${i * 0.14}s">${heroCard(r.hero.id,
-        `<div class="sub">${r.isNew ? '新武将' : `碎片 +${r.shardsGained}`}${r.viaPity ? ' · 保底' : ''}${r.isUpHit ? ' · <span class="up-badge">UP 命中</span>' : ''}</div>`)}</div>`).join('')}</div>`;
+        `<div class="sub">${r.isNew ? '新武将' : `碎片 +${r.shardsGained}`}${r.viaPity ? ' · 保底' : ''}${r.isUpHit ? ' · <span class="up-badge">UP 命中</span>' : ''}</div>`)}
+        ${r.isNew ? (save.formation.includes(r.hero.id)
+          ? '<div class="sub" style="text-align:center;margin-top:6px">已上阵</div>'
+          : `<button class="btn small" style="width:100%;margin-top:6px" data-action="recruit-place" data-id="${r.hero.id}">用到阵里</button>`) : ''}</div>`).join('')}</div>`;
 } else if (!gachaShowHistory) {
 html += `<div class="card muted">卡池共 ${HEROES.length} 名武将：魏、蜀、吴、群雄与江湖侠客。开局送的 ${fmt(BALANCE.starting.ingots)} 元宝正好够一次十连。</div>`;
 }
@@ -1156,6 +1175,45 @@ ${owned.length ? `<div class="hero-grid">${owned.map((h) => heroCard(h.id, `<div
 <p class="muted" style="margin-top:12px">点卡面看详情：升级、升星、突破、装备、神兵都在里面。图鉴与收集加成在上方「图鉴」子页。</p>`;
 }
 
+
+function viewRecruitPlace(): string {
+  if (!recruitPlace) return '';
+  const heroId = recruitPlace.heroId;
+  if (!save.heroes[heroId]) { recruitPlace = null; return ''; }
+  const def = heroDef(heroId);
+  const deployed = save.formation.filter(Boolean).length;
+  const returnStage = STAGES.find((st) => st.id === (returnStageId ?? nextStageId()));
+  const recommendFront = def.role === '护卫' || def.role === '猛将' || def.role === '坦克';
+  const slotBtn = (i: number) => {
+    const cur = save.formation[i];
+    const sel = recruitPlace!.slot === i;
+    return `<button class="btn ${sel ? '' : 'ghost'} small" data-action="recruit-place-slot" data-id="${i}">${i + 1} 号槽 · ${i < 2 ? '前排' : '后排'}：${cur ? esc(heroDef(cur).name) : '空位'}${(i < 2) === recommendFront ? ' · 推荐' : ''}</button>`;
+  };
+  const order = [0,1,2,3,4].sort((a,b) => Number(!!save.formation[a]) - Number(!!save.formation[b]));
+  let previewHtml = '<div class="muted" style="margin-top:8px">先点一个槽位看预览：空位直接补上，满阵会明示换下谁、战力与治疗变化，确认前不写档。前排更容易先挨打，适合坦克/护卫/猛将；后排适合输出/治疗。</div>';
+  if (recruitPlace.slot !== null) {
+    const out = previewRecruitPlacement(save, heroId, recruitPlace.slot);
+    if (!out.ok) previewHtml = `<div class="muted" style="margin-top:8px">${RECRUIT_PLACE_REASON[out.reason]}</div>`;
+    else {
+      recruitPlace.quote = out.quote;
+      const q = out.quote;
+      const healerNames = (ids: readonly string[]) => ids.map((id) => esc(heroDef(id).name)).join('、');
+      previewHtml = `<div style="margin-top:10px"><b>${q.slot + 1} 号槽 · ${q.row === 'front' ? '前排' : '后排'}</b>：${q.replacedId ? `${esc(heroDef(q.replacedId).name)} → ${esc(def.name)}（换下者回替补，不转移装备/养成，不写预设）` : `空位 → ${esc(def.name)}`}
+      <div class="muted">阵容战力 ${fmt(q.before.power)} → ${fmt(q.after.power)}（既有估算，不是胜率）· 治疗：${q.after.healers.length ? healerNames(q.after.healers) : '无'}</div>
+      ${q.losesHealing ? `<div style="color:var(--red,#e66);margin-top:6px">该方案失去治疗：原先由 ${healerNames(q.before.healers)} 治疗。仍可确认，或换别的槽。</div>` : ''}
+      <div class="row wrap" style="margin-top:10px"><button class="btn" data-action="recruit-place-confirm">${q.replacedId ? '确认替换' : '确认上阵'}</button>
+      <button class="btn ghost" data-action="recruit-place-slot" data-id="-1">换别的槽</button></div></div>`;
+    }
+  }
+  return `<div class="card" style="border-color:var(--gold)"><div class="row"><div class="grow"><b>把 ${esc(def.name)} 用到阵里</b> <span class="badge">${def.faction} · ${def.role}${def.skill.kind === 'heal' ? ' · 带治疗技能' : ''}</span>
+  <div class="muted">已上阵 ${deployed}/5${returnStage ? ` · 待打关 ${esc(returnStage.name)}` : ''}。点槽位预览、确认才落档；补完可继续补下一位新将，或回待打关（不自动开战）。</div></div>
+  <button class="btn ghost small" data-action="recruit-place-close">先不换</button></div>
+  <div class="row wrap" style="margin-top:10px">${order.map(slotBtn).join('')}</div>
+  ${previewHtml}
+  ${returnStage ? `<div class="row wrap" style="margin-top:12px"><button class="btn ghost" data-action="recruit-place-return" data-id="${returnStage.id}">前往 ${esc(returnStage.name)}（已上阵 ${deployed}/5，不自动开战）</button></div>` : ''}
+  </div>`;
+}
+
 function viewFormation(): string {
 const slotHtml = (i: number) => {
 const id = save.formation[i];
@@ -1166,7 +1224,7 @@ const bench = Object.values(save.heroes).sort((a, b) => heroPower(b) - heroPower
 const presets = formationPresetsOf(save);
 const presetNames = presetNamesOf(save);
 const presetPower = (preset: (string | null)[]) => preset.reduce((sum, id) => sum + (id && save.heroes[id] ? heroPower(save.heroes[id]) : 0), 0);
-return `<h2>阵容预设</h2>
+return `${viewRecruitPlace()}<h2>阵容预设</h2>
 <div class="preset-row">${presets.map((preset, i) => {
   const members = preset.filter((id): id is string => !!id);
   const current = isCurrentPreset(save, i);
@@ -1848,6 +1906,7 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
+<b>v1.7.5 招到的人立即上阵</b>：接审计修复 2（Dot PR #92）——招募结果里新将卡直接给「用到阵里」（已上阵只标注、全重复不打扰），点开在同一布阵面板顶部选槽：空位先列、推荐前后排、点槽先预览（换下谁、战力前后、治疗名单；会失去最后一位治疗时红字明示原治疗者，仍可确认或换槽），确认才落档，不自动下将、不动预设/装备/养成。首十连补完一位留在同一面板继续补下一位新将；面板可直达待打关（不自动开战）。败北页「去补齐/调整」现在保留原关目标，布阵后能回原关。大厅主动作合成「待打关 · 已上阵 x/5 → 补齐上阵」，没有替补或已满阵则直达待打关，不强制满五人才开战。存档版本不变。<br/>
 <b>v1.7.4 首败有处方</b>：按新档试玩审计（Dot PR #90）修败北结算——战败不再只给一句泛建议，而是摆出战报证据（第几回合谁击倒我军首位、敌军还剩几人约多少生命、是不是近败），再给一个现在就能做的动作：阵上有空位先补齐上阵；满阵且铜钱够时一键把全员升到目标等级（明示总价、确认后才扣）；无医师时提示换治疗上场。不推抽卡、不承诺必胜。败北页可直接「回到原关再战」。武将详情新增「升到 Lv.+4」档位，空阵挑战不再误扣体力。不降难度、不增入口，存档版本不变。<br/>
 <b>v1.7.3 江湖频道</b>：新增单机模拟世界频道「江湖频道」（大厅「江湖新事」与「更多」入口）——通关 1-3 后开放，每日本地午夜换一刊：2 条江湖传闻、4 条具名江湖人物闲聊、2 条与你已达进度呼应的话（祝贺/邀你试阵各一）。八期主题轮转（渡口/试炼塔/行囊/拓影谷/照夜军/竞技/汉中/茶棚，共 96 条文案），当天六位发言人来自风云榜同一批 36 位具名人物；同日重进不变、离线不补旧刊。固定标注「单机模拟 · 非真实玩家」：不联网、无发言/点赞/在线人数、无红点、无任何奖励或战力效果，纯看个江湖人气。老存档首开直接看当期。存档升 v32。<br/>
 <b>v1.7.2 照夜军</b>：新增单机模拟军团「照夜军」（大厅「江湖新事」与「更多」入口）——通关 4-8 后手动加入，8 名成员是风云榜同一批江湖人物（固定标注单机模拟，不联网、不聊天、不踢人、无红点）。成员每天各自贡献推军团经验（只记你到访当天，不补历史、与充值无关），110/300 经验升 2/3 级。你每天可捐一档铜钱（900 铜钱，Lv.1）与一档元宝（90 元宝，Lv.2，纯自愿），各得 10 军团币 + 8 贡献；捐献不计累消/活跃/战令。军团商店固定周货架：技能书×2（38 币，Lv.1）、自选武将碎片×1（45 币，Lv.2）、神兵碎片×1（55 币，Lv.3），每格每周一次、周一刷新、军团币可跨周攒（买齐一周需 138 币，单捐铜钱一周最多 70 币，按缺口攒）。老存档不补历史贡献。存档升 v31。<br/>
@@ -3317,7 +3376,41 @@ app.addEventListener('click', (e) => {
       if (stage) challenge(stage);
       break;
     }
-    case 'defeat-formation': battleView = null; navigate('heroes', 'formation'); render(); break;
+    case 'defeat-formation': returnStageId = battleView?.retryStageId ?? returnStageId; battleView = null; navigate('heroes', 'formation'); render(); break;
+    case 'home-fill-formation': returnStageId = id; navigate('heroes', 'formation'); render(); break;
+    case 'recruit-place': {
+      if (save.formation.includes(id)) { toast('这位武将已上阵'); break; }
+      returnStageId = returnStageId ?? nextStageId();
+      recruitPlace = { heroId: id, slot: null, quote: null };
+      navigate('heroes', 'formation'); render(); break;
+    }
+    case 'recruit-place-slot': {
+      if (!recruitPlace) break;
+      const slot = Number(id);
+      recruitPlace.slot = slot >= 0 ? slot : null;
+      recruitPlace.quote = null;
+      render(); break;
+    }
+    case 'recruit-place-close': recruitPlace = null; render(); break;
+    case 'recruit-place-return': recruitPlace = null; returnStageId = null; navigate('campaign', 'main'); render(); break;
+    case 'recruit-place-confirm': {
+      if (!recruitPlace || recruitPlace.slot === null) break;
+      const preview = previewRecruitPlacement(save, recruitPlace.heroId, recruitPlace.slot);
+      if (!preview.ok) { toast(RECRUIT_PLACE_REASON[preview.reason]); recruitPlace.quote = null; render(); break; }
+      const out = confirmRecruitPlacement(save, recruitPlace.quote ?? preview.quote);
+      if (!out.ok) { toast(RECRUIT_PLACE_REASON[out.reason]); recruitPlace.quote = null; render(); break; }
+      const placedName = heroDef(recruitPlace.heroId).name;
+      save = out.save; persist(); playSound('equip');
+      const nextNew = (lastPull ?? []).find((r) => r.isNew && !save.formation.includes(r.hero.id));
+      if (nextNew && save.formation.filter(Boolean).length < 5) {
+        recruitPlace = { heroId: nextNew.hero.id, slot: null, quote: null };
+        toast(`${placedName} 已上阵，继续补 ${heroDef(nextNew.hero.id).name}`);
+      } else {
+        recruitPlace = null;
+        toast(`${placedName} 已上阵（${save.formation.filter(Boolean).length}/5）`);
+      }
+      render(); break;
+    }
     case 'defeat-level-team': {
       const target = Math.min(BALANCE.maxLevel, Number(id) || 0);
       const ids = save.formation.filter((x): x is string => !!x && !!save.heroes[x]);
@@ -3382,7 +3475,7 @@ app.addEventListener('click', (e) => {
       if (corruptRaw !== null || confirm('确定重置存档？当前进度会清空。')) {
         save = newSave();
         corruptRaw = null;
-        lastPull = null;
+        lastPull = null; recruitPlace = null; returnStageId = null;
         persist(); render();
         toast('已重置为新存档');
       }
