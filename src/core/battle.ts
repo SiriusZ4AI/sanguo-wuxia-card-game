@@ -3,7 +3,7 @@ import { collectionBonus, withCollectionStats } from './collection';
 import { trainingSkillBonus } from './skills';
 import { BALANCE, DAILY, heroDef } from './data';
 import { bondBonuses } from './bonds';
-import { SIGNATURE_SKILLS, signatureStyle, signatureTier, type SignatureTier } from './signature-skills';
+import { SIGNATURE_SKILLS, signatureSplashShares, signatureStyle, signatureTier, type SignatureTier } from './signature-skills';
 import { starOf } from './stars';
 import { applyArtifactAndAwakening, artifactBonuses, artifactSkillBonus } from './artifact';
 import { awakeningBonuses } from './awakening';
@@ -195,15 +195,17 @@ function castSkill(actor: Combatant, allies: Combatant[], foes: Combatant[], rou
     if (targets.length) effects.push({ kind, slots: targets.map((target) => target.slot) });
   };
   if (style === 'single' || style === 'front' || style === 'back') {
-    const extra = alive(foes).filter((t) => !primary.includes(t))
+    const candidates = alive(foes).filter((t) => !primary.includes(t))
       .sort((a, b) => (style === 'front' ? Number(b.slot >= 2) - Number(a.slot >= 2) :
-        style === 'back' ? Number(b.slot < 2) - Number(a.slot < 2) : 0) || byHp(a, b))[0];
-    if (extra) {
-      // No additional RNG draws: normal skill hits keep their original variance/crit sequence.
-      hits.push(dealDamage(actor, extra, actor.skillMultiplier * SIGNATURE_SKILLS.splashFraction, undefined,
-        1 - modifier(tactics.guard, extra, round)));
-      record('splash', [extra]);
-    }
+        style === 'back' ? Number(b.slot < 2) - Number(a.slot < 2) : 0) || byHp(a, b));
+    const shares = signatureSplashShares(tier, candidates.length);
+    const extra = candidates.slice(0, shares.length);
+    extra.forEach((target, i) => {
+      // No additional RNG draws; each target retains its own defense, counters and guard.
+      hits.push(dealDamage(actor, target, actor.skillMultiplier * shares[i], undefined,
+        1 - modifier(tactics.guard, target, round)));
+    });
+    record('splash', extra);
   }
   if (style === 'heal') {
     const target = alive(allies).filter((t) => modifier(tactics.slow, t, round) > 0).sort(byHp)[0];

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { makeCombatant, playerFormation, runBattle, type Combatant } from '../src/core/battle';
 import { BALANCE, HEROES } from '../src/core/data';
 import { newSave } from '../src/core/save';
-import { signatureSkillStatus } from '../src/core/signature-skills';
+import { signatureSkillStatus, signatureSplashShares, SIGNATURE_SKILLS } from '../src/core/signature-skills';
 
 const skillRound = BALANCE.battle.skillEveryRounds;
 const fighter = (id: string, side: Combatant['side'], slot: number, star?: number, speed = 50) =>
@@ -116,6 +116,39 @@ it('五星后排专属控制的是原命中组，不包含前排溅射目标', (
   foes[0].speed = 98;
   foes[3].speed = 72;
   const cast = skillIn([fighter('taishici', 'player', 0, 5, 120)], foes, 'taishici');
-  expect(slots('splash', cast)).toEqual([0]);
+  expect(slots('splash', cast)).toEqual([0, 1]);
   expect(slots('slow', cast)).toEqual([3]);
+});
+
+it('五星单点/排攻用同一溅射预算，未命中多目标才分摊', () => {
+  const total = SIGNATURE_SKILLS.splashFraction;
+  expect(signatureSplashShares(0, 4)).toEqual([]);
+  expect(signatureSplashShares(3, 4)).toEqual([total]);
+  expect(signatureSplashShares(5, 0)).toEqual([]);
+  expect(signatureSplashShares(5, 1)).toEqual([total]);
+  expect(signatureSplashShares(5, 4)).toEqual([total / 2, total / 2]);
+  const enemies = (count: number) => Array.from({ length: count }, (_, i) => fighter('xuchu', 'enemy', i));
+  for (const [id, originals] of [['zhaoyun', 1], ['guanyu', 2], ['taishici', 3]] as const) {
+    const cast = (star: number) => skillIn([fighter(id, 'player', 0, star, 120)], enemies(5), id);
+    const three = cast(3), five = cast(5);
+    expect(five.hits.slice(0, originals)).toEqual(three.hits.slice(0, originals));
+    expect(new Set(five.hits.map(h => h.targetSlot)).size).toBe(originals + 2);
+    expect(five.hits.slice(originals).every(h => !h.crit)).toBe(true);
+    const extraDamage = (ev: typeof three) => ev.hits.slice(originals).reduce((sum, hit) => sum + hit.amount, 0);
+    expect(Math.abs(extraDamage(five) - extraDamage(three))).toBeLessThanOrEqual(1); // same defenses, rounding only
+  }
+  const cast = (star: number) => skillIn([fighter('zhaoyun', 'player', 0, star, 120)], enemies(2), 'zhaoyun');
+  expect(cast(5).hits).toEqual(cast(3).hits);
+});
+
+it('当前和下一形态可直接由一份星级状态渲染', () => {
+  const locked = signatureSkillStatus({ id: 'zhaoyun', star: 2 })!;
+  const three = signatureSkillStatus({ id: 'zhaoyun', star: 3 })!;
+  const five = signatureSkillStatus({ id: 'zhaoyun', star: 5 })!;
+  expect(locked.current.star).toBe(0);
+  expect(locked.next?.name).toBe(three.current.name);
+  expect(three.next?.name).toBe(five.current.name);
+  expect(five.current.text).toContain('两人平分');
+  expect(five.current).toBe(five.tiers[1]);
+  expect(five.next).toBeNull();
 });

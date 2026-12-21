@@ -61,7 +61,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.7.7';
+export const GAME_VERSION = '1.7.8';
 let vibrateOn = localStorage.getItem('sanguo-vibrate') !== '0';
 function buzz(pattern: number | number[]) {
   if (vibrateOn && 'vibrate' in navigator) { try { navigator.vibrate(pattern); } catch { /* 不支持则忽略 */ } }
@@ -1932,6 +1932,7 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
+<b>v1.7.8 五星技能形态</b>：接专属技能质变（Dot PR #106）——单体/前排/后排共 22 位武将的五星形态把三星的溅射从一名扩到至多两名，但共用原来那一份 22% 预算（两人各 11%、只剩一名额外目标时仍给满 22%，主击与星级倍率不变，不叠第二层倍率）；全敌与群疗维持原有五星控制/护援，不再叠群伤群疗。武将详情技能卡改为「当前形态 + 下一形态预告」（含形态名，如赵云「双锋追击」），升到 3/5 星的演出同步报形态名。竞技带星 AI 敌我同规则，普通敌人与 Boss 不开启。碎片与存档不变。<br/>
 <b>v1.7.7 首章只置顶一个目标</b>：接审计修复 5（Dot PR #96）——第一章未通时大厅首屏只给一个高强调动作：有替补先补齐上阵；否则只有现成免费铜钱奖励恰好补齐一次上阵武将升级时才置顶去领（明示来源与给谁升级，不自动领、不自动升级）；体力不足只定位关卡说明恢复、不推购买；其余直接回当前关/首败原关，章节宝箱等可领奖励不拦路。首章期间大厅与底栏的聚合红点退下（具体领取处的状态与一键领取照旧，不吞奖），通关 1-8 或老档已有后章进度立刻恢复原大厅与红点。存档版本不变。<br/>
 <b>v1.7.6 奖励衔接到下一战</b>：接审计修复 4（Dot PR #94）——主线胜利掉装在结算页直接「查看这件」（按背包唯一 UID 定位，不猜同名；已穿戴/分解诚实提示），行囊详情里选上阵武将先对比部位/现装/战力/套装激活，确认才走现有穿戴演出，锁定/待选词条不快捷替换，穿完回同一战果。章节宝箱在结算页就地领取（与主线页、大厅一键领同一账本防重复），不再提示去主线页找。补阵补满后保留「返回原关」按钮并定位到该关卡（不自动开战）。存档版本不变。<br/>
 <b>v1.7.5 招到的人立即上阵</b>：接审计修复 2（Dot PR #92）——招募结果里新将卡直接给「用到阵里」（已上阵只标注、全重复不打扰），点开在同一布阵面板顶部选槽：空位先列、推荐前后排、点槽先预览（换下谁、战力前后、治疗名单；会失去最后一位治疗时红字明示原治疗者，仍可确认或换槽），确认才落档，不自动下将、不动预设/装备/养成。首十连补完一位留在同一面板继续补下一位新将；面板可直达待打关（不自动开战）。败北页「去补齐/调整」现在保留原关目标，布阵后能回原关。大厅主动作合成「待打关 · 已上阵 x/5 → 补齐上阵」，没有替补或已满阵则直达待打关，不强制满五人才开战。存档版本不变。<br/>
@@ -2286,8 +2287,8 @@ ${(() => {
     <button class="btn small" data-action="upgrade-skill" ${st.canUpgrade ? '' : 'disabled'}>${st.next ? `升级 ${curIcon('skillBook', 14)}${st.next.books}` : '已满级'}</button></div>
   ${st.next && !st.canUpgrade ? `<div class="hint">技能书还差 ${st.next.books - st.books}——去推图页材料副本打折柳演武场。</div>` : ''}
   ${(() => { const sig = signatureSkillStatus(owned); return sig ? `<div class="stage"><div class="grow">
-    <div class="nm">专属技能质变${sig.currentTier ? ` · 已解锁 ${sig.currentTier} 星档` : ''}</div>
-    <div class="muted">${sig.tiers.map((t) => `${t.unlocked ? '✓' : '○'} ${t.star} 星：${esc(t.text)}${t.unlocked ? '' : `（还差 ${t.star - sig.star} 星）`}`).join('<br/>')}</div></div></div>` : ''; })()}
+    <div class="nm">专属技能形态 · 当前「${esc(sig.current.name)}」${sig.currentTier ? `（${sig.currentTier} 星档）` : ''}</div>
+    <div class="muted">${esc(sig.current.text)}${sig.next ? `<br/>○ ${sig.next.star} 星「${esc(sig.next.name)}」：${esc(sig.next.text)}（还差 ${sig.next.star - sig.star} 星）` : '<br/>✓ 已是最终形态'}</div></div></div>` : ''; })()}
   ${talentCardHtml(id)}${affinityCardHtml(id)}`;
 })()}
 <h2>专属神兵（额外槽）</h2>
@@ -2411,7 +2412,7 @@ function viewStarShow(id: string, star: number): string {
   <div class="star-art r-${d.rarity}">${portraitSVG(d)}${portraitImg(displayPortraitId(id))}<span class="frame"></span>${cornersHtml}</div>
   <div class="star-title">${esc(d.name)} 升至 ${star} 星</div>
   <div class="star-row">${stars}</div>
-  ${(star === 3 || star === 5) ? `<div class="muted" style="text-align:center;color:#ffe9a8;margin-top:8px">专属技能质变解锁：${esc(signatureSkillStatus({ id, star })?.tiers.find((t) => t.star === star)?.text ?? '')}</div>` : ''}
+  ${(star === 3 || star === 5) ? `<div class="muted" style="text-align:center;color:#ffe9a8;margin-top:8px">专属技能形态解锁「${esc(signatureSkillStatus({ id, star })?.current.name ?? '')}」：${esc(signatureSkillStatus({ id, star })?.current.text ?? '')}</div>` : ''}
   <div class="row" style="justify-content:center;margin-top:14px"><button class="btn" data-action="close-star">继续养成</button></div>
   </div></div>`;
 }

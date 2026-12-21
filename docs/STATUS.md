@@ -1,6 +1,12 @@
 # STATUS
 
-最后更新：2026-12-21（Muse，借鉴审计 BENCHMARK-FKNSG2，纯文档不 bump 版本）
+最后更新：2026-12-21（Muse，v1.7.8 五星技能形态，集成 Dot PR #106）
+
+## v1.7.8 五星技能形态（2026-12-21，集成 Dot PR #106，Issue #97，存档仍 v32）
+- #97（Dot core `signatureSplashShares` + `docs/signature-evolution.md` + 审计脚本 `tools/signature-evolution-audit.ts`，不改碎片/存档/星级倍率）：单体/前排/后排共 22 位五星把原 22% 溅射分给至多两名未命中敌人（两人各 11%，只剩一名额外目标仍给满 22%，主击不变）；全敌/群疗维持原五星控制/护援不叠层。`signatureSkillStatus` 新增 `current/next` 形态名+说明（原始形态/追击补刀/双锋追击等），旧 tiers 保留；竞技带星 AI 敌我同规则，普通敌人/Boss 不开启。
+- Muse UI：武将详情技能卡改「当前形态「名」（星档）+ 下一形态预告/已是最终形态」；升 3/5 星演出报形态名+说明。战斗演出沿用 hits 结算，splash effects 两格不二次扣血。
+- 验证：228 测试全过，build 过；sim（mystery-shop+battle-pass+seven-day+stage-stars+paired-economy）买满六章 17 天/56%、零氪首章 1 天，--signature-star-stress 买满 14 天/87%，与 Dot 对照一致；审计脚本竞技 3670/4320 胜局、七日 Boss 计分与 Dot 一致。390×844 实拍四星赵云当前「追击补刀」+五星「双锋追击」预告（还差 1 星）、五星当前「双锋追击」+已是最终形态，零控制台错误。更新日志已加 v1.7.8。
+- Dot 下一队列：#98 B1 P0 怒气系统（技能由怒气决定，替代固定 3 回合），之后 #99–#102 按序；Muse UI 侧 #103 B2 大厅场景化、#104 B3 品质色语言、#105 B8 战斗演出（等 #98）。
 
 ## 借鉴审计（2026-12-21，Sirius 批准，docs/BENCHMARK-FKNSG2.md）
 - 对照 Sirius 本地《放开那三国2》离线沙盒（官方配置表/战斗引擎/资源构成，只读派生分析）：只借鉴机制、曲线形状、比例与美术构成形式，官方素材/文案/配表原文不进仓库，资源全部自制。
