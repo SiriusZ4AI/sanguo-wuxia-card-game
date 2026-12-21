@@ -69,7 +69,7 @@ it('v2 保留体力、装备、星级、保底等；v3 导出再导入保留新�
   old.gacha.sinceSSR = 18;
   old.heroes.zhangfei = { ...old.heroes.zhangfei, star: 2, shards: 14, equip: { weapon: 3 } as never };
   const v3 = migrateSave(old);
-  expect(v3).toMatchObject({ version: 30, stamina: 27, coins: 4200, clearedStages: ['1-1'], gacha: { sinceSSR: 18 }, artifacts: newArtifactState(), heroes: { zhangfei: { star: 2, shards: 14, equip: { weapon: { level: 3, quality: 'blue' } } as never, awakening: 0 } } });
+  expect(v3).toMatchObject({ version: 31, stamina: 27, coins: 4200, clearedStages: ['1-1'], gacha: { sinceSSR: 18 }, artifacts: newArtifactState(), heroes: { zhangfei: { star: 2, shards: 14, equip: { weapon: { level: 3, quality: 'blue' } } as never, awakening: 0 } } });
   v3.heroes.zhangfei.awakening = 1;
   v3.artifacts = { owned: { iron_blade: true }, levels: { iron_blade: 2 }, stars: { iron_blade: 1 }, grades: {}, equippedByHero: { zhangfei: 'iron_blade' } };
   expect(importSaveCode(exportSaveCode(v3))).toEqual(v3);

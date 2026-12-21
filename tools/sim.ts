@@ -1,4 +1,5 @@
 import { claimMail, syncMailbox } from '../src/core/mailbox';
+import { buyGuild, donateGuild, guildStatus, joinGuild, visitGuild } from '../src/core/guild';
 import { ascendGear, gearAscensionStatus, GEAR_ASCENSION } from '../src/core/gear-ascension';
 import { ascensionTiers } from '../src/core/gear-ascension-data';
 import { claimSpending, spendingStatus } from '../src/core/spending';
@@ -81,6 +82,7 @@ function simTalent(id: string, mode: TalentProbe): TalentBranch {
   const hero = heroDef(id);
   return hero.skill.kind === 'heal' ? 'tech' : ['坦克','猛将'].includes(hero.role) ? 'guard' : 'attack';
 }
+const GUILD_MODE = process.argv.includes('--guild-both') ? 'both' : process.argv.includes('--with-guild') ? 'copper' : process.argv.includes('--guild-baseline') ? 'baseline' : null;
 const MAILBOX_MODE = process.argv.includes('--with-mailbox') ? 'regular' : process.argv.includes('--mailbox-baseline') ? 'baseline' : null;
 const GEAR_ASCENSION_MODE = process.argv.includes('--gear-ascension-ceiling') ? 'ceiling'
   : process.argv.includes('--with-gear-ascension') ? 'regular' : process.argv.includes('--gear-ascension-baseline') ? 'baseline' : null;
@@ -254,6 +256,7 @@ function simulate(buyMax: boolean) {
   const spending = { receipts: 0, tickets: 0, shardChoice: 0, artifactShards: 0, skillBooks: 0, participants: 0 };
   const endSpend: number[] = [];
   const mail = { claims: 0, skillBooks: 0, delivered: 0 };
+  const guild = { joined: 0, donations: 0, coinsSpent: 0, ingotsSpent: 0, manuals: 0, choice: 0, artifact: 0 };
   const spendingTiers: Record<number, number> = {};
   const arenaSeason = { receipts: 0, bronze: 0, silver: 0, gold: 0, jade: 0, master: 0,
     tickets: 0, skillBooks: 0, shardChoice: 0, artifactShards: 0, ingots: 0, wins: 0, matches: 0,
@@ -278,6 +281,26 @@ function simulate(buyMax: boolean) {
     let probeTower = 0;
     for (let day = 1; day <= DAYS; day++) {
       const now = simStart + (day - 1) * DAY_MS + (MYSTERY_SCENARIO ? p : 0);
+      if (GUILD_MODE) {
+        if (!save.guild) { const j = joinGuild(save, now); if (j.ok) { save = j.save; guild.joined++; } }
+        if (save.guild) {
+          save = visitGuild(save, now).save;
+          if (GUILD_MODE !== 'baseline') {
+            for (const id of GUILD_MODE === 'both' ? ['copper', 'ingot'] : ['copper']) {
+              const st = guildStatus(save, now);
+              if (!st.quote) break;
+              const out = donateGuild(save, id, st.quote, now);
+              if (out.ok) { save = out.save; guild.donations++; if (out.receipt.currency === 'coins') guild.coinsSpent += out.receipt.cost; else guild.ingotsSpent += out.receipt.cost; }
+            }
+            for (const offer of guildStatus(save, now).shelf) {
+              const st = guildStatus(save, now);
+              if (!st.quote) break;
+              const out = buyGuild(save, offer.id, st.quote, now);
+              if (out.ok) { save = out.save; guild[offer.id as 'manuals' | 'choice' | 'artifact'] += out.receipt.quantity; }
+            }
+          }
+        }
+      }
       if (MAILBOX_MODE) {
         const before = save.mailbox.releaseSeen;
         const synced = syncMailbox(save, now);
@@ -669,7 +692,7 @@ function simulate(buyMax: boolean) {
       chapter, medianDay: median(days, PLAYERS), rate: Math.round(days.length / PLAYERS * 100),
     })),
     hasThreeStars, hasFiveStars, castThree, castFive, overflowLost, overflowSpent, overflowAtEnd, recycled,
-    sevenDayEligible, weekend, arenaSeason, spending, endSpend: median(endSpend), spendingTiers, mail, refine, ascension, talentReached, talentSelections,
+    sevenDayEligible, weekend, arenaSeason, spending, endSpend: median(endSpend), spendingTiers, mail, guild, refine, ascension, talentReached, talentSelections,
     talentPower: Object.fromEntries(talentModes.map(mode => {
       const sample = talentDelta[mode];
       return [mode, { n: sample.length, median: median(sample)?.toFixed(2), min: sample.length ? Math.min(...sample).toFixed(2) : null, max: sample.length ? Math.max(...sample).toFixed(2) : null }];
@@ -717,6 +740,7 @@ for (const buyMax of [false, true]) {
   if (WITH_REFINEMENT) console.log(` 洗练：开放 ${r.refine.reached}/${PLAYERS} 人，投入 ${r.refine.attempts} 次/${r.refine.attempts * REFINEMENT.cost.artifactMaterials} 材料/${r.refine.attempts * REFINEMENT.cost.coins} 铜钱；采用 ${r.refine.adopts} 次、满值所选词条 ${r.refine.max} 次。`);
   if (LEADERBOARD_REPORT) for (const [day, boards] of r.boards) console.log(` 江湖榜第 ${day} 天 (名次/玩家/AI中段/AI榜首中位数): ${JSON.stringify(boards)}`);
   if (MAILBOX_MODE) console.log(` 邮箱（${MAILBOX_MODE}）：${JSON.stringify(r.mail)}`);
+  if (GUILD_MODE) console.log(` 军团（${GUILD_MODE}）：${JSON.stringify(r.guild)}`);
   if (SEASON_PAIRED) console.log(` 竞技赛季合计：${JSON.stringify(r.arenaSeason)}`);
   if (SPENDING_PAIRED) console.log(` 累消：期末元宝支出中位 ${r.endSpend}，达档人数 ${JSON.stringify(r.spendingTiers)}，实领合计 ${JSON.stringify(r.spending)}`);
   if (r.arenaBalance) console.log(` 竞技复核（反事实逐档，收益回流=${ARENA_INCOME ?? '否'}） ${JSON.stringify(r.arenaBalance)}`);

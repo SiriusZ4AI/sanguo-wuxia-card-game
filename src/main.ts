@@ -45,6 +45,7 @@ import { refineRatio, refinementStatus, settleRefinement, startRefinement } from
 import { ascendGear, gearAscensionStatus, GEAR_ASCENSION } from './core/gear-ascension';
 import { identityStatus, setIdentity, type IdentityEntry, type IdentityKind } from './core/identity';
 import { claimMail, mailboxStatus, readMail, syncMailbox } from './core/mailbox';
+import { buyGuild, donateGuild, guildStatus, joinGuild, visitGuild, type GuildQuote } from './core/guild';
 import { isTalentBranch, resetTalent, selectTalent, talentOption, talentStatus, type TalentBranch } from './core/talents';
 import type { StatKey } from './core/equipment';
 import { awardStageLoot } from './core/loot';
@@ -56,7 +57,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.7.1';
+export const GAME_VERSION = '1.7.2';
 let vibrateOn = localStorage.getItem('sanguo-vibrate') !== '0';
 function buzz(pattern: number | number[]) {
   if (vibrateOn && 'vibrate' in navigator) { try { navigator.vibrate(pattern); } catch { /* 不支持则忽略 */ } }
@@ -94,6 +95,22 @@ const MAIL_REASON: Record<string, string> = {
   claimed: '这封信的附件已经领过了',
   nothing_to_claim: '当前没有可领的邮件附件',
 };
+const GUILD_REASON: Record<string, string> = {
+  locked_stage: '通关 4-8 后开放照夜军',
+  clock: '设备时间早于军团记录，捐献与兑换冻结；把时间调回正常后重新进入',
+  not_joined: '先加入照夜军再捐献或兑换',
+  already_joined: '已经是照夜军成员了',
+  stale: '日期或进度已变化，页面已刷新，请按最新状态重新确认',
+  unknown_id: '这个项目不存在，页面已刷新',
+  level: '军团等级未到，先攒贡献升级',
+  balance: '对应余额不足（铜钱/元宝/军团币），没有扣费',
+  daily_limit: '今日这一档已经捐过了，明天再来',
+  weekly_limit: '本周这一格已经兑换过了，下周一刷新',
+};
+function visitGuildNow() {
+  const out = visitGuild(save);
+  if (out.changed) { save = out.save; persist(); }
+}
 const fmt = (n: number): string => {
   const abs = Math.abs(n);
   if (abs >= 1e8) return `${trimNum(n / 1e8)}亿`;
@@ -680,6 +697,7 @@ function viewMoreHub(): string {
     ${sd.visible ? hubEntry('more:sevenday', '七', '新手七日目标', `第 ${sd.day}/7 天${sd.claimableCount ? ` · ${sd.claimableCount} 项可领取` : ''}`, 'sevenday') : ''}
     ${hubEntry('more:battlepass', '令', '江湖战令', bp.upcoming ? `${new Date(bp.startsAt).getMonth() + 1}月${new Date(bp.startsAt).getDate()}日开门 · 双周一期` : `第 ${bp.season + 1} 期 · ${bp.level}/6 级 · ${bp.xp}/${bp.xpMax} XP${bp.claimableCount ? ` · ${bp.claimableCount} 项可领取` : ''}`, 'battlepass')}
     ${(() => { const mb = mailboxStatus(save); return hubEntry('more:mailbox', '信', '江湖邮箱', mb.unread ? `${mb.unread} 封未读${mb.claimable ? ` · ${mb.claimable} 份附件可领` : ''}` : mb.claimable ? `${mb.claimable} 份附件可领` : mb.rows.length ? `${mb.rows.length} 封信件 · 无未读` : '版本与结算通知 · 暂无信件', 'mailbox'); })()}
+    ${(() => { const g = guildStatus(save); return hubEntry('more:guild', '军', '照夜军', !g.unlocked ? '通关 4-8 开放 · 单机模拟军团' : !g.joined ? '8 名模拟成员 · 点进来加入' : `Lv.${g.level} · 军团币 ${g.guildCoins} · 我的贡献 ${g.contribution}`); })()}
     ${hubEntry('more:mystery', '秘', '神秘商店', mysteryShopStatus(save).unlocked ? '每日三格折扣货 · 每天换货' : '通关第 1 章开放')}
     ${hubEntry('more:daily', '日', '日常', save.signIn.lastDate === todayKey() ? '今日已签到 · 任务/挂机/体力' : '今日未签到 · 任务/挂机/体力', 'daily')}
     ${hubEntry('more:activity', '活', '每日活跃度', `${activity.points}/100 点${activity.chests.some((c) => c.claimable) ? ' · 宝箱可领' : ''}`, 'activity')}
@@ -719,6 +737,7 @@ function viewRoute(): string {
     case 'sevenday': return subPage('新手七日目标', viewSevenDay());
     case 'battlepass': return subPage('江湖战令', viewBattlePass());
     case 'mailbox': return subPage('江湖邮箱', viewMailbox());
+    case 'guild': return subPage('照夜军', viewGuild());
     case 'mystery': return subPage('神秘商店', viewMysteryShop());
     case 'daily': return subPage('日常', viewDaily());
     case 'activity': return subPage('每日活跃度', viewActivity());
@@ -786,6 +805,7 @@ function viewHome(): string {
     ${sevenDayStatus(save).visible ? gotoEntry('more:sevenday', '七', '新手七日目标', `第 ${sevenDayStatus(save).day}/7 天${sevenDayStatus(save).claimableCount ? ` · ${sevenDayStatus(save).claimableCount} 项可领取` : ' · 领齐拿大奖'}`, 'sevenday') : ''}
     ${(() => { const bp = battlePassStatus(save); return gotoEntry('more:battlepass', '令', '江湖战令', bp.upcoming ? `${new Date(bp.startsAt).getMonth() + 1}月${new Date(bp.startsAt).getDate()}日开门` : `第 ${bp.season + 1} 期 ${bp.level}/6 级${bp.claimableCount ? ` · ${bp.claimableCount} 项可领取` : ` · ${bp.xp}/${bp.xpMax} XP`}`, 'battlepass'); })()}
     ${(() => { const mb = mailboxStatus(save); return gotoEntry('more:mailbox', '信', '江湖邮箱', mb.unread ? `${mb.unread} 封未读${mb.claimable ? ` · ${mb.claimable} 份附件可领` : ''}` : mb.claimable ? `${mb.claimable} 份附件可领` : '版本信与周结算通知', 'mailbox'); })()}
+    ${(() => { const g = guildStatus(save); return gotoEntry('more:guild', '军', '照夜军', !g.unlocked ? '通关 4-8 开放 · 单机模拟' : !g.joined ? '8 名模拟成员等你加入' : `Lv.${g.level} · 军团币 ${g.guildCoins} · 捐献换周货架`); })()}
     ${gotoEntry('more:mystery', '秘', '神秘商店', mysteryShopStatus(save).unlocked ? '今日三格折扣货 · 每天换货' : '通关第 1 章开放')}
     ${gotoEntry('campaign:boss', '讨', '讨伐首领', `${boss.boss.name} · 剩 ${boss.attemptsLeft} 刀${boss.rank ? ` · 第 ${boss.rank} 名` : ''}`, 'boss')}
     ${gotoEntry('campaign:dungeons', '材', '材料副本', `今日剩 ${dungeonLeft} 次 · 教习札 ${dungeons.trainingCredits}`)}
@@ -818,6 +838,26 @@ function viewMailbox(): string {
     ${row.attachment && !row.claimed ? `<button class="btn small" data-action="claim-mail" data-id="${esc(row.id)}" ${row.claimable ? '' : 'disabled'}>领附件 · 技能书 ×${row.attachment.skillBooks}</button>` : ''}
     ${row.destination ? `<button class="btn ghost small" data-action="goto" data-id="${esc(row.destination)}">去竞技场领周奖</button>` : ''}
     </div></div>`).join('');
+}
+
+
+function viewGuild(): string {
+  const g = guildStatus(save);
+  const quoteId = g.quote ? `${g.quote.date}:${g.quote.revision}` : '';
+  const reasonText = (r: string | null) => r === 'level' ? '军团等级未到' : r === 'daily_limit' ? '今日已捐' : r === 'weekly_limit' ? '本周已兑' : r === 'balance' ? '余额不足' : r === 'clock' ? '时间回拨冻结' : r === 'not_joined' ? '先入团' : r === 'locked_stage' ? '通关 4-8 开放' : '';
+  const head = `<div class="card"><div class="row"><div class="grow"><b>照夜军 · Lv.${g.level}</b> <span class="badge">单机模拟 · 非真实玩家</span>
+    <div class="muted">${g.joined ? `军团经验 ${g.xp}${g.nextXp ? ` / ${g.nextXp}（升 Lv.${g.level + 1}）` : '（已满级）'} · 我的贡献 ${g.contribution} · 成员累计 ${g.npcXp} · 军团币 ${g.guildCoins}` : '8 名模拟成员（风云榜同一批江湖人物），通关 4-8 后可手动加入；不联网、不聊天、不踢人、没有每日强制任务。'}</div>
+    <div class="muted" style="margin-top:4px">成员每天各自贡献（只记你到访当天，不补历史、不看你的充值）；你捐献得军团币与贡献，军团币在固定周货架换材料（每周一刷新、每格一次、余额可跨周攒）。捐献不计累消/活跃/战令，元宝档纯自愿。</div>
+    ${g.clockBlocked ? '<div class="muted" style="color:var(--red,#e66);margin-top:6px">检测到设备时间早于军团记录，捐献与兑换冻结；把时间调回正常后重新进入。</div>' : ''}</div>
+    ${g.unlocked && !g.joined ? `<button class="btn" data-action="join-guild" ${g.clockBlocked ? 'disabled' : ''}>加入照夜军</button>` : ''}</div></div>`;
+  const members = `<h2>模拟成员 · 今日贡献 ${g.npcToday}</h2><div class="card">${g.members.map((m) => `<div class="row"><div class="grow">${esc(m.name)}</div><span class="muted">今日 +${m.contribution}</span></div>`).join('')}</div>`;
+  const donations = `<h2>今日捐献</h2>` + g.donations.map((d) => `<div class="card${d.reason ? ' bp-locked' : ''}"><div class="row"><div class="grow"><b>${d.currency === 'coins' ? '铜钱捐献' : '元宝捐献'}</b> <span class="badge">Lv.${d.level} 解锁</span>
+    <div class="muted">支付 ${d.currency === 'coins' ? curIcon('coin', 14) + '铜钱' : curIcon('ingot', 14) + '元宝'} ${fmt(d.cost)}（你现有 ${fmt(d.currency === 'coins' ? save.coins : save.ingots)}）→ 军团币 +${d.guildCoins} · 贡献 +${d.contribution} · 每日一次${d.reason ? ` · ${reasonText(d.reason)}` : ''}</div></div>
+    <button class="btn small" data-action="donate-guild" data-id="${d.id}:${quoteId}" ${d.reason ? 'disabled' : ''}>${d.reason === 'daily_limit' ? '今日已捐' : '捐献'}</button></div></div>`).join('');
+  const shelf = `<h2>军团商店 · 本周货架</h2>` + g.shelf.map((o) => `<div class="card${o.reason ? ' bp-locked' : ''}"><div class="row"><div class="grow"><b>${esc(o.name)} ×${o.quantity}</b> <span class="badge">Lv.${o.level} 解锁</span>
+    <div class="muted">军团币 ${o.cost}（你现有 ${g.guildCoins}）· 每周限兑 1 次 · 周一刷新不补货${o.reason ? ` · ${reasonText(o.reason)}` : ''}</div></div>
+    <button class="btn small" data-action="buy-guild" data-id="${o.id}:${quoteId}" ${o.reason ? 'disabled' : ''}>${o.reason === 'weekly_limit' ? '本周已兑' : '兑换'}</button></div></div>`).join('');
+  return head + members + donations + shelf;
 }
 
 function viewSevenDay(): string {
@@ -1786,6 +1826,7 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
+<b>v1.7.2 照夜军</b>：新增单机模拟军团「照夜军」（大厅「江湖新事」与「更多」入口）——通关 4-8 后手动加入，8 名成员是风云榜同一批江湖人物（固定标注单机模拟，不联网、不聊天、不踢人、无红点）。成员每天各自贡献推军团经验（只记你到访当天，不补历史、与充值无关），110/300 经验升 2/3 级。你每天可捐一档铜钱（900 铜钱，Lv.1）与一档元宝（90 元宝，Lv.2，纯自愿），各得 10 军团币 + 8 贡献；捐献不计累消/活跃/战令。军团商店固定周货架：技能书×2（38 币，Lv.1）、自选武将碎片×1（45 币，Lv.2）、神兵碎片×1（55 币，Lv.3），每格每周一次、周一刷新、军团币可跨周攒（买齐一周需 138 币，单捐铜钱一周最多 70 币，按缺口攒）。老存档不补历史贡献。存档升 v31。<br/>
 <b>v1.7.1 游戏感第一批 · 行囊与装备演出</b>：新增「江湖行囊」背包（大厅与「更多」入口）——装备（含已穿戴标识与神兵）、材料（神兵材料/碎片、技能书、教习札、好感礼物）、武将碎片与自选碎片、消耗品（招募券、灯会令、体力、元宝、铜钱）统一进格子背包，稀有度框、数量角标、分类页签，点格子看用途、来源与去使用跳转。装备穿戴、一键换装、强化（暴击更隆重）、一键强化、精炼升阶、洗练采用新词条都有全屏演出：光柱射线、装备大图标、属性变化与战力增减逐行浮现，点任意处关闭，不再只是一闪而过的提示。界面质感同步提升：底部页签选中态、按钮按压、卡片与格子入场、弹窗出入动画、顶栏资源质感。数值与存档不变。<br/>
 <b>v1.7.0 江湖邮箱</b>：新增游戏内邮箱（大厅「江湖新事」与「更多」入口）——单机系统信件，只收版本公告与竞技周结算通知，不联网、不收玩家邮件。通关 4-8 后收到本期版本信「邮箱开张」，附 1 本技能书（每档一次、14 天有效，过期未领不补发）；竞技周结算后收到通知信（7 天有效、无附件，周奖仍去竞技场原入口领，信里有直达按钮）。读信与领附件分开，附件可单领也可一键领（并入大厅一键领取），未读或附件待领时亮红点。邮箱最多 12 封，未过期待领附件不会被挤掉；旧档不补发历史信件。存档升 v30。<br/>
 <b>v1.6.9 称号与头像框</b>：新增 12 个称号、10 个头像框，全部按已有进度直接解锁（主线/试炼塔/图鉴收集/武将好感与突破/竞技胜场/累消实付），旧档达标即可佩戴、不用先领成就奖励；在「更多-成就」页末尾或商城里佩戴、分别卸下，称号显示在大厅主公信息条、商城 VIP 卡与风云榜「我的」行，头像框给大厅立绘描边。纯外观：无属性、无奖励、无红点、不自动佩戴；累充相关项只是既有模拟档位的档案展示，旧商城已佩戴的汉中凯旋与三色框自动迁移保留。擂台宗师按当前竞技积分或仍保留的上季结算判定，资格消失时暂隐藏、恢复后重新显示，不是永久赛季奖。存档升 v29。<br/>
@@ -3040,6 +3081,30 @@ app.addEventListener('click', (e) => {
       toast(`邮箱附件到账：技能书 +${out.reward.skillBooks}`);
       break;
     }
+    case 'join-guild': {
+      const out = joinGuild(save, Date.now());
+      if (!out.ok) { toast(GUILD_REASON[out.reason] ?? '加入失败，请刷新后重试'); render(); break; }
+      save = out.save; persist(); render(); playSound('buy');
+      toast('已加入照夜军：8 名模拟成员与你同行，今日成员贡献已记入');
+      break;
+    }
+    case 'donate-guild':
+    case 'buy-guild': {
+      const [gid, qdate, qrev] = id.split(':');
+      const quote: GuildQuote = { date: qdate, revision: Number(qrev) };
+      if (action === 'donate-guild') {
+        const out = donateGuild(save, gid, quote, Date.now());
+        if (!out.ok) { toast(GUILD_REASON[out.reason] ?? '捐献失败，请刷新后重试'); render(); break; }
+        save = out.save; persist(); render(); playSound('buy');
+        toast(`捐献成功：${out.receipt.currency === 'coins' ? '铜钱' : '元宝'} -${out.receipt.cost} · 军团币 +${out.receipt.guildCoins} · 贡献 +${out.receipt.contribution}`);
+      } else {
+        const out = buyGuild(save, gid, quote, Date.now());
+        if (!out.ok) { toast(GUILD_REASON[out.reason] ?? '兑换失败，请刷新后重试'); render(); break; }
+        save = out.save; persist(); render(); playSound('buy');
+        toast(`兑换成功：${{ skillBooks: '技能书', shardChoice: '自选武将碎片', artifactShards: '神兵碎片' }[out.receipt.item]} +${out.receipt.quantity}`);
+      }
+      break;
+    }
     case 'unlock-battlepass': {
       const unlocked = unlockPaidBattlePass(save, Number(id), Date.now());
       if (unlocked) { persist(); render(); toast(`付费轨已解锁（¥${unlocked.priceFakeYuan} 模拟标价，未扣任何货币），已达等级的奖励可逐项领取`); playSound('buy'); }
@@ -3313,6 +3378,7 @@ app.addEventListener('click', (e) => {
     case 'goto': {
       const [t, s2] = id.split(':');
       if (t === 'more' && s2 === 'mailbox') syncMailboxNow();
+      if (t === 'more' && s2 === 'guild') visitGuildNow();
       navigate(t as Tab, s2 ?? null); render();
       break;
     }

@@ -1,0 +1,16 @@
+{
+  "name":"照夜军",
+  "unlockStage":"4-8",
+  "memberIds":["wulin-01","wulin-05","wulin-10","wulin-16","wulin-21","wulin-27","wulin-33","wulin-36"],
+  "npc":{"base":1,"variety":3,"daysPerStep":7,"growthCap":3},
+  "levels":[0,110,300],
+  "donations":[
+    {"id":"copper","currency":"coins","cost":900,"guildCoins":10,"contribution":8,"level":1},
+    {"id":"ingot","currency":"ingots","cost":90,"guildCoins":10,"contribution":8,"level":2}
+  ],
+  "shelf":[
+    {"id":"manuals","name":"技能书","level":1,"cost":38,"item":"skillBooks","quantity":2},
+    {"id":"choice","name":"自选武将碎片","level":2,"cost":45,"item":"shardChoice","quantity":1},
+    {"id":"artifact","name":"神兵碎片","level":3,"cost":55,"item":"artifactShards","quantity":1}
+  ]
+}

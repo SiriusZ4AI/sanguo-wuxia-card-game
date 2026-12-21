@@ -92,7 +92,7 @@ it('旧档从零开账；领奖不可重复、无期限、一次返回可持久�
   const old = newSave(now);
   old.spending = { total: 9999, claimed: [6000] };
   const save = migrateSave({ ...old, version: 25 });
-  expect(save).toMatchObject({ version: 30, spending: { total: 0, claimed: [] }, ingots: old.ingots, arena: old.arena });
+  expect(save).toMatchObject({ version: 31, spending: { total: 0, claimed: [] }, ingots: old.ingots, arena: old.arena });
   expect(spendingStatus(save)).toMatchObject({ total: 0, next: { amount: 6000, remaining: 6000 }, hasRedDot: false });
   expect(claimSpending(save, 6000)).toEqual({ ok: false, reason: 'not_reached' });
   expect(claimSpending(save, 5000)).toEqual({ ok: false, reason: 'invalid_tier' });
