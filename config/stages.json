@@ -970,7 +970,7 @@
       "chapterName": "汉中鏖战",
       "name": "截岭对锋",
       "enemyLevel": 30,
-      "enemyGrowthLevel": 30.05,
+      "enemyGrowthLevel": 30.2,
       "enemies": [
         "zhangfei",
         "luqingshan",
@@ -1031,7 +1031,7 @@
         "coins": 16400,
         "ingots": 600
       },
-      "enemyGrowthLevel": 30.55
+      "enemyGrowthLevel": 32.2
     }
   ]
 }

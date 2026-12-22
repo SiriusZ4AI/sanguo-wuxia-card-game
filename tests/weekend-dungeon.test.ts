@@ -9,7 +9,7 @@ const strong = () => {
   const s = newSave(t(18));
   s.clearedStages = STAGES.filter(x => x.chapter <= 2).map(x => x.id);
   for (const hero of Object.values(s.heroes)) {
-    hero.level = 80;
+    hero.level = 30;
     hero.star = 5;
   }
   return s;
@@ -93,7 +93,7 @@ it('跨周自然归零，拒绝上周请求；访问后维持日期水位，回�
 it('v19 升迁不改角色、储备或奖励，读入不发箱，拒绝不一致的周常账本', () => {
   const old = { ...strong(), version: 19, staminaReserve: 203, weekendDungeon: undefined };
   const migrated = migrateSave(old);
-  expect(migrated).toMatchObject({ version: 32, staminaReserve: 203, heroes: old.heroes, weekendDungeon: null, shardChoice: old.shardChoice });
+  expect(migrated).toMatchObject({ version: 33, staminaReserve: 203, heroes: old.heroes, weekendDungeon: null, shardChoice: old.shardChoice });
   expect(() => migrateSave({ ...migrated, weekendDungeon: { week: '2026-12-14', lastDate: '2026-12-19', used: 0, clearedRoute: 'manuals' } }))
     .toThrow('周常副本存档无效');
 });

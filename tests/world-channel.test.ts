@@ -67,7 +67,7 @@ test('打开只写日期，回拨保留该刊，未来进页直接换当天，�
 test('v31 不补历史，只新增水位；v32 往返、非法水位可清理且不改进度',()=>{
   const sample = open();
   const old=migrateSave({...sample,version:31,worldChannelDate:'2026-12-15'});
-  expect(old.version).toBe(32);
+  expect(old.version).toBe(33);
   expect(old.worldChannelDate).toBe('');
   expect(old.clearedStages).toEqual(sample.clearedStages);
   const next=visitWorldChannel(old,viewAt);if(!next.ok)throw Error(next.reason);

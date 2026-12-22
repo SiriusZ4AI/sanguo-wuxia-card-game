@@ -1,6 +1,6 @@
 import config from '../../config/reassignment.json';
 import { BASE_AWAKENING, MAX_AWAKENING, awakeningRank } from './awakening';
-import { BALANCE } from './data';
+import { heroLevelCap } from './hero-level';
 import { MAX_SKILL_LEVEL, skillLevelOf } from './skills';
 import { BASE_STAR, MAX_STAR, starOf } from './stars';
 import type { OwnedHero, SaveData } from './types';
@@ -13,7 +13,7 @@ const within = (x: number, min: number, max: number) => Number.isSafeInteger(x) 
 export function previewReassignment(save: SaveData, fromId: string, toId: string) {
   if (fromId === toId || !Object.hasOwn(save.heroes, fromId) || !Object.hasOwn(save.heroes, toId)) return null;
   const a = save.heroes[fromId], b = save.heroes[toId];
-  const valid = (h: OwnedHero) => within(h.level, config.minimumLevel, BALANCE.maxLevel)
+  const valid = (h: OwnedHero) => within(h.level, config.minimumLevel, heroLevelCap(save))
     && within(starOf(h), BASE_STAR, MAX_STAR) && within(awakeningRank(h), BASE_AWAKENING, MAX_AWAKENING)
     && within(skillLevelOf(h), 1, MAX_SKILL_LEVEL);
   if (!valid(a) || !valid(b)) return null;

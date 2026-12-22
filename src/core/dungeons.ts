@@ -2,7 +2,7 @@ import { affinityGiftOffer, awardDungeonGift } from './affinity';
 import config from '../../config/dungeons.json';
 import { getHighestClearedChapter, recordAchievementBattle } from './achievements';
 import { enemyFormation, playerFormation, runBattle } from './battle';
-import { BALANCE } from './data';
+import { heroLevelCap } from './hero-level';
 import { applyReward, recordDaily, spendStamina, todayKey } from './daily';
 import { levelUpCost } from './progression';
 import { mulberry32 } from './rng';
@@ -90,7 +90,7 @@ export function challengeDungeon(save: SaveData, request: DungeonRequest, now = 
 export function trainDungeonHero(save: SaveData, heroId: string, credits: number, now = Date.now()): SaveData | null {
   if (!Object.hasOwn(save.heroes, heroId)) return null;
   const hero = save.heroes[heroId];
-  if (hero.level >= BALANCE.maxLevel || !Number.isSafeInteger(credits) || credits < 1 || credits > save.dungeons.trainingCredits) return null;
+  if (hero.level >= heroLevelCap(save) || !Number.isSafeInteger(credits) || credits < 1 || credits > save.dungeons.trainingCredits) return null;
   const cost = levelUpCost(hero.level);
   const offset = credits * config.trainingCreditCopperValue;
   if (offset > cost || save.coins < cost - offset) return null;
