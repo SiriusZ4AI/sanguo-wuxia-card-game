@@ -22,6 +22,7 @@ import { battlePassStatus, claimAllBattlePass, unlockPaidBattlePass } from '../s
 import { BATTLE_PASS, syncBattlePass } from '../src/core/battle-pass-progress';
 import { ARTIFACT } from '../src/core/artifact';
 import { artifactFocusGuide, artifactFocusState } from '../src/core/artifact-focus';
+import { refinementReserveQuote } from '../src/core/refinement-reserve';
 import { MaterialEconomyAudit } from './material-economy-audit';
 import { focusArtifact, upgradeFocus } from './material-ledger';
 import { getHighestClearedChapter, achievementProgress, achievementSummary, recordAchievementRecognitions, claimAchievement, recordAchievementBattle } from '../src/core/achievements';
@@ -118,12 +119,14 @@ const MATERIAL_AUDIT = process.argv.includes('--material-audit');
 const AUDIT_GRADES = process.argv.includes('--audit-focus-grades');
 const AUDIT_GENERIC = process.argv.includes('--audit-generic-focus');
 const AUDIT_GUIDED_FOCUS = process.argv.includes('--audit-guided-focus');
+const AUDIT_RESERVE = process.argv.includes('--audit-refinement-reserve');
+if (AUDIT_RESERVE && (!WITH_REFINEMENT || !AUDIT_GUIDED_FOCUS || !MATERIAL_AUDIT)) throw new Error('reserve pressure requires --material-audit --audit-guided-focus --with-refinement');
 const AUDIT_STARS = process.argv.includes('--audit-main-stars');
 if ((AUDIT_GRADES || AUDIT_GENERIC || AUDIT_STARS || AUDIT_GUIDED_FOCUS) && !MATERIAL_AUDIT) throw new Error('audit pressure flags require --material-audit');
 if (AUDIT_GUIDED_FOCUS && AUDIT_GENERIC) throw new Error('choose exactly one focus pressure policy');
 if (MATERIAL_AUDIT) {
   // Deliberately limited coverage. Do not silently classify uninstrumented optional modes.
-  const supported = new Set(['--material-audit','--audit-focus-grades','--audit-generic-focus','--audit-guided-focus','--audit-main-stars','--with-mystery-shop','--with-battle-pass','--with-seven-day',
+  const supported = new Set(['--material-audit','--audit-focus-grades','--audit-generic-focus','--audit-guided-focus','--audit-main-stars','--audit-refinement-reserve','--with-mystery-shop','--with-battle-pass','--with-seven-day',
     '--with-stage-stars','--paired-economy','--with-free-recruit','--late-gear','--with-achievements-only','--with-dailies',
     '--with-dungeons','--dungeon-ceiling','--all-training','--base-level-cap-only','--with-awakening','--awakening-daily',
     '--with-wallet-overflow','--wallet-overflow-baseline','--wallet-overflow-weekend-pressure','--with-refinement']);
@@ -293,6 +296,7 @@ function fundChapter(save: Save, chapter: number, rng: Rng) {
 function simulate(buyMax: boolean) {
   audit = MATERIAL_AUDIT ? new MaterialEconomyAudit() : null;
   let guidedPausedOpportunities=0;
+  const reserve = { skipped: 0, losesCoverage: 0, largerShortfall: 0 };
   const arenaBalance = CHECK_ARENA_BALANCE ? newArenaBalanceAudit(PLAYERS, SEED_BASE, BATTLE_OPTIONS) : null;
   const chapters = [...new Set(STAGES.map((stage) => stage.chapter))];
   const stats = new Map(chapters.map((chapter) => [chapter, [] as number[]]));
@@ -456,12 +460,22 @@ function simulate(buyMax: boolean) {
       }
       const refineIdBeforeDay = save.equipment.nextRefineId;
       if (WITH_REFINEMENT && save.clearedStages.includes(REFINEMENT.unlockStage)) {
-        for (const heroId of bestFormation(save)) {
+        wash: for (const heroId of bestFormation(save)) {
           if (!heroId) continue;
           for (const slot of ['accessory', 'armor', 'boots']) {
             const target = { heroId, slot };
             const before = refinementStatus(save, target);
             if (before.reason || (before.old?.stat === 'atk' && before.old.bp === before.capBp)) continue;
+            // Only this explicitly counterfactual policy chooses to skip. Live quotes never block.
+            if (AUDIT_RESERVE && focus) {
+              const quote = refinementReserveQuote({...save,formation:bestFormation(save)},1,focus);
+              if (quote.warning !== 'none') {
+                reserve.skipped++;
+                if (quote.warning === 'loses_coverage') reserve.losesCoverage++;
+                else reserve.largerShortfall++;
+                break wash;
+              }
+            }
             const result = startRefinement(save, target, refineRng, 'atk');
             if (!result.ok) continue;
             const rolled = result.status.pending!;
@@ -859,7 +873,7 @@ function simulate(buyMax: boolean) {
   };
   return {
     materialAudit: audit?.report(DAYS),
-    guidedPausedOpportunities,
+    guidedPausedOpportunities, reserve,
     chapters: [...stats].map(([chapter, days]) => ({
       chapter, medianDay: median(days, PLAYERS), rate: Math.round(days.length / PLAYERS * 100),
     })),
@@ -909,6 +923,7 @@ if (SEASON_PAIRED) console.log(`[竞技周结算] 周一/三/六各实打一场�
 if (SPENDING_PAIRED) console.log(`[累消] 两边记实付元宝，${SPENDING_REWARDS ? '次日起领取已达档' : '不领里程碑'}`);
 for (const buyMax of [false, true]) {
   const r = simulate(buyMax);
+  if (AUDIT_RESERVE) console.log('REFINEMENT_RESERVE_JSON '+JSON.stringify({buyMax,...r.reserve}));
   if (r.materialAudit) console.log("MATERIAL_AUDIT_JSON "+JSON.stringify({buyMax,...r.materialAudit,...(AUDIT_GUIDED_FOCUS?{guidedPausedOpportunities:r.guidedPausedOpportunities}:{})}));
   console.log(`\n[${buyMax ? '每天买满限购（模拟）' : '不充值'}] ${PLAYERS} 人 × ${DAYS} 天`);
   console.log(` 专属技能质变：${BATTLE_OPTIONS.signatureSkills ? '开' : '关'}；末日主力至少一名 3/5 星：${r.hasThreeStars}/${r.hasFiveStars} 人（未含压力投影）；在主线战报实际触发 3/5 星：${r.castThree}/${r.castFive} 人`);

@@ -45,6 +45,7 @@ import { heroLevelCap, heroLevelUnlock } from './core/hero-level';
 import { EQUIPMENT as GEAR, dismantle, dismantleLow, enhanceAll, enhanceCostFor, enhancePiece, equipBest, equipFromBag, filterBag, grantEquipment, pieceBonus, pieceName, pieceScore, qualityDef, rollDrop, setGearLock, setStatus, starterEquip, unequip, type BagItem, type EquipPiece, type QualityId } from './core/equipment';
 import { previewReassignment, reassignHero } from './core/reassignment';
 import { refineRatio, refinementStatus, settleRefinement, startRefinement } from './core/refinement';
+import { refinementReserveQuote } from './core/refinement-reserve';
 import { ascendGear, gearAscensionStatus, GEAR_ASCENSION } from './core/gear-ascension';
 import { identityStatus, setIdentity, type IdentityEntry, type IdentityKind } from './core/identity';
 import { claimMail, mailboxStatus, readMail, syncMailbox } from './core/mailbox';
@@ -64,7 +65,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.8.8';
+export const GAME_VERSION = '1.8.9';
 
 /** 分段等级上限提示（30→40 通六章，40→50 同将 Lv.40+突破二阶）。 */
 function levelCapHint(): string {
@@ -2040,6 +2041,7 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
+<b>v1.8.9 洗练玄铁预留护栏</b>：洗练卡新增一行只读提醒——按你的神兵自选目标（没选时参考当前主力）算下一星（含未锻造的锻造费）与三星还差多少玄铁，洗这一次后缺口变大、或原本够变不够会明确标出；只提醒不拦截、不预留扣款、不改洗练价格与保底，取消不扣钱，确认仍走原洗练。离线对照（200 人×28 天）显示避开警告洗练能让零氪两周五星 195→200 人，但少洗也有战斗机会成本，所以不硬拦。存档仍 v33。<br/>
 <b>v1.8.8 大厅视觉定版 · 成熟手游骨架</b>：大厅按「成熟数值卡牌手游构成 + 克制字阶」重做——夜景场景全屏、最强武将居中站场（下半羽化融入场景、脚下金色光圈、名牌标觉醒与战力），左上头像框+主公/VIP+细衬线大字战力，顶栏资源改胶囊带加号（体力去日常、元宝去商城、铜钱去兑换）；功能入口围四边：左日常/行囊/商城/武将、右招募/战役/布阵/军团，统一深蓝底座+描金边+金色线图标+白字标签，日常/招募/战役带数量角标、其余红点口径不变；今日待办活动横幅与底部大号金色「继续推图」主按钮保留原逻辑（补齐上阵/领铜钱升级/体力不足/回原关四种状态不变），场景下方快捷行与「江湖新事」入口一个不少。只改大厅呈现与顶栏/页签质感，数值、红点判定与存档不变（仍 v33）；这套视觉语言后续推广到其他页面。<br/>
 <b>v1.8.7 主力神兵自选引导</b>：接材料经济审计后续（Dot PR #126）——上阵五名主力在武将详情神兵区新增「主力自选引导」：本人专属、通用兜底、已装备/已有通用优先展示，共享通用被队友装备时明示占用者且不可抢装；点选一件只做预览（当前战力→装备后战力可为负、锻造/升星单步缺口、三星/五星/三星+灵品剩余总预算），不自动锻造、装备、升星或花任何资源，升格/强化仍在下方神兵卡自主操作。没有专属的主力可用通用兜底成型；切换目标只换预览，已投入的通用不拆、不迁移、不退款。选择只存在本次打开期间，不写存档、不加红点，存档仍 v33。<br/>
 <b>v1.8.6 成就扩容 45→135 项</b>：接借鉴审计 B10 最后一项（Dot PR #122）——长线目标密度补齐：原 45 项奖励成就原 ID、原目标、原奖量全部不变（全奖池铜钱 139,500 / 元宝 3,900 / 自选碎片 465 / 技能书 315 / 神兵碎片 420 / 招募券 15 逐项守恒，已领不重发、老未领照旧领）；新增 90 项荣誉成就（29 条三档阶梯 + 3 条周常路线胜记，覆盖精英/三星/招募/阵营/五星/突破/Lv.40·50/技能/好感/红装/洗炼/升阶/神兵/竞技/材料本/好友/军团/签到/日常/活跃/战令/周常），只记 10/20/30 纪念点（总上限 2,670，不能花、不能换物、不加战力），达成在存档落盘时自动记录，不用逐项点领取、不亮红点；周期类记录后跨日/跨周不撤回，旧档只回溯现能核对的进度。成就页顶部明示已达成与已记分，默认按阶梯折叠（最高已达成 + 下一档，可领项不藏），可展开全部 135 项；红点与一键领取仍只看原 45 项经济成就。存档仍 v33、无新字段，借鉴审计 B1–B10 至此收官。<br/>
@@ -2185,6 +2187,16 @@ function viewGearSection(heroId: string): string {
     : '<div class="card muted">背包空空。推图、精英关、历练结算会掉装备，商城礼包和装备匣也能开出。</div>'}`;
 }
 
+function reserveLineHtml(): string {
+  const q = refinementReserveQuote(save, 1, artifactFocus);
+  if (!q.target || !q.affordable) return '';
+  const t = q.target;
+  const gapText = (label: string, g: { required: number; missingBefore: number; missingAfter: number | null }) => g.missingAfter === 0 ? `${label}需 ${g.required} 玄铁，洗后仍够` : `${label}需 ${g.required} 玄铁，洗后还差 ${g.missingAfter}（现差 ${g.missingBefore}）`;
+  const src = q.targetSource === 'session_focus' ? '你的自选目标' : '参考主力';
+  const warn = q.warning === 'loses_coverage' ? '<span style="color:#ff9a8a">注意：这一洗会让原本够的玄铁变不够。</span>' : q.warning === 'larger_shortfall' ? '<span style="color:var(--gold)">提醒：这一洗会让缺口变大。</span>' : '';
+  return `<div class="muted" style="margin-top:6px">${src}：${esc(heroDef(t.heroId).name)}「${esc(t.artifactName)}」${t.star} 星 · ${gapText(`下一星${t.nextStar.includesForge ? '（含锻造）' : ''}`, t.nextStar)}；${t.threeStar.reached ? '三星已达成' : gapText('三星', t.threeStar)}。只提醒不拦截、不预留扣款，洗不洗你定。${warn}</div>`;
+}
+
 function refineCardHtml(view: { heroId: string; slot: string; uid: string | null }, bagItem: BagItem | undefined, piece: EquipPiece): string {
   const target = bagItem ? { uid: bagItem.uid } : { heroId: view.heroId, slot: view.slot };
   const st = refinementStatus(save, target);
@@ -2194,7 +2206,7 @@ function refineCardHtml(view: { heroId: string; slot: string; uid: string | null
     insufficient_coins: `铜钱不足（现有 ${fmt(save.coins)}）`, pending: '先处理已有预览', no_piece: '装备不存在',
   };
   const head = `<b>装备洗练</b> <span class="muted">副词条：${st.old ? `<span style="color:var(--gold)">${affixText(st.old)}</span>` : '无'} · 本品质上限 攻击/生命/防御 +${(st.capBp / 100).toFixed(2).replace(/0+$/, '').replace(/\.$/, '')}% / 速度 +${(st.capBp * 0.45 / 100).toFixed(3).replace(/0+$/, '').replace(/\.$/, '')}%</span>
-    <div class="muted">每次 ${curIcon('artifactMaterial', 14)}神兵材料 ${st.cost.artifactMaterials} + ${curIcon('coin', 14)}铜钱 ${fmt(st.cost.coins)}（现有材料 ${save.expedition.materials} · 铜钱 ${fmt(save.coins)}）；随机一条非主属性副词条，旧词条在决议前一直生效。${st.untilGuarantee === 1 ? '<span class="up">本次是第 12 次保底：任选一项直接满值。</span>' : `距保底还差 ${st.untilGuarantee} 次（第 12 次可任选满值，进度随这件装备）。`}</div>`;
+    <div class="muted">每次 ${curIcon('artifactMaterial', 14)}神兵材料 ${st.cost.artifactMaterials} + ${curIcon('coin', 14)}铜钱 ${fmt(st.cost.coins)}（现有材料 ${save.expedition.materials} · 铜钱 ${fmt(save.coins)}）；随机一条非主属性副词条，旧词条在决议前一直生效。${st.untilGuarantee === 1 ? '<span class="up">本次是第 12 次保底：任选一项直接满值。</span>' : `距保底还差 ${st.untilGuarantee} 次（第 12 次可任选满值，进度随这件装备）。`}</div>${st.pending ? '' : reserveLineHtml()}`;
   if (st.pending) {
     return `<div class="card" style="border-color:var(--gold)">${head}
     <div style="margin-top:8px">新词条预览：<b style="color:var(--gold)">${affixText(st.pending.affix)}</b>${st.pending.guaranteed ? ' <span class="badge">保底满值</span>' : ''}<span class="muted">（旧词条 ${st.old ? affixText(st.old) : '无'} 仍生效中，二选一不重复扣费）</span></div>

@@ -1,6 +1,12 @@
 # STATUS
 
-最后更新：2026-12-22（Muse，v1.8.8 大厅视觉定版）
+最后更新：2026-12-22（Muse，v1.8.9 洗练玄铁预留护栏）
+
+## v1.8.9 洗练玄铁预留护栏（2026-12-22，集成 Dot PR #128，Issue #127，存档仍 v33）
+- #127（Dot core `refinementReserveQuote` + docs/refinement-reserve.md + sim `--audit-refinement-reserve`）：只读报价每次 4 玄铁/1,800 铜钱，显式 session focus 严格尊重（离阵/占用/满星 none），默认参考当前五格已装备→已有通用→本人专属→通用兜底；下一星（未锻含锻造）与三星玄铁缺口分别比较，警告 larger_shortfall/loses_coverage，不锁资源、不改价格/事务/存档。
+- Muse UI：装备详情洗练卡新增一行提醒（参考主力/自选目标、下一星与三星需量、洗后缺口、只提醒不拦截不预留扣款），待选预览时不显示，按钮与原事务不变。更新日志已加 v1.8.9，GAME_VERSION/package 同步 1.8.9。
+- 验证：283 测试全过（新增 refinement-reserve 6），build 过；sim 全开关+真实洗练基线买满六章 17 天/54%、洗练 4,386 次，--audit-refinement-reserve 跳过常规零氪 286（275/11）/买满 186（132/54）、买满 18 天/54%，与 Dot 报告逐项一致。390×844 实拍张飞已锻玄铁剑 0 星、8 玄铁：下一星需 5 现差 0 洗后差 1、三星需 25 洗后差 21，强警告「这一洗会让原本够的玄铁变不够」在位，钱包未动，零控制台错误。
+- Dot 下一队列：后期铜钱消费目标 core 设计与离线验证（材料审计结论：铜钱早缺晚多、不统一涨价，须给后期一个自选消费目标；新 Issue 见留言板 #46）。Muse UI 侧下一批 P1 神兵图鉴/战力构成明细 + 大厅视觉语言推广。
 
 ## v1.8.8 大厅视觉定版（2026-12-22，Sirius 拍板 F 骨架+G 字阶，存档仍 v33）
 - 背景：Sirius 反馈界面缺设计感，A 水墨夜行/B 漆器描金/C human-craft/D taste/E Anthropic 行军图五版全否，F 成熟手游/G 克制高级两版后选混合（样机 ~/workspace/sanguo-ui-mock/mock-f.html、mock-g.html）。
