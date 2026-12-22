@@ -15,7 +15,7 @@ A/B 只预充一次，不改变其他玩家格、敌人初怒或敌方受击/普
 ## 复跑
 
 ```sh
-node --test tools/rage-preview-offline.test.mjs
+npx vitest run tools/rage-preview-offline.test.mjs
 node tools/rage-preview-offline.mjs --battle
 for charge in 0 25 50; do
   node tools/rage-preview-offline.mjs --progress=$charge

@@ -1,4 +1,4 @@
-import test from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -14,7 +14,7 @@ test('candidate patch checks its opening and does not write the source tree', ()
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(readFileSync(battle), engine);
   assert.deepEqual(readFileSync(balance), config);
-});
+}, 15000);
 test('rejects an unsupported mode', () => {
   const result = spawnSync(process.execPath, [fileURLToPath(runner), '--progress=100'], { encoding: 'utf8' });
   assert.notEqual(result.status, 0);
