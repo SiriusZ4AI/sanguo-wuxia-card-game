@@ -40,7 +40,9 @@ import { signatureSkillStatus } from './core/signature-skills';
 import { collectionBonus, collectionProgress } from './core/collection';
 import { EXCHANGE, exchangeCurrency, exchangeQuote, recyclableHeroShards, shardRecycleStatus } from './core/exchange';
 import { PRESET_TAGS, applyFormationPreset, formationPresetsOf, isCurrentPreset, presetNamesOf, renameFormationPreset, saveFormationPreset } from './core/formation-presets';
-import { heroLevelQuote, heroLevelStatus, levelUpCost, powerOf, raiseHeroLevels, statsAt } from './core/progression';
+import { heroLevelQuote, heroLevelStatus, heroPanelStats, levelUpCost, powerOf, raiseHeroLevels, statsAt } from './core/progression';
+import { formationPowerBreakdown, heroPowerBreakdown } from './core/power-breakdown';
+import { stagePowerGuidance } from './core/stage-power-guidance';
 import { heroLevelCap, heroLevelUnlock } from './core/hero-level';
 import { EQUIPMENT as GEAR, dismantle, dismantleLow, enhanceAll, enhanceCostFor, enhancePiece, equipBest, equipFromBag, filterBag, grantEquipment, pieceBonus, pieceName, pieceScore, qualityDef, rollDrop, setGearLock, setStatus, starterEquip, unequip, type BagItem, type EquipPiece, type QualityId } from './core/equipment';
 import { previewReassignment, reassignHero } from './core/reassignment';
@@ -66,7 +68,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.8.10';
+export const GAME_VERSION = '1.8.11';
 
 /** 分段等级上限提示（30→40 通六章，40→50 同将 Lv.40+突破二阶）。 */
 function levelCapHint(): string {
@@ -194,6 +196,7 @@ let skillFx: string | null = null;
 let bagFilter: { slot: string; quality: string; locked: string } = { slot: '', quality: '', locked: '' };
 let reassignPick: string | null = null;
 let artifactFocus: ArtifactFocus | null = null; // session only, never saved
+let stageProbe: { stageId: string; sig: string; wins: number; samples: number; timeouts: number; band: string } | null = null; // session only
 let packCat: 'all' | 'gear' | 'material' | 'shard' | 'consume' = 'all';
 let packItem: string | null = null;
 let gearShow: { title: string; name: string; slot: string; color: string; lines: string[]; powerDelta: number; intensity: 1 | 2 | 3 } | null = null;
@@ -293,7 +296,11 @@ ${rank >= 1 ? '<span class="awk-badge">觉醒</span>' : ''}${star >= MAX_STAR ? 
 }
 
 function teamPower(): number {
-return save.formation.reduce((sum, id) => sum + (id && save.heroes[id]? heroPower(save.heroes[id]): 0), 0);
+// 实战口径：当前实际五格含缘分/图鉴（#131）。竞技匹配另用 personalTeamPower，不得混用。
+return formationPowerBreakdown(save).total;
+}
+function personalTeamPower(): number {
+return formationPowerBreakdown(save).personalPower;
 }
 
 const CHAPTERS = [...new Set(STAGES.map((st) => st.chapter))];
@@ -1177,11 +1184,14 @@ const foes = stage.enemies.map((id) => heroDef(id).name).join('、');
 const isNext = unlocked && !cleared;
 const starGoal = stageStarGoal(stage.id)!;
 const sweepQuote = cleared ? stageSweepReward(save, stage.id, sweepVip) : null;
+const guide = unlocked ? stagePowerGuidance(save, stage) : null;
+const probeSig = `${save.formation.join(',')}|${teamPower()}|${personalTeamPower()}`;
+const probe = stageProbe && stageProbe.stageId === stage.id && stageProbe.sig === probeSig ? stageProbe : null;
 html += `<div class="stage map-node ${nodeIdx % 2 ? 'map-r' : 'map-l'} ${unlocked? '': 'locked'} ${cleared ? 'map-done' : ''} ${isNext ? 'map-next' : ''}" id="stage-${stage.id}">
 <span class="map-pin">${cleared ? '✓' : stage.name.split('-')[1] ?? ''}</span>
 <div class="grow"><div class="nm">${stage.name} ${cleared ? starRow(getStageStars(save, stage.id)) : unlocked ? '' : '<svg class="lock-ic" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'}</div>
-<div class="muted">敌军 Lv.${stage.enemyLevel}：${esc(foes)}<br/>奖励 铜钱 ${fmt(stage.rewards.coins)} · 元宝 ${stage.rewards.ingots}${cleared ? '' : ` · 首通额外 铜钱 ${fmt(stage.firstClear.coins)} · 元宝 ${stage.firstClear.ingots}`}${unlocked ? `<br/>三星：无人倒下 · ${starGoal.text}` : ''}${sweepQuote?.starCopper ? `<br/>三星扫荡每次额外铜钱 +${fmt(sweepQuote.starCopper)}` : ''}</div></div>
-<div class="row" style="flex-direction:column;gap:6px"><button class="btn small" data-action="challenge" data-id="${stage.id}" ${unlocked ? '' : 'disabled'}>${cleared ? '再战' : '出战'} ${curIcon('stamina',14)}${DAILY.stamina.stageCost}</button>${cleared ? `<button class="btn ghost small" data-action="sweep" data-id="${stage.id}">扫荡 ${curIcon('stamina',14)}${DAILY.stamina.sweepCost}</button><button class="btn ghost small" data-action="sweep10" data-id="${stage.id}">扫荡×10</button>` : ''}</div></div>`;
+<div class="muted">敌军 Lv.${stage.enemyLevel}：${esc(foes)}<br/>奖励 铜钱 ${fmt(stage.rewards.coins)} · 元宝 ${stage.rewards.ingots}${cleared ? '' : ` · 首通额外 铜钱 ${fmt(stage.firstClear.coins)} · 元宝 ${stage.firstClear.ingots}`}${unlocked ? `<br/>三星：无人倒下 · ${starGoal.text}` : ''}${sweepQuote?.starCopper ? `<br/>三星扫荡每次额外铜钱 +${fmt(sweepQuote.starCopper)}` : ''}${guide ? `<br/>我方实战 ${fmt(guide.playerPower)} · 推荐参考 ${fmt(guide.recommendedPower)}${guide.referenceSource === 'stage' ? '' : '（参考）'} · 敌面板 ${fmt(guide.enemyPower)}${guide.ratio !== null ? ` · 为推荐的 ${guide.ratio.toFixed(2)} 倍` : ''}（推荐是校准参考，不是胜率）` : ''}${probe ? `<br/>抽样提示：16 次中 ${probe.wins} 次胜${probe.timeouts ? `、${probe.timeouts} 次超时未分胜负` : ''}（${probe.band === 'dominant' ? '占优倾向' : probe.band === 'hard' ? '苦战倾向' : '势均倾向'}，独立种子只读模拟，不扣体力、非保证${probe.timeouts >= 8 ? '；超时多说明输出不足，试试换输出/技能/站位' : ''}）` : ''}</div></div>
+<div class="row" style="flex-direction:column;gap:6px"><button class="btn small" data-action="challenge" data-id="${stage.id}" ${unlocked ? '' : 'disabled'}>${cleared ? '再战' : '出战'} ${curIcon('stamina',14)}${DAILY.stamina.stageCost}</button>${cleared ? `<button class="btn ghost small" data-action="sweep" data-id="${stage.id}">扫荡 ${curIcon('stamina',14)}${DAILY.stamina.sweepCost}</button><button class="btn ghost small" data-action="sweep10" data-id="${stage.id}">扫荡×10</button>` : ''}${unlocked && guide && guide.slots ? `<button class="btn ghost small" data-action="stage-probe" data-id="${stage.id}">抽样提示</button>` : ''}</div></div>`;
 nodeIdx++;
 }
 html += '</div>';
@@ -1977,8 +1987,8 @@ function viewArena(part: 'arena' | 'event' = 'arena'): string {
   ${prev ? `<div class="row" style="margin-top:8px"><div class="grow"><b>上季结算</b> <span class="muted">${prev.season} 周 · ${prev.rank.label} ${prev.points} 分 · ${prev.matches} 场 · ${rewardText(prev.reward)}${prev.claimed ? ' · 已领取' : ' · 本周内领取，过期不补'}</span></div>
   <button class="btn small" data-action="claim-arena-season" data-id="${prev.season}" ${prev.claimable ? '' : 'disabled'}>${prev.claimed ? '已领取' : '领取周结算'}</button></div>` : ''}
   </div>`;
-  const choices = arenaOpponentChoices(teamPower());
-  html += `<div class="muted" style="margin:4px 2px 8px">按阵容战力 ${fmt(teamPower())} 分档匹配；对手战力为面板值，阵容结构也会影响实战，挑顺手的打。</div>`;
+  const choices = arenaOpponentChoices(personalTeamPower());
+  html += `<div class="muted" style="margin:4px 2px 8px">按个人战力总和 ${fmt(personalTeamPower())} 分档匹配（不含缘分，与结算同口径；大厅实战战力 ${fmt(teamPower())} 含缘分，不用于匹配）；对手战力为面板值，阵容结构也会影响实战，挑顺手的打。</div>`;
   for (const row of choices.opponents) {
     const opp = row.opponent;
     html += `<div class="stage"${row.approach ? ' style="border-color:var(--gold,#c9a227)"' : ''}><div class="grow"><div class="nm">${opp.name} <span class="muted">战力 ${fmt(row.power)}</span>${row.approach ? ' <span class="badge">进阶试锋</span>' : ''}</div>
@@ -2061,6 +2071,7 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
+<b>v1.8.11 战力口径校准 · 构成同源</b>：接 G1 审计（Dot PR #132）——大厅/布阵/战役的阵容战力改为当前实际五格的实战口径（含已激活缘分与图鉴，与开战四维同源）；武将详情四维补上图鉴加成（此前详情漏算、与战斗不一致），新增「战力构成」逐层拆分（基础→等级→星级→装备→天赋→好感→突破→神兵→缘分→图鉴，精确勾稽到总战力，技能倍率与合击不折假分）；主线关卡卡新增我方实战 / 推荐参考 / 敌面板三数（推荐由 48 关独立训练阵校准、留出验证，不是敌面板也不是胜率，第一章多为参考值），点「抽样提示」才用 16 个独立种子只读模拟当前阵容（不扣体力、不动存档与随机数、非必胜保证，超时多会提示换输出/站位）。竞技场匹配与结算保持原个人战力口径不变、页面已分标。战斗伤害、权重、奖励、价格与存档（仍 v33）全不变。<br/>
 <b>v1.8.10 江湖雅藏 · 后期铜钱收藏</b>：铜钱早缺晚多、不统一涨价——「更多-成就」页身份收藏区新增安静的后期出口：3 称号 + 3 头像框（16 万–64 万铜钱、共 228 万），完全自选、每件终身一次、无每日/随机/红点/属性、不自动佩戴。开放条件：完整通关前 4 章且存档满 14 整天；购买后余额须保留 100 万安全垫 + 当前上阵主力升至已开放等级上限的预留（只作购买条件、不冻结铜钱，差 1 也不行），近期有培养计划先别买。买到的在称号/头像框列表手动佩戴。离线对照（200 人×28 天六群）六章节奏与神兵里程碑逐项不变；高压培养下收藏会挤占未来等级投入，所以不做首页推荐。存档仍 v33。<br/>
 <b>v1.8.9 洗练玄铁预留护栏</b>：洗练卡新增一行只读提醒——按你的神兵自选目标（没选时参考当前主力）算下一星（含未锻造的锻造费）与三星还差多少玄铁，洗这一次后缺口变大、或原本够变不够会明确标出；只提醒不拦截、不预留扣款、不改洗练价格与保底，取消不扣钱，确认仍走原洗练。离线对照（200 人×28 天）显示避开警告洗练能让零氪两周五星 195→200 人，但少洗也有战斗机会成本，所以不硬拦。存档仍 v33。<br/>
 <b>v1.8.8 大厅视觉定版 · 成熟手游骨架</b>：大厅按「成熟数值卡牌手游构成 + 克制字阶」重做——夜景场景全屏、最强武将居中站场（下半羽化融入场景、脚下金色光圈、名牌标觉醒与战力），左上头像框+主公/VIP+细衬线大字战力，顶栏资源改胶囊带加号（体力去日常、元宝去商城、铜钱去兑换）；功能入口围四边：左日常/行囊/商城/武将、右招募/战役/布阵/军团，统一深蓝底座+描金边+金色线图标+白字标签，日常/招募/战役带数量角标、其余红点口径不变；今日待办活动横幅与底部大号金色「继续推图」主按钮保留原逻辑（补齐上阵/领铜钱升级/体力不足/回原关四种状态不变），场景下方快捷行与「江湖新事」入口一个不少。只改大厅呈现与顶栏/页签质感，数值、红点判定与存档不变（仍 v33）；这套视觉语言后续推广到其他页面。<br/>
@@ -2392,8 +2403,9 @@ function viewDetail(id: string): string {
 const d = heroDef(id);
 const owned = save.heroes[id];
 if (!owned) return '';
-const sBase = statsAt(id, owned.level, starOf(owned), owned.equip, owned.talent, owned.affinityXp);
-const s = applyStats(sBase, owned);
+const personalBd = heroPowerBreakdown(save, id, 'personal')!;
+const activeBd = heroPowerBreakdown(save, id)!;
+const s = personalBd.stats;
 const cap = heroLevelCap(save);
 const maxed = owned.level >= cap;
 const cost1 = heroLevelStatus(save, id)?.cost ?? 0;
@@ -2407,8 +2419,9 @@ return `<div class="detail-page">
 <div class="grow"><div style="font-size:20px;font-weight:800" class="${awakeningRank(owned) >= MAX_AWAKENING ? 'nm-gold' : ''}">${esc(d.name)} <span class="badge">${d.faction}</span><span class="badge">${d.rarity}</span><span class="badge">${d.role}</span>${awakeningRank(owned) >= 1 ? '<span class="badge awk-badge-inline">觉醒立绘已解锁</span>' : ''}</div>
 <div class="muted">Lv.${owned.level}/${cap} · ${'★'.repeat(starOf(owned))}${'☆'.repeat(MAX_STAR - starOf(owned))} · 战力 ${fmt(heroPower(owned))} · 碎片 ${owned.shards}<br/>
 攻击 ${s.atk} · 生命 ${s.hp} · 防御 ${s.def} · 速度 ${s.speed}<br/>
-技能「${esc(d.skill.name)}」${d.skill.kind === 'heal' ? '治疗' : '伤害'} ×${d.skill.multiplier} · ${d.skill.target === 'all' ? '全体' : d.skill.target === 'front' ? '前排' : d.skill.target === 'back' ? '后排' : '单体'}（怒气满 100 释放：普动 +50、存活受击 +5）${d.tags.length ? `<br/>${d.tags.map(esc).join(' · ')}` : ''}${maxed ? '' : `<br/>升到 Lv.${owned.level + 1}：攻击 ${applyStats(statsAt(id, owned.level + 1, starOf(owned), owned.equip, owned.talent, owned.affinityXp), owned).atk} · 生命 ${applyStats(statsAt(id, owned.level + 1, starOf(owned), owned.equip, owned.talent, owned.affinityXp), owned).hp}`}</div></div></div>
+技能「${esc(d.skill.name)}」${d.skill.kind === 'heal' ? '治疗' : '伤害'} ×${d.skill.multiplier} · ${d.skill.target === 'all' ? '全体' : d.skill.target === 'front' ? '前排' : d.skill.target === 'back' ? '后排' : '单体'}（怒气满 100 释放：普动 +50、存活受击 +5）${d.tags.length ? `<br/>${d.tags.map(esc).join(' · ')}` : ''}${maxed ? '' : `<br/>升到 Lv.${owned.level + 1}：攻击 ${heroPanelStats({ ...owned, level: owned.level + 1 }, save.artifacts, collectionBonus(save)).atk} · 生命 ${heroPanelStats({ ...owned, level: owned.level + 1 }, save.artifacts, collectionBonus(save)).hp}`}</div></div></div>
 ${(() => { const myBonds = BONDS.filter((b) => d.tags.includes(b.tag)); return myBonds.length ? `<h2>缘分</h2>${myBonds.map((b) => { const prog = bondProgress(save.formation).find((x) => x.id === b.id)!; const mates = HEROES.filter((h) => h.tags.includes(b.tag) && h.id !== id).map((h) => `${esc(h.name)}${save.heroes[h.id] ? '' : '（未拥有）'}`).join('、'); return `<div class="stage"><div class="grow"><div class="nm">${b.name} ${prog.active ? '<span style="color:var(--gold)">已激活</span>' : `<span class="muted">上阵 ${prog.members.length}/${b.minMembers}</span>`}</div><div class="muted">同缘：${mates} · ${Object.entries(b.bonus).map(([k, v]) => `${k === 'atk' ? '攻击' : k === 'hp' ? '生命' : '防御'} +${Math.round((v ?? 0) * 100)}%`).join(' ')}</div></div></div>`; }).join('')}` : ''; })()}
+${(() => { const L: Record<string, string> = { base: '基础', level: '等级', star: '星级', equipment: '装备（含套装/洗练/升阶）', talent: '天赋', affinity: '好感', awakening: '突破', artifact: '神兵', bond: '当前缘分', collection: '图鉴' }; const rows = activeBd.layers.filter((l) => l.power !== 0 || l.key === 'base').map((l) => `<div class="stage"><div class="grow"><div class="nm">${L[l.key]}</div><div class="muted">攻 ${l.stats.atk >= 0 ? '+' : ''}${l.stats.atk} · 血 ${l.stats.hp >= 0 ? '+' : ''}${l.stats.hp} · 防 ${l.stats.def >= 0 ? '+' : ''}${l.stats.def} · 速 ${l.stats.speed >= 0 ? '+' : ''}${l.stats.speed}</div></div><span class="badge">${l.power >= 0 ? '+' : ''}${fmt(l.power)}</span></div>`).join(''); return `<h2>战力构成</h2><div class="card"><div class="muted">个人战力 ${fmt(personalBd.total)}（含图鉴、不含缘分，四维与上方一致）${activeBd.scope === 'deployed' ? ` · 当前阵容实战 ${fmt(activeBd.total)}（含已激活缘分${activeBd.total !== personalBd.total ? `，比个人高 ${fmt(activeBd.total - personalBd.total)}` : ''}）` : ' · 未上阵，不计当前阵容缘分'}。逐层按真实累计四维勾稽，相加等于总战力；技能倍率 ×${activeBd.skill.multiplier.toFixed(2)} 与合击不折成静态战力，另行生效。</div></div>${rows}`; })()}
 <div class="row wrap" style="margin-top:16px">
 <button class="btn" data-action="levelup" data-id="1" ${maxed || save.coins < cost1? 'disabled': ''}>${maxed? (cap >= 50 ? '已满级' : `已达上限 Lv.${cap}`): `升 1 级 ${curIcon('coin',14)}${fmt(cost1)}`}</button>
 ${(() => { const to4 = Math.min(cap, owned.level + 4); const cost4 = heroLevelQuote(save, [id], to4)?.cost ?? 0; return to4 < to10 ? `<button class="btn ghost" data-action="levelup" data-id="4" ${maxed || save.coins < cost4? 'disabled': ''}>升到 Lv.${to4} ${curIcon('coin',14)}${fmt(cost4)}</button>` : ''; })()}
@@ -3227,6 +3240,16 @@ app.addEventListener('click', (e) => {
       if (summonShow) scheduleSummonAuto();
       playSound(ssr.length ? 'ssr' : sr.length ? 'sr' : 'pull');
       if (ssr.length) buzz([30, 50, 70]);
+      break;
+    }
+    case 'stage-probe': {
+      const stage = STAGES.find((st) => st.id === id);
+      if (stage) {
+        const g = stagePowerGuidance(save, stage, { probe: true });
+        if (g.probe && g.probe.samples) stageProbe = { stageId: stage.id, sig: `${save.formation.join(',')}|${teamPower()}|${personalTeamPower()}`, wins: g.probe.wins, samples: g.probe.samples, timeouts: g.probe.timeouts, band: g.probe.band };
+        render();
+        document.getElementById(`stage-${stage.id}`)?.scrollIntoView({ block: 'center' });
+      }
       break;
     }
     case 'challenge': {

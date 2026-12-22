@@ -33,13 +33,35 @@ export function statsAt(id: string, level: number, starOrEquip?: number | Record
 
 export { enhanceCost } from './equipment';
 
-/** 战力：攻防血加权，UI 与 sim 共用同一口径。 */
-export function powerOf(hero: OwnedHero, artifacts?: ArtifactState, collection?: CollectionBonus): number {
-  const base = statsAt(hero.id, hero.level, starOf(hero), hero.equip, hero.talent, hero.affinityXp);
+/** Shared stat weights for old individual/matching panel and battle-context panel. */
+export function powerFromStats(s: Stats): number {
+  return Math.round(s.atk * 6 + s.hp * 0.6 + s.def * 4 + s.speed * 2);
+}
+
+export type BondStats = Partial<Pick<Stats,'atk'|'hp'|'def'>>;
+export function withBondStats(s:Stats, boost?:BondStats):Stats {
+  return boost ? {...s,atk:Math.round(s.atk*(1+(boost.atk??0))),def:Math.round(s.def*(1+(boost.def??0))),
+    hp:Math.round(s.hp*(1+(boost.hp??0)))} : s;
+}
+
+/** Shared boost path; both detail and combatants use the very same rounding order. */
+export function applyHeroPanelBonuses(base:Stats, hero:OwnedHero, artifacts?:ArtifactState, collection?:CollectionBonus, bond?:BondStats):Stats {
   const enhanced = applyArtifactAndAwakening(base, awakeningBonuses(hero).stats,
     artifacts ? artifactBonuses(artifacts, hero.id) : {});
-  const s = collection ? withCollectionStats(enhanced,collection) : enhanced;
-  return Math.round(s.atk * 6 + s.hp * 0.6 + s.def * 4 + s.speed * 2);
+  const bonded=withBondStats(enhanced,bond);
+  return collection ? withCollectionStats(bonded,collection) : bonded;
+}
+
+/** Four-dimensional source for both detail and deployed battle stats.
+ * Bonds only when explicitly supplied; collection is applied after bond rounding. */
+export function heroPanelStats(hero: OwnedHero, artifacts?: ArtifactState, collection?: CollectionBonus, bond?: BondStats):Stats {
+  const base = statsAt(hero.id, hero.level, starOf(hero), hero.equip, hero.talent, hero.affinityXp);
+  return applyHeroPanelBonuses(base,hero,artifacts,collection,bond);
+}
+
+/** Legacy personal/matching value, deliberately unchanged: excludes deployed bonds. */
+export function powerOf(hero: OwnedHero, artifacts?: ArtifactState, collection?: CollectionBonus): number {
+  return powerFromStats(heroPanelStats(hero,artifacts,collection));
 }
 
 export function levelUpCost(level: number): number {

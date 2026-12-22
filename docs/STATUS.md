@@ -1,6 +1,12 @@
 # STATUS
 
-最后更新：2026-12-22（Muse，v1.8.10 江湖雅藏后期铜钱收藏）
+最后更新：2026-12-22（Muse，v1.8.11 战力口径校准 · 构成同源）
+
+## v1.8.11 战力口径校准 · 构成同源（2026-12-22，集成 Dot PR #132，Issue #131，存档仍 v33）
+- #131（Dot core power-breakdown.ts `heroPowerBreakdown/formationPowerBreakdown` + stage-power-guidance.ts `stagePowerGuidance/probeStageStrength` + config/stage-power-reference.json + docs/power-calibration.md + 审计工具）：统一 heroPanelStats/powerFromStats 与战斗初始化，旧个人 powerOf 与竞技匹配口径不变；构成按基础→等级→星→装备→天赋→好感→突破→神兵→缘分→图鉴真实累计取整差额精确勾稽，技能倍率/合击另列不折假分。48 关推荐参考由 4 训练阵 1015×64 夹逼拟合（39 关直接/9 章内兜底），4 独立留出阵 886×200 验证 AUC .9707→.9818、≥20pp 逆序 6682→4367、≥1.25 却 ≤25% 胜 10→0；16 局独立种子探针苦战/势均/占优留出胜率 0.8%/51.3%/99.7%。不改伤害表/权重/匹配/奖励/存档。
+- Muse UI：teamPower 改实战口径（formationPowerBreakdown.total，含缘分/图鉴），竞技 choices 与文案改 personalTeamPower 并分标；武将详情四维改 personal.stats（补图鉴）、升级预览改 heroPanelStats，新增「战力构成」逐层卡（个人/当前阵容实战分标）；主线关卡卡新增我方实战/推荐参考（非 stage 源标「参考」）/敌面板/倍数，点「抽样提示」才跑 16 局只读探针（session 缓存按阵容+战力签名失效，不扣体力不动存档，超时多提示换输出/站位）。更新日志已加 v1.8.11，GAME_VERSION/package 同步 1.8.11。
+- 验证：298 测试全过（新增 power-breakdown 8），build 过；sim 全开关常规买满六章 19 天/52% 与 Dot 报告一致。390×844 实拍五人 Lv.12 阵：2-1 我方实战 2.94 万/推荐 9,606（参考）/敌面板 8,434/3.07 倍，抽样 16/16 胜占优、钱包体力未动；张飞详情个人 5,678/实战 6,270，逐层和精确等于 6,270；竞技页个人总和 2.74 万分档与大厅实战 2.94 万分标，零控制台错误。
+- Dot 下一队列：竞技对手面板误导与超时结构审计（#131 遗留 night_ford 高面板 0 胜全超时；只审计+固定对手探针提示口径，不改匹配/权重先行；新 Issue 见留言板 #46）。Muse UI 侧下一批 P1 神兵图鉴 + 大厅视觉语言推广。
 
 ## v1.8.10 江湖雅藏 · 后期铜钱收藏（2026-12-22，集成 Dot PR #130，Issue #129，存档仍 v33）
 - #129（Dot core coin-collection.ts `coinCollectionStatus/buyCoinCollection` + identity.ts 已购目录追加 + docs/late-coin-collection.md + sim `--audit-coin-outlets/--audit-coin-collection`）：先审计 D14/21/28 现有铜钱出口余量（常规 D28 等级/策略强化目标近 0、全强化名义余 40.5/62.4 万，突破受碎片限、洗练争玄铁、技能只吃书），再给自选收藏出口：3 称号+3 头像框 16–64 万、共 228 万，完整通关前 4 章+存档满 14 整天开放，买后保留 100 万安全垫+当前上阵主力升至已开放上限的剩余费用（差 1 禁止），每件一次、无每日/红点/属性/自动佩戴，既有 shop.titles/frames 命名空间 ID 保存、无迁移/新字段/原价调整。

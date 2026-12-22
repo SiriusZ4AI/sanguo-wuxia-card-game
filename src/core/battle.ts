@@ -1,14 +1,14 @@
 import { isTalentBranch, talentOption, type TalentBranch } from './talents';
-import { collectionBonus, withCollectionStats } from './collection';
+import { collectionBonus } from './collection';
 import { trainingSkillBonus } from './skills';
 import { BALANCE, DAILY, heroDef } from './data';
 import { bondBonuses } from './bonds';
 import { SIGNATURE_SKILLS, signatureSplashShares, signatureStyle, signatureTier, type SignatureTier } from './signature-skills';
 import { starOf } from './stars';
-import { applyArtifactAndAwakening, artifactBonuses, artifactSkillBonus } from './artifact';
+import { artifactSkillBonus } from './artifact';
 import { awakeningBonuses } from './awakening';
 import type { SaveData, StageDef } from './types';
-import { statsAt} from './progression';
+import { applyHeroPanelBonuses, statsAt} from './progression';
 import { comboMembers, troopForRole, troopMultiplier, TACTICS, type Troop } from './tactics';
 import { pick, type Rng} from './rng';
 
@@ -93,27 +93,14 @@ export function playerFormation(save: Pick<SaveData, 'formation' | 'heroes' | 'a
     if (!id) return [];
     const hero = save.heroes[id];
     const fighter = makeCombatant(id, hero.level, 'player', slot, starOf(hero), hero.equip, hero.talent, hero.affinityXp);
-    const boosted = applyArtifactAndAwakening(
-      { atk: fighter.atk, hp: fighter.maxHp, def: fighter.def, speed: fighter.speed },
-      awakeningBonuses(hero).stats, artifactBonuses(save.artifacts, id));
-    fighter.atk = boosted.atk;
-    fighter.def = boosted.def;
-    fighter.speed = boosted.speed;
-    fighter.maxHp = boosted.hp;
-    fighter.hp = boosted.hp;
+    const boosted=applyHeroPanelBonuses({atk:fighter.atk,hp:fighter.maxHp,def:fighter.def,speed:fighter.speed},hero,save.artifacts,collection,bonuses.get(id));
+    fighter.atk=boosted.atk;
+    fighter.def=boosted.def;
+    fighter.speed=boosted.speed;
+    fighter.maxHp=boosted.hp;
+    fighter.hp=boosted.hp;
     fighter.skillMultiplier *= 1 + awakeningBonuses(hero).skill + artifactSkillBonus(save.artifacts, id) + trainingSkillBonus(hero)
       + (isTalentBranch(hero.talent) ? talentOption(heroDef(id), hero.talent).effects.skill ?? 0 : 0);
-    const boost = bonuses.get(id);
-    if (boost) {
-      fighter.atk = Math.round(fighter.atk * (1 + (boost.atk ?? 0)));
-      fighter.def = Math.round(fighter.def * (1 + (boost.def ?? 0)));
-      fighter.maxHp = Math.round(fighter.maxHp * (1 + (boost.hp ?? 0)));
-      fighter.hp = fighter.maxHp;
-    }
-    const collected = withCollectionStats({atk:fighter.atk,hp:fighter.maxHp},collection);
-    fighter.atk=collected.atk;
-    fighter.maxHp=collected.hp;
-    fighter.hp=fighter.maxHp;
     return [fighter];
   });
 }
