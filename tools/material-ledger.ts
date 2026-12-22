@@ -1,4 +1,4 @@
-import { ARTIFACT, equipArtifact, forgeArtifact, starUpArtifact } from '../src/core/artifact';
+import { ARTIFACT, equipArtifact, forgeArtifact, starUpArtifact, gradeUpArtifact, upgradeArtifact } from '../src/core/artifact';
 import { upgradeSkill } from '../src/core/skills';
 import type { SaveData } from '../src/core/types';
 
@@ -10,29 +10,42 @@ export function focusArtifact(save: SaveData, preferredIds: readonly string[]) {
   return null;
 }
 
-export function upgradeFocus(save: SaveData, focus: NonNullable<ReturnType<typeof focusArtifact>>) {
+export function upgradeFocus(save: SaveData, focus: NonNullable<ReturnType<typeof focusArtifact>>, options?: { mark?: (source:string)=>void; grades?: boolean }) {
   const { heroId, artifactId } = focus;
-  const commit = (out: ReturnType<typeof forgeArtifact>) => {
+  const commit = (out: ReturnType<typeof forgeArtifact>, source: string) => {
     if (!out.ok) return false;
     save.artifacts = out.state;
     save.artifactShards = out.wallet.shards;
     save.expedition = { ...save.expedition, materials: out.wallet.materials };
     save.coins = out.wallet.coins;
+    options?.mark?.(source);
     return true;
   };
   const wallet = () => ({ shards:save.artifactShards, materials:save.expedition.materials, coins:save.coins });
-  if (!save.artifacts.owned[artifactId]) commit(forgeArtifact(save.artifacts,save.heroes,artifactId,wallet()));
+  if (!save.artifacts.owned[artifactId]) commit(forgeArtifact(save.artifacts,save.heroes,artifactId,wallet()), "artifact-forge");
   if (save.artifacts.owned[artifactId]) {
     if (save.artifacts.equippedByHero[heroId] !== artifactId) {
       const equip = equipArtifact(save.artifacts,save.heroes,heroId,artifactId);
       if(equip.ok) save.artifacts=equip.state;
     }
-    while (commit(starUpArtifact(save.artifacts,save.heroes,artifactId,wallet()))) { /* configured cap */ }
+    while (commit(starUpArtifact(save.artifacts,save.heroes,artifactId,wallet()), "artifact-star")) { /* configured cap */ }
+    // Separate opt-in pressure arm: actually pay grade and enhancement costs.
+    // Baseline does not buy either, so no baseline timing claim for them.
+    if (options?.grades) {
+      while (commit(gradeUpArtifact(save.artifacts,save.heroes,artifactId,wallet()), "artifact-grade")) { /* configured cap */ }
+      for (;;) {
+        const out=upgradeArtifact(save.artifacts,save.heroes,artifactId,save.coins);
+        if (!out.ok) break;
+        save.artifacts=out.state; save.coins=out.coins;
+        options.mark?.("artifact-level");
+      }
+    }
   }
   for (;;) {
     const u=upgradeSkill(save,heroId);
     if (!u.ok) break;
     Object.assign(save,u.save);
+    options?.mark?.("skill-upgrade");
   }
 }
 

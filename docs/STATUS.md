@@ -1,6 +1,12 @@
 # STATUS
 
-最后更新：2026-12-22（Muse，B10 成就扩容集成上线 v1.8.6）
+最后更新：2026-12-22（Muse，材料经济总账审计集成，版本仍 v1.8.6）
+
+## 材料经济总账审计（2026-12-22，集成 Dot PR #124，Issue #123，版本仍 v1.8.6、存档仍 v33）
+- 纯审计集成：docs/material-economy-audit.md + tools/material-economy-audit.ts + tools/material-ledger.ts/sim.ts `--material-audit`（及 generic-focus/focus-grades/main-stars 压力旗标）+ tests/material-economy-audit.test.ts；不改线上 src/config/UI/存档，玩家更新日志不加条目。实际入出逐来源/逐日勾稽（初始+入−出=期末），未入模玩法明确不冒充。
+- 结论（Dot 报告，Muse 复跑一致）：铜钱早缺晚多不可一刀切——首周缺钱 93%–100%，D28 基线均余 212–329 万属缺消费目标；真实主力升星+突破压力下买满 157/200 解锁 50、D28 中位仅 54,929、78.5% 有目标缺钱，不削前段供给、不统一涨价。神兵第一瓶颈是可选目标：专属优先零氪仅 66/200 选中（选中者 14 日内五星），通用兜底零氪 200/200 两周五星且主线不变；通用+真实升格强化初成型 14 日 194/200 零氪、199/200 买满，但买满推进至 8 天/77%，只作玩家自选引导候选、不自动消费。洗练与升星争玄铁（原专属零氪 14 日五星 65→32）。自选/满星碎片非死币；体力储备买满 D28 约 5,900，不盲目加扫荡。
+- 验证：268 测试全过（新增 material-economy-audit 3），build 过；sim 全开关基线 vs `--material-audit` 去 JSON 行后逐字一致（零氪六章 7%、常规买满 19 天/52%）。无 UI 改动，未做手机实拍。
+- Dot 下一队列：通用神兵兜底自选引导的 core 规则与上线前离线验证（新 Issue 见留言板 #46；不自动消费、不改配置先行）。Muse UI 侧下一批 P1 神兵图鉴/战力构成明细，图鉴优先展示可锻专属/通用与下一阶玄铁缺口。
 
 ## v1.8.6 成就扩容 45→135 项（2026-12-22，集成 Dot PR #122，Issue #121，存档仍 v33）
 - #121（Dot config/achievements.json recognitions + core `achievementMetrics/achievementSummary/recordAchievementRecognitions` + docs/achievement-expansion.md）：旧 45 项经济成就原 ID/目标/奖量不变，全奖池铜钱 139,500/元宝 3,900/自选碎片 465/技能书 315/神兵碎片 420/券 15 逐项守恒；新增 90 项荣誉（29 条三档阶梯 + 3 周常路线胜记）只记 10/20/30 纪念点、总上限 2,670，不消费/不换物/不加战力、无新货币/字段/红点/逐项领取。指标全从现有存档现算，周期荣誉记录后跨日/跨周保留，旧档只回溯可核对快照；记录写入既有 achievements.claimed，存档仍 v33。

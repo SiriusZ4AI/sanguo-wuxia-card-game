@@ -1,5 +1,6 @@
 import { claimFreeRecruit } from '../src/core/free-recruit';
 import { awaken } from '../src/core/awakening';
+import { nextStarCost, starUp } from '../src/core/stars';
 import { claimMail, syncMailbox } from '../src/core/mailbox';
 import { buyGuild, donateGuild, guildStatus, joinGuild, visitGuild } from '../src/core/guild';
 import { ascendGear, gearAscensionStatus, GEAR_ASCENSION } from '../src/core/gear-ascension';
@@ -20,6 +21,7 @@ import { recycleFullStarShards, shardRecycleStatus } from '../src/core/exchange'
 import { battlePassStatus, claimAllBattlePass, unlockPaidBattlePass } from '../src/core/battle-pass';
 import { BATTLE_PASS, syncBattlePass } from '../src/core/battle-pass-progress';
 import { ARTIFACT } from '../src/core/artifact';
+import { MaterialEconomyAudit } from './material-economy-audit';
 import { focusArtifact, upgradeFocus } from './material-ledger';
 import { getHighestClearedChapter, achievementProgress, achievementSummary, recordAchievementRecognitions, claimAchievement, recordAchievementBattle } from '../src/core/achievements';
 import { DUNGEONS, dungeonTierReward, dungeonVipBenefits } from '../src/core/dungeons';
@@ -111,12 +113,27 @@ const SIGNATURE_STAR_STRESS = process.argv.includes('--signature-star-stress') |
 const STRESS_EARLY = process.argv.includes('--signature-star-stress-early');
 const STRESS_THREE_DAY = STRESS_EARLY ? 8 : 14;
 const STRESS_FIVE_DAY = STRESS_EARLY ? 15 : 21;
+const MATERIAL_AUDIT = process.argv.includes('--material-audit');
+const AUDIT_GRADES = process.argv.includes('--audit-focus-grades');
+const AUDIT_GENERIC = process.argv.includes('--audit-generic-focus');
+const AUDIT_STARS = process.argv.includes('--audit-main-stars');
+if ((AUDIT_GRADES || AUDIT_GENERIC || AUDIT_STARS) && !MATERIAL_AUDIT) throw new Error('audit pressure flags require --material-audit');
+if (MATERIAL_AUDIT) {
+  // Deliberately limited coverage. Do not silently classify uninstrumented optional modes.
+  const supported = new Set(['--material-audit','--audit-focus-grades','--audit-generic-focus','--audit-main-stars','--with-mystery-shop','--with-battle-pass','--with-seven-day',
+    '--with-stage-stars','--paired-economy','--with-free-recruit','--late-gear','--with-achievements-only','--with-dailies',
+    '--with-dungeons','--dungeon-ceiling','--all-training','--base-level-cap-only','--with-awakening','--awakening-daily',
+    '--with-wallet-overflow','--wallet-overflow-baseline','--wallet-overflow-weekend-pressure','--with-refinement']);
+  for (const arg of process.argv.slice(2)) if (arg.startsWith('--') && !supported.has(arg)) throw new Error('unsupported material audit flag: '+arg);
+}
+let audit: MaterialEconomyAudit | null = null;
+const mark = (save: SaveData, source: string) => audit?.mark(save, source);
 const { players: PLAYERS, days: DAYS, enhancementMinLevel: ENHANCE_AT, enhancementTarget: ENHANCE_TARGET, seedBase: SEED_BASE } = BALANCE.simAssumptions;
 
-// 缓存键覆盖模拟可能修改的突破、装备、命格与好感。
+// 缓存键覆盖模拟可能修改的星级、突破、装备、命格与好感。
 const powerCache = new Map<string, number>();
 function simPower(hero: SaveData['heroes'][string]): number {
-  const key = `${hero.id}:${hero.level}:${hero.awakening ?? 0}:${hero.talent ?? ""}:${hero.affinityXp ?? 0}:${EQUIPMENT.slots.map((slot) => { const piece = hero.equip?.[slot.id]; return piece ? `${piece.quality}${piece.level}${piece.setId}/${piece.ascensionTier ?? 0}/${piece.refinement?.affix?.stat ?? ''}:${piece.refinement?.affix?.bp ?? 0}` : '-'; }).join(',')}`;
+  const key = `${hero.id}:${hero.level}:${hero.star ?? 0}:${hero.awakening ?? 0}:${hero.talent ?? ""}:${hero.affinityXp ?? 0}:${EQUIPMENT.slots.map((slot) => { const piece = hero.equip?.[slot.id]; return piece ? `${piece.quality}${piece.level}${piece.setId}/${piece.ascensionTier ?? 0}/${piece.refinement?.affix?.stat ?? ''}:${piece.refinement?.affix?.bp ?? 0}` : '-'; }).join(',')}`;
   const cached = powerCache.get(key);
   if (cached !== undefined) return cached;
   const value = powerOf(hero);
@@ -171,11 +188,12 @@ if (result.win) {
 const first =!save.clearedStages.includes(stage.id);
 save.coins += stage.rewards.coins + (first? stage.firstClear.coins: 0);
 save.ingots += stage.rewards.ingots + (first? stage.firstClear.ingots: 0);
+mark(save, "campaign-clear");
 if (first) save.clearedStages.push(stage.id);
 if (WITH_STAGE_STARS || SEVEN_DAY_SCENARIO) recordStageStars(save, stage.id, result);
 if (WITH_STAGE_STARS) {
   for (const tier of chapterStarProgress(save, stage.chapter).chests)
-    if (tier.claimable) claimChapterStarChest(save, stage.chapter, tier.id);
+    if (tier.claimable) { claimChapterStarChest(save, stage.chapter, tier.id); mark(save, "chapter-star-chest"); }
 }
 // 装备掉落入模：掉进背包后主力一键穿戴最强（与真人操作一致）
 rollDrop(save, dropRng, 'stage', stage.chapter);
@@ -194,6 +212,7 @@ while (save.tickets >= 10) recruit(save, 10, rng, now);
 while (save.tickets >= 1) recruit(save, 1, rng, now);
 while (save.ingots >= GACHA.tenCost) recruit(save, 10, rng, now);
 while (save.ingots >= GACHA.singleCost) recruit(save, 1, rng, now);
+mark(save, "main-recruit");
 for (;;) {
 const team = bestFormation(save).filter((id): id is string =>!!id).map((id) => save.heroes[id]);
 const weakest = team.filter((h) => h.level < levelCap).sort((a, b) => a.level - b.level)[0];
@@ -212,11 +231,13 @@ if (canEnhance && save.coins >= canEnhance.cost &&
   bucket.clicks++;
   bucket.coins += result.cost;
   bucket.levels += result.toLevel - result.fromLevel;
+  mark(save, late ? "equipment-enhance-late" : "equipment-enhance-early");
   continue;
 }
 if (!weakest || save.coins < levelUpCost(weakest.level)) break;
 save.coins -= levelUpCost(weakest.level);
 weakest.level++;
+mark(save, weakest.level>40 ? "level-41-50" : weakest.level>30 ? "level-31-40" : "level-1-30");
 if (!BASE_LEVEL_CAP_ONLY && levelCap === 40 && weakest.level === 40) levelCap = heroLevelCap(save);
 }
 }
@@ -243,11 +264,13 @@ function buyDailyMax(save: Save, day: number, rng: Rng, now: number) {
     if (available) {
       for (let i = 0; i < count; i++) grantReward(save, offer.rewards, rng, now);
       shopState(save).totalSpent += offer.price * count;
+      mark(save, "paid-limited-offers");
     }
-    if (offer.dailyRewards) grant(save, offer.dailyRewards, count);
+    if (offer.dailyRewards) { grant(save, offer.dailyRewards, count); mark(save, "paid-daily-reward"); }
   }
   for (const tier of cumulativeStatus(save).filter((t) => t.reached && !t.claimed)) {
     claimCumulative(save, tier.amount, rng);
+    mark(save, "paid-cumulative");
   }
   for (const id of bestFormation(save)) if (id) equipBest(save, id);
 }
@@ -257,6 +280,7 @@ function fundChapter(save: Save, chapter: number, rng: Rng) {
     for (const milestone of offer.milestones ?? []) {
       if (milestone.chapter === chapter) {
         for (let i = 0; i < offer.limit.count; i++) grantReward(save, milestone.rewards, rng);
+        mark(save, "paid-growth-fund");
       }
     }
   }
@@ -264,6 +288,7 @@ function fundChapter(save: Save, chapter: number, rng: Rng) {
 }
 
 function simulate(buyMax: boolean) {
+  audit = MATERIAL_AUDIT ? new MaterialEconomyAudit() : null;
   const arenaBalance = CHECK_ARENA_BALANCE ? newArenaBalanceAudit(PLAYERS, SEED_BASE, BATTLE_OPTIONS) : null;
   const chapters = [...new Set(STAGES.map((stage) => stage.chapter))];
   const stats = new Map(chapters.map((chapter) => [chapter, [] as number[]]));
@@ -309,12 +334,14 @@ function simulate(buyMax: boolean) {
     let focus: ReturnType<typeof focusArtifact> = null;
     let usedAscension = false;
     let save = newSave(MYSTERY_SCENARIO ? simStart + p : SEVEN_DAY_SCENARIO ? simStart : 0);
+    audit?.start(save);
     let nextStage = 0;
     let seasonEligible = false;
     const signatures = new Set<number>();
     let probeArena = { ...save.arena };
     let probeTower = 0;
     for (let day = 1; day <= DAYS; day++) {
+      audit?.startDay(day);
       const now = simStart + (day - 1) * DAY_MS + (MYSTERY_SCENARIO ? p : 0);
       if (GUILD_MODE) {
         if (!save.guild) { const j = joinGuild(save, now); if (j.ok) { save = j.save; guild.joined++; } }
@@ -387,13 +414,14 @@ function simulate(buyMax: boolean) {
       let passStages = 0;
       const signIn = DAILY.signInRewards[(day - 1) % DAILY.signInRewards.length] as Partial<Reward>;
       grant(save, { coins: signIn.coins ?? 0, ingots: signIn.ingots ?? 0 });
+      mark(save, "signin");
       if (SEVEN_DAY_SCENARIO) save.signIn.totalDays++;
       if (OVERFLOW_SIM) refreshStamina(save, now);
       if (buyMax) {
         buyDailyMax(save, day, dropRng, now);
-        if (OVERFLOW_SIM) claimVipDaily(save, now);
+        if (OVERFLOW_SIM) { claimVipDaily(save, now); mark(save, "vip-daily"); }
       }
-      else save.ingots += BALANCE.simAssumptions.f2pDailyIngots;
+      else { save.ingots += BALANCE.simAssumptions.f2pDailyIngots; mark(save, "f2p-assumption"); }
       if (OVERFLOW_SIM && OVERFLOW_BASELINE) {
         overflowLost += save.staminaReserve;
         save.staminaReserve = 0;
@@ -409,6 +437,7 @@ function simulate(buyMax: boolean) {
           if (!purchase && !MYSTERY_CEILING) continue;
           if (MYSTERY_CEILING) applyReward(save, slot.reward, now);
           if (purchase) mystery[purchase.currency] += purchase.price;
+          mark(save, "mystery:"+slot.item);
           mystery.bought++;
           mystery[slot.item] += slot.amount;
           if (slot.item === 'stamina') staminaFromShop += slot.amount;
@@ -435,6 +464,7 @@ function simulate(buyMax: boolean) {
             const adopt = !before.old || (rolled.affix.stat === 'atk' && (before.old.stat !== 'atk' || rolled.affix.bp > before.old.bp));
             settleRefinement(save, target, rolled.id, adopt ? 'adopt' : 'keep');
             refine.attempts++;
+            mark(save, "equipment-refinement");
             if (adopt) { refine.adopts++; if (rolled.affix.stat === 'atk' && rolled.affix.bp === before.capBp) refine.max++; }
             break;
           }
@@ -481,6 +511,7 @@ function simulate(buyMax: boolean) {
           const { hero, isNew, shardsGained } = outcome.result;
           freeRecruit.draws++;
           freeRecruit.shards += shardsGained;
+          mark(save, "free-recruit");
           if (isNew) {
             if (hero.rarity === 'R') freeRecruit.newR++;
             if (hero.rarity === 'SR') freeRecruit.newSR++;
@@ -489,6 +520,22 @@ function simulate(buyMax: boolean) {
         }
       }
       spend(save, rng, dropRng, now, gearSpend, lateRng);
+      // Optional policy study, not a baseline rule: at most one deployed hero star per day.
+      if (AUDIT_STARS) for (const id of bestFormation(save)) {
+        if (!id) continue;
+        const hero=save.heroes[id], cost=nextStarCost(hero);
+        if (cost===null) continue;
+        const gap=Math.max(0,cost-hero.shards);
+        if (gap>save.shardChoice) continue;
+        const out=starUp({...hero,shards:hero.shards+gap});
+        if (!out.ok) throw new Error('affordable star failed');
+        save.shardChoice-=gap;
+        save.heroes[id]={...hero,shards:hero.shards+gap};
+        mark(save,'choice-conversion');
+        save.heroes[id]=out.hero;
+        mark(save,'hero-star');
+        break;
+      }
       // Probe actual costs: only after chapter one and ordinary leveling/gear spending,
       // at most one affordable deployed hero per weekly check (daily as a stress case).
       if (WITH_AWAKENING && day % AWAKENING_INTERVAL === 0 && save.clearedStages.includes('1-8')) {
@@ -501,6 +548,7 @@ function simulate(buyMax: boolean) {
           awakenings.count++;
           awakenings.coins += result.spent.coins;
           awakenings.shards += result.spent.shards;
+          mark(save, "awakening");
           break;
         }
       }
@@ -555,7 +603,7 @@ function simulate(buyMax: boolean) {
         passStages++;
         if (!tryStage(save, nextStage, stageRng, dropRng, day, signatures)) break;
         const stage = STAGES[nextStage++];
-        if (WITH_TRAINING) applyReward(save, { artifactShards: ARTIFACT.drops.stageFirstClear });
+        if (WITH_TRAINING) { applyReward(save, { artifactShards: ARTIFACT.drops.stageFirstClear }); mark(save, "campaign-first-artifact"); }
         const { chapter } = stage;
         stageDays.get(stage.id)?.push(day);
         if (STAGES[nextStage]?.chapter !== chapter) {
@@ -587,6 +635,7 @@ function simulate(buyMax: boolean) {
           const coins = Math.round(r.coins * (1 + vip.sweepBonusPct)) + r.trainingCredits * DUNGEONS.trainingCreditCopperValue +
             r.artifactMaterials * EXPEDITION.settlement.materialCopperValue;
           grant(save, { coins, ingots: 0 }, DUNGEON_CEILING ? vip.dailyLimit : 1);
+          mark(save, "dungeon-synthetic-copper:"+dungeon.id);
         }
       }
       if (WITH_TRAINING && runs > 0) {
@@ -596,10 +645,13 @@ function simulate(buyMax: boolean) {
         for (const d of wanted) {
           const tier = [...d.tiers].reverse().find(t => chapter >= t.unlockChapter)!;
           for (let j = 0; j < limit; j++) applyReward(save, dungeonTierReward(d.id, tier));
+          mark(save, "dungeon:"+d.id);
           runs -= limit;
         }
-        focus ??= focusArtifact(save, bestFormation(save).filter((id): id is string => !!id));
-        if (focus) upgradeFocus(save, focus);
+        const preferred = bestFormation(save).filter((id): id is string => !!id);
+        focus ??= focusArtifact(save, preferred);
+        if (AUDIT_GENERIC && !focus && preferred[0]) focus = {heroId:preferred[0],artifactId:'iron_blade'};
+        if (focus) upgradeFocus(save, focus, audit ? { mark: source=>mark(save, source), grades: AUDIT_GRADES } : undefined);
       }
       if (runs > 0 && nextStage > 0) {
         // 已通关扫荡必定发放重复奖励，不能用重新模拟战斗代替。VIP 扫荡加成与扫荡掉装入模。
@@ -609,15 +661,17 @@ function simulate(buyMax: boolean) {
         const payout = stageSweepReward(save, stage.id, vip)!;
         save.coins += payout.coins * runs;
         save.ingots += payout.ingots * runs;
+        mark(save, "campaign-sweep");
         for (let i = 0; i < runs; i++) rollDrop(save, dropRng, 'sweep', stage.chapter);
         for (const id of bestFormation(save)) if (id) equipBest(save, id);
       }
       spend(save, rng, dropRng, now, gearSpend, lateRng);
-      if (WITH_DAILIES) for (const chest of ACTIVITY.chests) grant(save, chest.reward);
+      if (WITH_DAILIES) for (const chest of ACTIVITY.chests) { grant(save, chest.reward); mark(save, "activity-ceiling-coins-ingots"); }
       if (WITH_ACHIEVEMENTS) for (const item of achievementProgress(save)) {
         if (!item.claimable) continue;
         const claimed = claimAchievement(save, item.id)!;
         Object.assign(save, claimed.save);
+        mark(save, "achievement-actual");
         achievementLedger.paidCount++;
         for (const key of ['coins','ingots','tickets','shardChoice','skillBooks','artifactShards'] as const)
           achievementLedger[key] += claimed.reward[key] ?? 0;
@@ -638,13 +692,14 @@ function simulate(buyMax: boolean) {
       }
       if (SEVEN_DAY_SCENARIO && day === arenaGoalDay) {
         const arena = playArena({ ...save, formation: bestFormation(save) }, now, SEED_BASE + p * 101, undefined, BATTLE_OPTIONS);
-        if (arena.ok) Object.assign(save, arena.save);
+        if (arena.ok) { Object.assign(save, arena.save); mark(save, "seven-day-arena"); }
       }
       if (SEVEN_DAY_SCENARIO && day <= SEVEN_DAY.windowDays) {
         if (SEVEN_DAY_CEILING) {
           for (const goal of SEVEN_DAY.goals) if (goal.day === day) applyReward(save, goal.reward);
           if (day === SEVEN_DAY.windowDays) applyReward(save, SEVEN_DAY.grandPrize.reward);
         } else if (SEVEN_DAY_REWARDS) claimAllSevenDay(save, now);
+        mark(save, "seven-day");
         if (day === SEVEN_DAY.windowDays && sevenDayStatus(save, now).goals.every((goal) => goal.completed)) sevenDayEligible++;
       }
       if (PASS_SCENARIO) {
@@ -664,6 +719,7 @@ function simulate(buyMax: boolean) {
         if (PASS_CEILING || PASS_REWARDS) {
           if (buyMax && !pass.paidUnlocked) unlockPaidBattlePass(save, pass.season, now);
           claimAllBattlePass(save, pass.season, now);
+          mark(save, "battle-pass");
         }
         if (pass.endsAt <= now + DAY_MS && day <= BATTLE_PASS.seasonDays) passXpAtFirstEnd += pass.xp;
       }
@@ -675,6 +731,7 @@ function simulate(buyMax: boolean) {
           if (!trade.ok) continue;
           recycled += trade.received;
           Object.assign(save, trade.save);
+          mark(save, "shard-recycle");
         }
       }
       if (LEADERBOARD_REPORT) {
@@ -716,6 +773,18 @@ function simulate(buyMax: boolean) {
         if (ARENA_INCOME) applyReward(save, reward[ARENA_INCOME], now);
       }
       if (!LEGACY_ACHIEVEMENTS) Object.assign(save, recordAchievementRecognitions(save));
+      if (audit) {
+        const team = bestFormation(save).filter((id):id is string=>!!id);
+        const cap = BASE_LEVEL_CAP_ONLY ? BASE_HERO_LEVEL_CAP : heroLevelCap(save);
+        const candidates = team.map(id=>save.heroes[id]);
+        const nextHero = candidates.filter(h=>h.level<cap).sort((a,b)=>a.level-b.level)[0];
+        const enhance = candidates.filter(h=>h.level>=ENHANCE_AT).flatMap(h=>Object.values(h.equip??{}))
+          .filter(piece=>(LATE_GEAR && save.clearedStages.includes('4-8')) || piece.level<ENHANCE_TARGET)
+          .map(piece=>({level:piece.level,cost:enhanceCostFor(piece)??Infinity})).filter(x=>Number.isFinite(x.cost))
+          .sort((a,b)=>a.level-b.level||a.cost-b.cost)[0];
+        const next = Math.min(nextHero ? levelUpCost(nextHero.level) : Infinity, enhance?.cost??Infinity);
+        audit.endDay(save,focus,team,Number.isFinite(next)?next:null);
+      }
       if (day === 7) {
         day7Power.push(teamPower(save));
         day7SSR.push(Object.keys(save.heroes).filter((id) => heroDef(id).rarity === 'SSR').length);
@@ -733,6 +802,7 @@ function simulate(buyMax: boolean) {
     if (OVERFLOW_SIM) overflowAtEnd += save.staminaReserve;
     if (signatures.has(3)) castThree++;
     if (signatures.has(5)) castFive++;
+    audit?.finish(save,focus);
     const finalFormation = bestFormation(save);
     const chapterCap = heroLevelCap(save);
     if (chapterCap >= 40) levelSegments.unlocked40++;
@@ -768,6 +838,7 @@ function simulate(buyMax: boolean) {
     return sorted[Math.floor(size / 2)] ?? null;
   };
   return {
+    materialAudit: audit?.report(DAYS),
     chapters: [...stats].map(([chapter, days]) => ({
       chapter, medianDay: median(days, PLAYERS), rate: Math.round(days.length / PLAYERS * 100),
     })),
@@ -817,6 +888,7 @@ if (SEASON_PAIRED) console.log(`[竞技周结算] 周一/三/六各实打一场�
 if (SPENDING_PAIRED) console.log(`[累消] 两边记实付元宝，${SPENDING_REWARDS ? '次日起领取已达档' : '不领里程碑'}`);
 for (const buyMax of [false, true]) {
   const r = simulate(buyMax);
+  if (r.materialAudit) console.log("MATERIAL_AUDIT_JSON "+JSON.stringify({buyMax,...r.materialAudit}));
   console.log(`\n[${buyMax ? '每天买满限购（模拟）' : '不充值'}] ${PLAYERS} 人 × ${DAYS} 天`);
   console.log(` 专属技能质变：${BATTLE_OPTIONS.signatureSkills ? '开' : '关'}；末日主力至少一名 3/5 星：${r.hasThreeStars}/${r.hasFiveStars} 人（未含压力投影）；在主线战报实际触发 3/5 星：${r.castThree}/${r.castFive} 人`);
   console.log(` 成就（经济领取=${WITH_ACHIEVEMENTS ? '开' : '关'}，纪念=${LEGACY_ACHIEVEMENTS ? '关' : '开'}）: ${JSON.stringify(r.achievementLedger)}`);
