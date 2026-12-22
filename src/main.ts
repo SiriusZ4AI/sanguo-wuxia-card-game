@@ -31,7 +31,7 @@ import { aiLeaderboardStatus, visitAiLeaderboard, type AiBoard } from './core/ai
 import { addFriend, claimFriendStamina, friendStatus, previewFriendAssist, sendFriendStamina, startFriendlyExpedition, visitFriends } from './core/friends';
 import { enemyFormation, makeCombatant, playerFormation, runBattle, stageEnemyFormation, type BattleResult } from './core/battle';
 import { bossView, challengeBoss, claimBossReward } from './core/boss';
-import { achievementProgress, claimAchievement, recordAchievementBattle } from './core/achievements';
+import { achievementProgress, achievementSummary, claimAchievement, recordAchievementBattle, recordAchievementRecognitions } from './core/achievements';
 import { activityState, claimActivityChest, recordActivity } from './core/activity';
 import { challengeDungeon, dungeonState, trainDungeonHero } from './core/dungeons';
 import { skillTrainingStatus, upgradeSkill } from './core/skills';
@@ -63,7 +63,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.8.5';
+export const GAME_VERSION = '1.8.6';
 
 /** 分段等级上限提示（30→40 通六章，40→50 同将 Lv.40+突破二阶）。 */
 function levelCapHint(): string {
@@ -96,7 +96,7 @@ save = newSave();
 console.error(e);
 }
 
-function persist() { localStorage.setItem(SAVE_KEY, JSON.stringify(save));}
+function persist() { save = recordAchievementRecognitions(save); localStorage.setItem(SAVE_KEY, JSON.stringify(save)); }
 function syncMailboxNow() {
   const synced = syncMailbox(save);
   if (synced.ok && synced.changed) { save = synced.save; persist(); }
@@ -186,6 +186,7 @@ let trainHeroPick: string | null = null;
 let exchangeUnits: Record<string, number> = {};
 let recycleHeroPick: string | null = null;
 let achFilter = '全部';
+let achShowAll = false;
 let skillFx: string | null = null;
 let bagFilter: { slot: string; quality: string; locked: string } = { slot: '', quality: '', locked: '' };
 let reassignPick: string | null = null;
@@ -780,7 +781,7 @@ function viewMoreHub(): string {
     ${hubEntry('more:mystery', '秘', '神秘商店', mysteryShopStatus(save).unlocked ? '每日三格折扣货 · 每天换货' : '通关第 1 章开放')}
     ${hubEntry('more:daily', '日', '日常', save.signIn.lastDate === todayKey() ? '今日已签到 · 任务/挂机/体力' : '今日未签到 · 任务/挂机/体力', 'daily')}
     ${hubEntry('more:activity', '活', '每日活跃度', `${activity.points}/100 点${activity.chests.some((c) => c.claimable) ? ' · 宝箱可领' : ''}`, 'activity')}
-    ${hubEntry('more:achievements', '成', '成就', achClaimable ? `${achClaimable} 项可领取` : '45 项长线目标', 'achievements')}
+    ${hubEntry('more:achievements', '成', '成就', achClaimable ? `${achClaimable} 项可领取` : '135 项长线目标 · 纪念点只记荣誉', 'achievements')}
     ${(() => { const lb = aiLeaderboardStatus(save); return hubEntry('more:leaderboard', '榜', '江湖风云榜', `单机模拟 · 战力第 ${lb.boards.power.playerRank} 名 · 塔第 ${lb.boards.tower.playerRank} 名`); })()}
     ${(() => { const fs = friendStatus(save); const ready = fs.people.filter((x) => x.inbox === 'ready').length; return hubEntry('more:friends', '友', '好友模拟', !fs.unlocked ? `通关 ${fs.unlockStage} 开放` : `单机模拟 · 好友 ${fs.people.filter((x) => x.friend).length}/${fs.maxFriends}${ready ? ` · ${ready} 封体力可领` : ''}`); })()}
     ${hubEntry('more:exchange', '兑', '货币兑换', '固定汇率 · 碎片回收')}
@@ -1806,19 +1807,40 @@ function identitySection(): string {
 
 function viewAchievements(): string {
   const all = achievementProgress(save);
+  const sum = achievementSummary(save);
   const groups = ['全部', ...new Set(all.map((a) => a.group))];
   const claimable = all.filter((a) => a.claimable);
-  const list = (achFilter === '全部' ? all : all.filter((a) => a.group === achFilter))
-    .slice().sort((a, b) => Number(b.claimable) - Number(a.claimable) || Number(a.claimed) - Number(b.claimed));
-  return `<h2 id="achievement-section">成就 <span class="badge">${all.filter((a) => a.claimed).length}/${all.length} 已达成</span></h2>
+  const filtered = achFilter === '全部' ? all : all.filter((a) => a.group === achFilter);
+  // 默认按 metric 折叠三档阶梯：最高已达成 + 下一档；可领经济项永不藏。展开全部看 135 项。
+  let list = filtered;
+  if (!achShowAll) {
+    const ladders = new Map<string, typeof filtered>();
+    for (const a of filtered) { const arr = ladders.get(a.metric) ?? []; arr.push(a); ladders.set(a.metric, arr); }
+    list = [...ladders.values()].flatMap((ladder) => {
+      const sorted = ladder.slice().sort((x, y) => x.tier - y.tier);
+      const shown = new Set<string>();
+      for (const a of sorted) if (a.claimable) shown.add(a.id);
+      const achieved = sorted.filter((a) => a.achieved);
+      if (achieved.length) shown.add(achieved[achieved.length - 1].id);
+      const next = sorted.find((a) => !a.achieved);
+      if (next) shown.add(next.id);
+      if (!shown.size) shown.add(sorted[0].id);
+      return sorted.filter((a) => shown.has(a.id));
+    });
+  }
+  list = list.slice().sort((a, b) => Number(b.claimable) - Number(a.claimable) || Number(a.claimed) - Number(b.claimed));
+  const row = (a: typeof all[number]) => `<div class="stage ${a.claimed ? 'ach-done' : ''}"><div class="grow">
+      <div class="nm">${esc(a.name)} <span class="badge">${a.group}</span> <span class="badge">${a.kind === 'record' ? '荣誉' : '奖励'} · 第${a.tier}档 · ${a.points}点</span>${a.claimable ? ' <span class="badge ach-ready">可领取</span>' : ''}${a.kind === 'record' && a.claimed ? ' <span class="badge ach-ready">已记录</span>' : ''}</div>
+      <div class="muted">${esc(a.description)} · ${Math.min(a.displayValue, a.target)}/${a.target} · ${a.kind === 'record' ? (a.claimed ? `已记录 · +${a.points} 纪念点` : `达成自动记录 · +${a.points} 纪念点（不发资源、不用点领取）`) : rewardText(a.reward)}</div>
+      ${progressBar(Math.min(a.displayValue, a.target), a.target, 'ach-bar')}</div>
+      ${a.kind === 'record' ? `<span class="badge">${a.claimed ? '已记录' : '未达成'}</span>` : `<button class="btn small" data-action="claim-achievement" data-id="${a.id}" ${a.claimable ? '' : 'disabled'}>${a.claimed ? '已领取' : '领取'}</button>`}</div>`;
+  return `<h2 id="achievement-section">成就 <span class="badge">已达成 ${sum.achieved}/${sum.total} · 已记分 ${sum.points}/${sum.maxPoints}</span></h2>
+  <div class="card"><div class="muted">135 项分两类：原 45 项奖励成就原 ID、原目标、原奖量不变，达成后点领取（红点与一键领取只看这 45 项）；新增 90 项荣誉成就只记纪念点（10/20/30 点、总上限 2,670，不能花、不能换物、不加战力），达成自动记录、不用逐项点领取，也不亮红点。周期类荣誉记录后跨日/跨周保留；旧档只按存档现能核对的进度回溯，不补造历史。</div></div>
   <div class="row wrap" style="margin-bottom:10px">${groups.map((g) =>
     `<button class="btn small ${achFilter === g ? '' : 'ghost'}" data-action="ach-filter" data-id="${g}">${g}</button>`).join('')}
+    <button class="btn small ghost" data-action="ach-toggle-all">${achShowAll ? '折叠阶梯' : '展开全部'}</button>
     <button class="btn small" data-action="claim-achievements-all" ${claimable.length ? '' : 'disabled'}>一键领取${claimable.length ? `（${claimable.length} 项）` : ''}</button></div>
-  ${list.map((a) => `<div class="stage ${a.claimed ? 'ach-done' : ''}"><div class="grow">
-      <div class="nm">${esc(a.name)} <span class="badge">${a.group}</span>${a.claimable ? ' <span class="badge ach-ready">可领取</span>' : ''}</div>
-      <div class="muted">${esc(a.description)} · ${Math.min(a.value, a.target)}/${a.target} · ${rewardText(a.reward)}</div>
-      ${progressBar(Math.min(a.value, a.target), a.target, 'ach-bar')}</div>
-      <button class="btn small" data-action="claim-achievement" data-id="${a.id}" ${a.claimable ? '' : 'disabled'}>${a.claimed ? '已领取' : '领取'}</button></div>`).join('')}
+  ${list.map(row).join('')}
   ${identitySection()}`;
 }
 
@@ -2001,6 +2023,7 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
+<b>v1.8.6 成就扩容 45→135 项</b>：接借鉴审计 B10 最后一项（Dot PR #122）——长线目标密度补齐：原 45 项奖励成就原 ID、原目标、原奖量全部不变（全奖池铜钱 139,500 / 元宝 3,900 / 自选碎片 465 / 技能书 315 / 神兵碎片 420 / 招募券 15 逐项守恒，已领不重发、老未领照旧领）；新增 90 项荣誉成就（29 条三档阶梯 + 3 条周常路线胜记，覆盖精英/三星/招募/阵营/五星/突破/Lv.40·50/技能/好感/红装/洗炼/升阶/神兵/竞技/材料本/好友/军团/签到/日常/活跃/战令/周常），只记 10/20/30 纪念点（总上限 2,670，不能花、不能换物、不加战力），达成在存档落盘时自动记录，不用逐项点领取、不亮红点；周期类记录后跨日/跨周不撤回，旧档只回溯现能核对的进度。成就页顶部明示已达成与已记分，默认按阶梯折叠（最高已达成 + 下一档，可领项不藏），可展开全部 135 项；红点与一键领取仍只看原 45 项经济成就。存档仍 v33、无新字段，借鉴审计 B1–B10 至此收官。<br/>
 <b>v1.8.5 分段等级上限 30→40→50</b>：接借鉴审计 B9（Dot PR #120）——等级线不再 30 一次到顶：完整通关第六章后全体武将上限开放 40；再任一同一武将达到 Lv.40 且突破二阶，全账号开放 50（不是人人都要突破）。新段每级成长为原段 25%（30→40）、12.5%（40→50），Lv.40 裸属性相对 Lv.30 约 +6.6%、Lv.50 约 +9.9%，升级费为原价 ×2 / ×3（单将两段合计约 104 万铜钱）；原 1–30 级属性、价格与「达到 Lv.30」成就全部不变。武将详情、教习札、败战整队升级与确认都按当前动态上限报价，未解锁段位明示下一门槛，不再误报「已满级」。存档升 v33（旧档无损保留，合法 40/50 级可导出导入；损坏越界档拒绝不静默降级）。<br/>
 <b>v1.8.4 免费低阶池 · 保底进度明示</b>：接借鉴审计 B7（Dot PR #111）——通关 1-8 后招募页开放每日免费低阶招募：本地自然日每天 1 次、不积攒无付费补抽，85% 已有 R/SR 本将碎片 +1、12% R、3% SR、不出 SSR（重复 R/SR 转碎片 1/2），不推进主池保底/UP、不计招募任务，大厅不加红点。招募页保底进度明示：最迟再 X 抽必出 SSR、最迟再 Y 抽必出 SR 或更高（可能提前出，两条同时触线 SSR 优先、不保证各出一张）；大厅招募招牌同步同一口径。存档不变（只加免费领取日期，旧档按未领）。<br/>
 <b>v1.8.3 关卡产出修复 · 三星扫荡加成</b>：接借鉴审计 B6（Dot PR #110）——修首通铜钱倒挂：第四至六章首通额外铜钱逐关抬到至少第三章同序水平（每章 10,000 起、末关原价不降，三章首通合计最多多得 157,500；已领过的不回填、没打的按新价，关卡节点明示首通铜钱）。已通关一星即可扫荡不变，三星关卡每次扫荡额外 +5% 基础铜钱（与 VIP 加成相加不相乘，元宝/掉装不加，扫荡×10 按实际次数，地图与扫荡提示明示额外额）。评星第三条件多样化：四至六章第 2/4/6 关改耐久目标——全队剩余总血量 ≥70%（可慢打护血线），其余关仍看回合；无人倒下仍独立计星，旧三星与章节宝箱账本不回退。存档不变。<br/>
@@ -3767,6 +3790,7 @@ app.addEventListener('click', (e) => {
       break;
     }
     case 'ach-filter': achFilter = id; render(); break;
+    case 'ach-toggle-all': achShowAll = !achShowAll; render(); break;
     case 'claim-achievement': {
       const claimed = claimAchievement(save, id);
       if (!claimed) { toast('这项成就还没达成'); break; }

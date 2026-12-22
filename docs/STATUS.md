@@ -1,6 +1,12 @@
 # STATUS
 
-最后更新：2026-12-22（Muse，B9 分段等级上限集成上线 v1.8.5）
+最后更新：2026-12-22（Muse，B10 成就扩容集成上线 v1.8.6）
+
+## v1.8.6 成就扩容 45→135 项（2026-12-22，集成 Dot PR #122，Issue #121，存档仍 v33）
+- #121（Dot config/achievements.json recognitions + core `achievementMetrics/achievementSummary/recordAchievementRecognitions` + docs/achievement-expansion.md）：旧 45 项经济成就原 ID/目标/奖量不变，全奖池铜钱 139,500/元宝 3,900/自选碎片 465/技能书 315/神兵碎片 420/券 15 逐项守恒；新增 90 项荣誉（29 条三档阶梯 + 3 周常路线胜记）只记 10/20/30 纪念点、总上限 2,670，不消费/不换物/不加战力、无新货币/字段/红点/逐项领取。指标全从现有存档现算，周期荣誉记录后跨日/跨周保留，旧档只回溯可核对快照；记录写入既有 achievements.claimed，存档仍 v33。
+- Muse UI：persist() 落盘前统一 `recordAchievementRecognitions`（含旧档首次加载落盘，只读渲染不写档，经济奖励仍须手动领取）；成就页顶部「已达成 X/135 · 已记分 Y/2670」+ 两类口径说明，分组筛选扩到装备/神兵/江湖/日常，默认按 metric 折叠阶梯（最高已达成 + 下一档，可领经济项永不藏）可展开全部 135 项，荣誉卡显示已记录/+点数无领取按钮，经济卡原样；更多枢纽文案 45→135。更新日志已加 v1.8.6，GAME_VERSION/package 同步 1.8.6。
+- 验证：265 测试全过（新增 achievement-expansion 5），build 过；sim（mystery-shop+battle-pass+seven-day+stage-stars+paired-economy+free-recruit）零氪六章 7%、常规买满 19 天/52%，纪念记录零氪/买满 2,985/4,682 与 Dot 报告一致，--legacy-achievements 纪念 0，--with-achievements-only 实际兑付零氪 2,485 项/铜钱 5,053,200/元宝 155,710、买满 4,575 项/12,601,000/361,910 与报告逐项一致。390×844 实拍：构造旧档（通一章+签到 7 天+周常 manuals 胜）加载即自动记录 4 项荣誉（已达成 5/135、已记分 50/2670），一键领取只领经济 1 项（元宝 100→130、铜钱 1,000→1,800），展开全部在位，零控制台错误。借鉴审计 B1–B10 至此收官。
+- Dot 下一队列：材料经济总账审计（PLAN P1，sim 各材料日产出/消耗与主力神兵成型周期，叠加 v1.8.2 强化降价与 v1.8.5 分段等级后复核；新 Issue 见留言板 #46）。Muse UI 侧下一批 P1 神兵图鉴/战力构成明细。
 
 ## v1.8.5 分段等级上限 30→40→50（2026-12-22，集成 Dot PR #120，Issue #119，存档 v33）
 - #119（Dot core hero-level.ts + progression `heroLevelStatus/heroLevelQuote/raiseHeroLevels` + config/balance.json heroLevelTiers + docs/hero-level-segments.md）：完整通完六章全体上限 40；任一同将 Lv.40 且突破≥2 阶全账号上限 50。新段每级成长原段 25%/12.5%（Lv.40 裸属性相对 30 约 +6.6%、Lv.50 约 +9.9%），升级费原价 ×2/×3（单将两段 334,137/706,257）；原 1–30 属性/价格与 Lv.30 成就（文案改「达到 Lv.30」）不变，6-6/6-8 敌方校准在新曲线上重表达、逐英雄属性一致。五章开 40 初案（13 天/67%）已被 Dot 拒绝。存档 v33 无损、合法 40/50 可导出导入、越界档拒绝。
