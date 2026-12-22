@@ -25,6 +25,7 @@ import { BASE_AWAKENING, MAX_AWAKENING } from './awakening';
 import { newArenaState, restoreArenaState } from './arena';
 import { newCodexState, restoreCodexState } from './codex';
 import { SAVE_VERSION, type SaveData } from './types';
+import { heroLevelCap } from './hero-level';
 import { migrateHeroEquip, newEquipmentState, restoreEquipmentState, starterEquip } from './equipment';
 import { restoreShopState } from './shop';
 import { restoreGachaHistory } from './gacha-history';
@@ -105,7 +106,9 @@ export function migrateSave(raw: unknown): SaveData {
     ...data,
     version: SAVE_VERSION,
     heroes: (() => {
+      const cap = heroLevelCap({ clearedStages: data.clearedStages ?? [], heroes: data.heroes ?? base.heroes });
       const heroes = Object.fromEntries(Object.entries(data.heroes ?? base.heroes).map(([id, hero]) => {
+        if (!Number.isSafeInteger(hero.level) || hero.level < 1 || hero.level > cap) throw new Error(`武将 ${id} 等级无效或未解锁`);
         const star = data.version === 1 ? BASE_STAR : (hero.star ?? BASE_STAR);
         if (!Number.isInteger(star) || star < BASE_STAR || star > MAX_STAR) throw new Error(`武将 ${id} 星级无效`);
         const awakening = (data.version ?? 0) >= 3 ? (hero.awakening ?? BASE_AWAKENING) : BASE_AWAKENING;

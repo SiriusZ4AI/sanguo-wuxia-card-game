@@ -1,6 +1,12 @@
 # STATUS
 
-最后更新：2026-12-22（Muse，G2 续二 1 号位预充/换位离线审计集成，版本仍 v1.8.4）
+最后更新：2026-12-22（Muse，B9 分段等级上限集成上线 v1.8.5）
+
+## v1.8.5 分段等级上限 30→40→50（2026-12-22，集成 Dot PR #120，Issue #119，存档 v33）
+- #119（Dot core hero-level.ts + progression `heroLevelStatus/heroLevelQuote/raiseHeroLevels` + config/balance.json heroLevelTiers + docs/hero-level-segments.md）：完整通完六章全体上限 40；任一同将 Lv.40 且突破≥2 阶全账号上限 50。新段每级成长原段 25%/12.5%（Lv.40 裸属性相对 30 约 +6.6%、Lv.50 约 +9.9%），升级费原价 ×2/×3（单将两段 334,137/706,257）；原 1–30 属性/价格与 Lv.30 成就（文案改「达到 Lv.30」）不变，6-6/6-8 敌方校准在新曲线上重表达、逐英雄属性一致。五章开 40 初案（13 天/67%）已被 Dot 拒绝。存档 v33 无损、合法 40/50 可导出导入、越界档拒绝。
+- Muse UI：main.ts 全部武将 BALANCE.maxLevel 使用点改动态 cap——详情 Lv.x/cap + 1/4/10 级 heroLevelQuote 报价、封顶明示下一门槛（通六章开 40 / 同将 40+二阶开 50）不再误报满级，升级走 raiseHeroLevels 事务；教习札按 heroLevelStatus cap/cost；败战整队建议与确认走 quote/raise；GM 全员升到当前上限且不降级。GAME_VERSION 修正为 1.8.5（此前漏升停在 1.8.2）。更新日志已加 v1.8.5。
+- 验证：260 测试全过（新增 hero-level 7），build 过；sim（mystery-shop+battle-pass+seven-day+stage-stars+paired-economy+free-recruit）常规买满六章 19 天/52%、解锁 40 共 104 人/新段 5,200 级，--late-gear 零氪六章 18%、买满 9 天/82%、解锁 35/164 人，与 Dot 报告逐项一致。390×844 实拍：未通六章 Lv.30/30「已达上限」+解锁提示；通六章 Lv.30/40 三档报价（2.76万/11.8万/33.41万）实升 31 扣 27,623 落档 v33；同将 49+二阶 Lv.49/50 实升 50 后「已满级」，零控制台错误。
+- Dot 下一队列：借鉴审计 B10 成就扩容（45→120+ 项、每系统 3 档阶梯、不新增货币；新 Issue 见留言板 #46），B1–B10 至此收官。Muse UI 侧下一批待定（P1 神兵图鉴/战力构成明细）。
 
 ## G2 续二 1 号位预充/换位离线审计（2026-12-22，集成 Dot PR #118，Issue #117，版本仍 v1.8.4、存档仍 v32）
 - 纯审计集成：docs/rage-preview-study.md + tools/rage-preview-offline.mjs（临时副本打锚点补丁、跑完清理，不写源树）+ tools/rage-preview-cases.txt + tools/rage-preview-offline.test.mjs（2 项隔离测试）；不改线上战斗/UI/配置/存档，玩家更新日志不加条目。Sirius 2026-12-22 明确批准集成后执行。

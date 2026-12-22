@@ -39,7 +39,8 @@ import { signatureSkillStatus } from './core/signature-skills';
 import { collectionBonus, collectionProgress } from './core/collection';
 import { EXCHANGE, exchangeCurrency, exchangeQuote, recyclableHeroShards, shardRecycleStatus } from './core/exchange';
 import { PRESET_TAGS, applyFormationPreset, formationPresetsOf, isCurrentPreset, presetNamesOf, renameFormationPreset, saveFormationPreset } from './core/formation-presets';
-import { levelUpCost, levelUpCostTo, powerOf, statsAt } from './core/progression';
+import { heroLevelQuote, heroLevelStatus, levelUpCost, powerOf, raiseHeroLevels, statsAt } from './core/progression';
+import { heroLevelCap, heroLevelUnlock } from './core/hero-level';
 import { EQUIPMENT as GEAR, dismantle, dismantleLow, enhanceAll, enhanceCostFor, enhancePiece, equipBest, equipFromBag, filterBag, grantEquipment, pieceBonus, pieceName, pieceScore, qualityDef, rollDrop, setGearLock, setStatus, starterEquip, unequip, type BagItem, type EquipPiece, type QualityId } from './core/equipment';
 import { previewReassignment, reassignHero } from './core/reassignment';
 import { refineRatio, refinementStatus, settleRefinement, startRefinement } from './core/refinement';
@@ -62,7 +63,15 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.8.2';
+export const GAME_VERSION = '1.8.5';
+
+/** 分段等级上限提示（30→40 通六章，40→50 同将 Lv.40+突破二阶）。 */
+function levelCapHint(): string {
+  const u = heroLevelUnlock(save);
+  if (!u.next) return `等级上限 ${u.cap}，已达最高段。`;
+  if (u.next.heroLevel) return `当前等级上限 ${u.cap}；任一武将达到 Lv.${u.next.heroLevel} 且突破 ${u.next.awakening} 阶后，全体开放 ${u.next.cap}。`;
+  return `当前等级上限 ${u.cap}；完整通关第六章后，全体开放 ${u.next.cap}。`;
+}
 let vibrateOn = localStorage.getItem('sanguo-vibrate') !== '0';
 function buzz(pattern: number | number[]) {
   if (vibrateOn && 'vibrate' in navigator) { try { navigator.vibrate(pattern); } catch { /* 不支持则忽略 */ } }
@@ -1729,12 +1738,13 @@ function viewDungeons(): string {
   html += `<div class="card"><div class="nm" style="font-weight:800">教习札抵升级 <span class="badge">持有 ${credits} 份</span></div>
     <div class="muted">演武场产出，1 份抵 1 铜钱升级费。选一位武将，用教习札抵掉下一级升级费（不够的部分付铜钱）。</div>`;
   if (pick) {
-    const maxed = pick.level >= BALANCE.maxLevel;
-    const cost = maxed ? 0 : levelUpCost(pick.level);
+    const cap = heroLevelCap(save);
+    const maxed = pick.level >= cap;
+    const cost = heroLevelStatus(save, pick.id)?.cost ?? 0;
     const use = Math.min(credits, cost);
     html += `<div class="row wrap" style="margin:8px 0">${heroes.slice(0, 12).map((h) =>
       `<button class="btn small ${h.id === pick.id ? '' : 'ghost'}" data-action="train-pick" data-id="${h.id}">${esc(heroDef(h.id).name)} Lv.${h.level}</button>`).join('')}</div>
-    <div class="row"><span class="grow muted">${maxed ? `${esc(heroDef(pick.id).name)} 已满级` : `升到 Lv.${pick.level + 1} 需铜钱 ${fmt(cost)}，教习札抵 ${fmt(use)}，实付铜钱 ${fmt(cost - use)}`}</span>
+    <div class="row"><span class="grow muted">${maxed ? `${esc(heroDef(pick.id).name)} 已达当前上限 Lv.${cap}。${levelCapHint()}` : `升到 Lv.${pick.level + 1} 需铜钱 ${fmt(cost)}，教习札抵 ${fmt(use)}，实付铜钱 ${fmt(cost - use)}`}</span>
     <button class="btn small" data-action="train-hero" ${!maxed && use > 0 && save.coins >= cost - use ? '' : 'disabled'}>抵升级</button></div>`;
   }
   html += '</div>';
@@ -1991,6 +2001,7 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
+<b>v1.8.5 分段等级上限 30→40→50</b>：接借鉴审计 B9（Dot PR #120）——等级线不再 30 一次到顶：完整通关第六章后全体武将上限开放 40；再任一同一武将达到 Lv.40 且突破二阶，全账号开放 50（不是人人都要突破）。新段每级成长为原段 25%（30→40）、12.5%（40→50），Lv.40 裸属性相对 Lv.30 约 +6.6%、Lv.50 约 +9.9%，升级费为原价 ×2 / ×3（单将两段合计约 104 万铜钱）；原 1–30 级属性、价格与「达到 Lv.30」成就全部不变。武将详情、教习札、败战整队升级与确认都按当前动态上限报价，未解锁段位明示下一门槛，不再误报「已满级」。存档升 v33（旧档无损保留，合法 40/50 级可导出导入；损坏越界档拒绝不静默降级）。<br/>
 <b>v1.8.4 免费低阶池 · 保底进度明示</b>：接借鉴审计 B7（Dot PR #111）——通关 1-8 后招募页开放每日免费低阶招募：本地自然日每天 1 次、不积攒无付费补抽，85% 已有 R/SR 本将碎片 +1、12% R、3% SR、不出 SSR（重复 R/SR 转碎片 1/2），不推进主池保底/UP、不计招募任务，大厅不加红点。招募页保底进度明示：最迟再 X 抽必出 SSR、最迟再 Y 抽必出 SR 或更高（可能提前出，两条同时触线 SSR 优先、不保证各出一张）；大厅招募招牌同步同一口径。存档不变（只加免费领取日期，旧档按未领）。<br/>
 <b>v1.8.3 关卡产出修复 · 三星扫荡加成</b>：接借鉴审计 B6（Dot PR #110）——修首通铜钱倒挂：第四至六章首通额外铜钱逐关抬到至少第三章同序水平（每章 10,000 起、末关原价不降，三章首通合计最多多得 157,500；已领过的不回填、没打的按新价，关卡节点明示首通铜钱）。已通关一星即可扫荡不变，三星关卡每次扫荡额外 +5% 基础铜钱（与 VIP 加成相加不相乘，元宝/掉装不加，扫荡×10 按实际次数，地图与扫荡提示明示额外额）。评星第三条件多样化：四至六章第 2/4/6 关改耐久目标——全队剩余总血量 ≥70%（可慢打护血线），其余关仍看回合；无人倒下仍独立计星，旧三星与章节宝箱账本不回退。存档不变。<br/>
 <b>v1.8.2 装备强化后段平滑</b>：接借鉴审计 B5（Dot PR #109）——强化 +1~+5 原价不变，+6 起每级只小涨一档，不再陡峭翻倍：红装最后一级 105,248→16,066 铜钱，单件红装满强化约 136.9 万→33.4 万（不算暴击跳级）；已强化等级与属性原样保留，已付费用不追溯。单次与一键强化同一报价。套装说明同步修正：百分比显示小数（如青锋 2 件攻击 +2.4%），并明示四件套在两件套之上额外叠加。存档不变。<br/>
@@ -2308,26 +2319,28 @@ const owned = save.heroes[id];
 if (!owned) return '';
 const sBase = statsAt(id, owned.level, starOf(owned), owned.equip, owned.talent, owned.affinityXp);
 const s = applyStats(sBase, owned);
-const maxed = owned.level >= BALANCE.maxLevel;
-const cost1 = maxed? 0: levelUpCost(owned.level);
-const to10 = Math.min(BALANCE.maxLevel, owned.level + 10);
-const cost10 = levelUpCostTo(owned.level, to10);
+const cap = heroLevelCap(save);
+const maxed = owned.level >= cap;
+const cost1 = heroLevelStatus(save, id)?.cost ?? 0;
+const to10 = Math.min(cap, owned.level + 10);
+const cost10 = heroLevelQuote(save, [id], to10)?.cost ?? 0;
 return `<div class="detail-page">
 <div class="detail-bar"><button class="btn ghost small" data-action="close-detail">← 返回</button>
 <span class="detail-bar-title">${esc(d.name)} · ${d.rarity}</span>
 <span class="muted">战力 ${fmt(heroPower(owned))}</span></div>
 <div class="row"><div style="width:110px">${heroCard(id, '', 'codex-view')}</div>
 <div class="grow"><div style="font-size:20px;font-weight:800" class="${awakeningRank(owned) >= MAX_AWAKENING ? 'nm-gold' : ''}">${esc(d.name)} <span class="badge">${d.faction}</span><span class="badge">${d.rarity}</span><span class="badge">${d.role}</span>${awakeningRank(owned) >= 1 ? '<span class="badge awk-badge-inline">觉醒立绘已解锁</span>' : ''}</div>
-<div class="muted">Lv.${owned.level}/${BALANCE.maxLevel} · ${'★'.repeat(starOf(owned))}${'☆'.repeat(MAX_STAR - starOf(owned))} · 战力 ${fmt(heroPower(owned))} · 碎片 ${owned.shards}<br/>
+<div class="muted">Lv.${owned.level}/${cap} · ${'★'.repeat(starOf(owned))}${'☆'.repeat(MAX_STAR - starOf(owned))} · 战力 ${fmt(heroPower(owned))} · 碎片 ${owned.shards}<br/>
 攻击 ${s.atk} · 生命 ${s.hp} · 防御 ${s.def} · 速度 ${s.speed}<br/>
 技能「${esc(d.skill.name)}」${d.skill.kind === 'heal' ? '治疗' : '伤害'} ×${d.skill.multiplier} · ${d.skill.target === 'all' ? '全体' : d.skill.target === 'front' ? '前排' : d.skill.target === 'back' ? '后排' : '单体'}（怒气满 100 释放：普动 +50、存活受击 +5）${d.tags.length ? `<br/>${d.tags.map(esc).join(' · ')}` : ''}${maxed ? '' : `<br/>升到 Lv.${owned.level + 1}：攻击 ${applyStats(statsAt(id, owned.level + 1, starOf(owned), owned.equip, owned.talent, owned.affinityXp), owned).atk} · 生命 ${applyStats(statsAt(id, owned.level + 1, starOf(owned), owned.equip, owned.talent, owned.affinityXp), owned).hp}`}</div></div></div>
 ${(() => { const myBonds = BONDS.filter((b) => d.tags.includes(b.tag)); return myBonds.length ? `<h2>缘分</h2>${myBonds.map((b) => { const prog = bondProgress(save.formation).find((x) => x.id === b.id)!; const mates = HEROES.filter((h) => h.tags.includes(b.tag) && h.id !== id).map((h) => `${esc(h.name)}${save.heroes[h.id] ? '' : '（未拥有）'}`).join('、'); return `<div class="stage"><div class="grow"><div class="nm">${b.name} ${prog.active ? '<span style="color:var(--gold)">已激活</span>' : `<span class="muted">上阵 ${prog.members.length}/${b.minMembers}</span>`}</div><div class="muted">同缘：${mates} · ${Object.entries(b.bonus).map(([k, v]) => `${k === 'atk' ? '攻击' : k === 'hp' ? '生命' : '防御'} +${Math.round((v ?? 0) * 100)}%`).join(' ')}</div></div></div>`; }).join('')}` : ''; })()}
 <div class="row wrap" style="margin-top:16px">
-<button class="btn" data-action="levelup" data-id="1" ${maxed || save.coins < cost1? 'disabled': ''}>${maxed? '已满级': `升 1 级 ${curIcon('coin',14)}${fmt(cost1)}`}</button>
-${(() => { const to4 = Math.min(BALANCE.maxLevel, owned.level + 4); const cost4 = levelUpCostTo(owned.level, to4); return to4 < to10 ? `<button class="btn ghost" data-action="levelup" data-id="4" ${maxed || save.coins < cost4? 'disabled': ''}>升到 Lv.${to4} ${curIcon('coin',14)}${fmt(cost4)}</button>` : ''; })()}
-<button class="btn ghost" data-action="levelup" data-id="10" ${maxed || save.coins < cost10? 'disabled': ''}>升到 Lv.${to10} ${curIcon('coin',14)}${fmt(cost10)}</button>
+<button class="btn" data-action="levelup" data-id="1" ${maxed || save.coins < cost1? 'disabled': ''}>${maxed? (cap >= 50 ? '已满级' : `已达上限 Lv.${cap}`): `升 1 级 ${curIcon('coin',14)}${fmt(cost1)}`}</button>
+${(() => { const to4 = Math.min(cap, owned.level + 4); const cost4 = heroLevelQuote(save, [id], to4)?.cost ?? 0; return to4 < to10 ? `<button class="btn ghost" data-action="levelup" data-id="4" ${maxed || save.coins < cost4? 'disabled': ''}>升到 Lv.${to4} ${curIcon('coin',14)}${fmt(cost4)}</button>` : ''; })()}
+${to10 > owned.level + 1 ? `<button class="btn ghost" data-action="levelup" data-id="10" ${maxed || save.coins < cost10? 'disabled': ''}>升到 Lv.${to10} ${curIcon('coin',14)}${fmt(cost10)}</button>` : ''}
 <button class="btn ghost" data-action="codex-view" data-id="${id}">立绘大图</button>
 </div>
+<div class="hint">${levelCapHint()}Lv.30 后新段每级成长为原段 25%（30→40）、12.5%（40→50），升级费分别为原价 ×2 / ×3；原 1–30 级属性与价格不变。</div>
 ${!maxed && save.coins < cost1 ? '<div class="hint">铜钱不够升级——去推图扫荡、日常页领挂机收益，或历练结算刷铜钱。</div>' : ''}
 <div class="row wrap" style="margin-top:10px">${nextStarCost(owned) === null
   ? '<span class="badge">已满星</span>'
@@ -2549,8 +2562,8 @@ function defeatAdvice(): { evidence: string; actionHtml: string } {
     actionHtml = `<div>已把全员升到 <b>Lv.${bv.defeatLeveledTo}</b>——先点下方「回到原关再战」验证这一招，别急着再花。</div>`;
   } else {
     const levels = formationIds.map((id) => save.heroes[id].level);
-    const target = Math.min(BALANCE.maxLevel, Math.max(...levels, 1) + 4);
-    const cost = formationIds.reduce((a, id) => a + levelUpCostTo(save.heroes[id].level, Math.max(target, save.heroes[id].level)), 0);
+    const target = Math.min(heroLevelCap(save), Math.max(...levels, 1) + 4);
+    const cost = heroLevelQuote(save, formationIds, target)?.cost ?? 0;
     const benchHealer = bench.find((id) => heroDef(id).role === '医师');
     const hasHealer = formationIds.some((id) => heroDef(id).role === '医师');
     if (cost > 0 && save.coins >= cost) {
@@ -2810,15 +2823,13 @@ app.addEventListener('click', (e) => {
     case 'levelup': {
       if (!detailHero) break;
       const owned = save.heroes[detailHero];
-      const to = Math.min(BALANCE.maxLevel, owned.level + Number(id));
-      const cost = levelUpCostTo(owned.level, to);
-      if (save.coins < cost || to === owned.level) break;
-      save.coins -= cost;
-      recordDaily(save, 'levelups', to - owned.level);
-      owned.level = to;
+      const to = Math.min(heroLevelCap(save), owned.level + Number(id));
+      const out = raiseHeroLevels(save, [detailHero], to);
+      if (!out) { toast(owned.level >= heroLevelCap(save) ? `已达当前上限。${levelCapHint()}` : '铜钱不够升级'); break; }
+      save = out.save;
       persist(); render();
       playSound('levelup');
-      toast(`${heroDef(detailHero).name} 升到 Lv.${to}，战力 ${fmt(heroPower(owned))}`);
+      toast(`${heroDef(detailHero).name} 升到 Lv.${to}，战力 ${fmt(heroPower(save.heroes[detailHero]))}`);
       break;
     }
     case 'enhance': {
@@ -3550,16 +3561,16 @@ app.addEventListener('click', (e) => {
       render(); break;
     }
     case 'defeat-level-team': {
-      const target = Math.min(BALANCE.maxLevel, Number(id) || 0);
+      const target = Math.min(heroLevelCap(save), Number(id) || 0);
       const ids = save.formation.filter((x): x is string => !!x && !!save.heroes[x]);
-      const cost = ids.reduce((a, x) => a + levelUpCostTo(save.heroes[x].level, Math.max(target, save.heroes[x].level)), 0);
-      if (!ids.length || cost <= 0 || save.coins < cost) { toast('铜钱不够，或全员已达该等级'); break; }
+      const quote = heroLevelQuote(save, ids, target);
+      const cost = quote?.cost ?? 0;
+      if (!ids.length || !quote || cost <= 0 || save.coins < cost) { toast('铜钱不够，或全员已达该等级'); break; }
       if (!window.confirm(`把上阵 ${ids.length} 人全升到 Lv.${target}，共花铜钱 ${fmt(cost)}（现有 ${fmt(save.coins)}）？`)) break;
       const powerBeforeTeam = teamPower();
-      save.coins -= cost;
-      let gained = 0;
-      for (const x of ids) { const owned = save.heroes[x]; if (owned.level < target) { gained += target - owned.level; owned.level = target; } }
-      recordDaily(save, 'levelups', gained);
+      const out = raiseHeroLevels(save, ids, target);
+      if (!out) { toast('铜钱不够，或全员已达该等级'); break; }
+      save = out.save;
       if (battleView) battleView.defeatLeveledTo = target;
       persist(); render();
       playSound('levelup');
@@ -3809,7 +3820,7 @@ app.addEventListener('click', (e) => {
       if (!pick) break;
       const credits = Math.min(save.dungeons.trainingCredits, levelUpCost(pick.level));
       const next = trainDungeonHero(save, pick.id, credits);
-      if (!next) { toast('教习札或铜钱不够，或已满级'); break; }
+      if (!next) { toast('教习札或铜钱不够，或已达当前等级上限'); break; }
       save = next; persist(); render(); playSound('levelup');
       toast(`${heroDef(pick.id).name} 用教习札抵 ${fmt(credits)} 铜钱，升到 Lv.${save.heroes[pick.id].level}`);
       break;
@@ -3876,9 +3887,11 @@ app.addEventListener('click', (e) => {
     case 'gm-heroes':
       for (const h of HEROES) if (!save.heroes[h.id]) save.heroes[h.id] = { id: h.id, level: 1, shards: 0, equip: starterEquip(h.id) };
       persist(); render(); toast('全武将已解锁'); break;
-    case 'gm-level':
-      for (const h of Object.values(save.heroes)) h.level = BALANCE.maxLevel;
-      persist(); render(); break;
+    case 'gm-level': {
+      const cap = heroLevelCap(save);
+      for (const h of Object.values(save.heroes)) h.level = Math.max(h.level, cap);
+      persist(); render(); toast(`全员升到当前上限 Lv.${cap}`); break;
+    }
     case 'gm-stages':
       save.clearedStages = STAGES.map((s) => s.id);
       persist(); render(); break;

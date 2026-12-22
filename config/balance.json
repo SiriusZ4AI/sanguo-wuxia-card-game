@@ -20,6 +20,10 @@
   "levelUpCostBase": 140,
   "levelUpCostExponent": 1.35,
   "maxLevel": 30,
+  "heroLevelTiers": [
+    { "cap": 40, "unlockChapter": 6, "growthScale": 0.25, "costScale": 2 },
+    { "cap": 50, "unlockChapter": 6, "unlockHeroLevel": 40, "unlockAwakening": 2, "growthScale": 0.125, "costScale": 3 }
+  ],
   "rarityBase": {
     "R": {
       "atk": 95,

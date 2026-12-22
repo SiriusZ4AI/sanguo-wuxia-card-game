@@ -53,7 +53,7 @@ it('旧 v32 保留突破和碎片，满星回收按未完成阶保留新价，�
   save.coins = 17;
   Object.assign(save.heroes.zhangfei, { level: 22, star: MAX_STAR, awakening: 2, shards: 130 });
   const restored = importSaveCode(exportSaveCode(save));
-  expect(restored).toMatchObject({ version: 32, coins: 17, heroes: { zhangfei: {
+  expect(restored).toMatchObject({ version: 33, coins: 17, heroes: { zhangfei: {
     level: 22, star: MAX_STAR, awakening: 2, shards: 130,
   } } });
   expect(shardRecycleStatus(restored, 'zhangfei')).toMatchObject({ maxStar: true, reserved: 127, available: 3, cost: 5 });

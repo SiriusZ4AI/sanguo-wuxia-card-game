@@ -86,7 +86,7 @@ it('v24 旧档无历史季奖励，继承当前积分与今日次数，当周首
   const save = qualify();
   save.arena = { date: '2026-12-28', points: 980, challenges: 2, wins: 20, losses: 6 };
   const migrated = migrateSave({ ...save, version: 24 });
-  expect(migrated).toMatchObject({ version: 32, arena: save.arena, arenaSeason: null });
+  expect(migrated).toMatchObject({ version: 33, arena: save.arena, arenaSeason: null });
   expect(visitArenaSeason(migrated, local(28))).toBe(true);
   expect(visitArenaSeason(migrated, local(28, 13))).toBe(false);
   expect(arenaSeasonStatus(migrated, local(28))).toMatchObject({ points: 980, matches: 0, previous: null, hasRedDot: false });

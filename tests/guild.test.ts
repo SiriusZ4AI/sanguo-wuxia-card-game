@@ -79,7 +79,7 @@ test('存档往返保存限购；损坏日期/重复项目拒绝而不是重置'
   const save=joined(mon);
   const paid=donateGuild(save,'copper',guildStatus(save,mon).quote!,mon);if(!paid.ok)throw Error(paid.reason);
   const restored=importSaveCode(exportSaveCode(paid.save));
-  expect(restored.version).toBe(32);
+  expect(restored.version).toBe(33);
   expect(restored.guild).toEqual(paid.save.guild);
   expect(guildStatus(restored,tue).donations[0].reason).toBeNull();
   expect(()=>restoreGuild({...restored.guild,week:'2026-12-20'})).toThrow('军团存档无效');

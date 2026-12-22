@@ -53,7 +53,7 @@ test('v29 首同步不补发历史周信；本期版本信正常，且旧领奖�
   old.skillBooks=5;
   old.identity.titleId=null;
   const save=migrateSave(old);
-  expect(save.version).toBe(32);
+  expect(save.version).toBe(33);
   expect(save.mailbox.rows).toEqual([]);
   const next=sync(save);
   expect(next.mailbox.rows.map(row=>row.kind)).toEqual(['release']);

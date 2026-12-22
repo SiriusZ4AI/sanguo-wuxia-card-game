@@ -1,9 +1,10 @@
 import config from '../../config/achievements.json';
 import type { BattleResult } from './battle';
-import { BALANCE, HERO_BY_ID, STAGES } from './data';
+import { HERO_BY_ID, STAGES } from './data';
 import { vipLevel } from './shop';
 import { applyReward } from './daily';
 import type { SaveData } from './types';
+import { BASE_HERO_LEVEL_CAP } from './hero-level';
 
 export const ACHIEVEMENTS = config.milestones;
 export interface AchievementState { claimed: string[]; expeditions: number; combos: number }
@@ -31,7 +32,7 @@ export function achievementProgress(save: SaveData) {
     tower: save.towerCleared ?? 0,
     expeditions: save.achievements.expeditions,
     combos: save.achievements.combos,
-    maxHeroes: heroes.filter(h => h.level >= BALANCE.maxLevel).length,
+    maxHeroes: heroes.filter(h => h.level >= BASE_HERO_LEVEL_CAP).length,
     gear: heroes.reduce((n, h) => n + Object.values(h.equip ?? {}).reduce((sum, level) => sum + level.level, 0), 0),
     artifacts: Object.values(save.artifacts.levels).reduce((n, level) => n + level, 0),
     simSpend: save.shop?.totalSpent ?? 0,

@@ -32,6 +32,7 @@ import { setSimulationHitGain } from './rage-hit-gain-study';
 import { recruit } from '../src/core/gacha';
 import { stageEnemyFormation, playerFormation, runBattle, makeCombatant, enemyFormation, type BattleOptions} from '../src/core/battle';
 import { levelUpCost, powerOf} from '../src/core/progression';
+import { heroLevelCap, BASE_HERO_LEVEL_CAP } from '../src/core/hero-level';
 import { mulberry32, type Rng} from '../src/core/rng';
 import { newSave} from '../src/core/save';
 import { buyMysteryShop, mysteryShopStatus, visitMysteryShop } from '../src/core/mystery-shop';
@@ -54,6 +55,7 @@ const WITH_AWAKENING = process.argv.includes('--with-awakening');
 const AWAKENING_INTERVAL = process.argv.includes('--awakening-daily') ? 1 : 7;
 const WITH_FREE_RECRUIT = process.argv.includes('--with-free-recruit');
 const LATE_GEAR = process.argv.includes('--late-gear');
+const BASE_LEVEL_CAP_ONLY = process.argv.includes('--base-level-cap-only');
 const WITH_ELITES = process.argv.includes('--with-elites');
 const WITH_TRAINING = !process.argv.includes('--legacy-economy');
 const WITH_DUNGEONS = process.argv.includes('--with-dungeons');
@@ -183,6 +185,7 @@ return result.win;
 type EnhanceSpend = Record<string, Record<'early' | 'late', { clicks: number; coins: number; levels: number }>>;
 
 function spend(save: SaveData, rng: Rng, dropRng: Rng, now: number, gearSpend: EnhanceSpend, lateRng: Rng) {
+let levelCap = BASE_LEVEL_CAP_ONLY ? BASE_HERO_LEVEL_CAP : heroLevelCap(save);
 const pursueLateGear = LATE_GEAR && save.clearedStages.includes('4-8');
 // 招募券先抽，元宝全抽十连（不够十连就单抽），铜钱平均升主力 5 人
 while (save.tickets >= 10) recruit(save, 10, rng, now);
@@ -191,7 +194,7 @@ while (save.ingots >= GACHA.tenCost) recruit(save, 10, rng, now);
 while (save.ingots >= GACHA.singleCost) recruit(save, 1, rng, now);
 for (;;) {
 const team = bestFormation(save).filter((id): id is string =>!!id).map((id) => save.heroes[id]);
-const weakest = team.filter((h) => h.level < BALANCE.maxLevel).sort((a, b) => a.level - b.level)[0];
+const weakest = team.filter((h) => h.level < levelCap).sort((a, b) => a.level - b.level)[0];
 const canEnhance = team.filter((h) => h.level >= ENHANCE_AT).flatMap((hero) =>
   EQUIPMENT.slots.map((slot) => ({ hero, slot: slot.id, piece: hero.equip?.[slot.id] }))
     .filter((item) => item.piece && (pursueLateGear || item.piece.level < ENHANCE_TARGET))
@@ -212,6 +215,7 @@ if (canEnhance && save.coins >= canEnhance.cost &&
 if (!weakest || save.coins < levelUpCost(weakest.level)) break;
 save.coins -= levelUpCost(weakest.level);
 weakest.level++;
+if (!BASE_LEVEL_CAP_ONLY && levelCap === 40 && weakest.level === 40) levelCap = heroLevelCap(save);
 }
 }
 
@@ -263,6 +267,7 @@ function simulate(buyMax: boolean) {
   const stats = new Map(chapters.map((chapter) => [chapter, [] as number[]]));
   const stageDays = new Map(STAGES.filter((s) => s.chapter >= 4).map((s) => [s.id, [] as number[]]));
   let chapter4EntryCount = 0;
+  const levelSegments = { unlocked40: 0, unlocked50: 0, above30: 0, above40: 0, max50: 0, purchasedExtraLevels: 0 };
   let hasThreeStars = 0, hasFiveStars = 0, castThree = 0, castFive = 0;
   let sevenDayEligible = 0;
   const freeRecruit = { draws: 0, shards: 0, newR: 0, newSR: 0, mainPulls: 0 };
@@ -722,6 +727,14 @@ function simulate(buyMax: boolean) {
     if (signatures.has(3)) castThree++;
     if (signatures.has(5)) castFive++;
     const finalFormation = bestFormation(save);
+    const chapterCap = heroLevelCap(save);
+    if (chapterCap >= 40) levelSegments.unlocked40++;
+    if (chapterCap >= 50) levelSegments.unlocked50++;
+    const finalLevels = Object.values(save.heroes).map(h => h.level);
+    if (finalLevels.some(lv => lv > 30)) levelSegments.above30++;
+    if (finalLevels.some(lv => lv > 40)) levelSegments.above40++;
+    if (finalLevels.some(lv => lv >= 50)) levelSegments.max50++;
+    levelSegments.purchasedExtraLevels += finalLevels.reduce((sum, lv) => sum + Math.max(0, lv - 30), 0);
     if (save.clearedStages.includes(TALENTS.unlockStage)) {
       talentReached++;
       // Compare exact same five heroes, gear, awakening, artifacts and collection; don't auto-swap.
@@ -749,7 +762,7 @@ function simulate(buyMax: boolean) {
       chapter, medianDay: median(days, PLAYERS), rate: Math.round(days.length / PLAYERS * 100),
     })),
     hasThreeStars, hasFiveStars, castThree, castFive, overflowLost, overflowSpent, overflowAtEnd, recycled,
-    sevenDayEligible, freeRecruit, gearSpend, awakenings, weekend, arenaSeason, spending, endSpend: median(endSpend), spendingTiers, mail, guild, refine, ascension, talentReached, talentSelections,
+    sevenDayEligible, freeRecruit, gearSpend, levelSegments, awakenings, weekend, arenaSeason, spending, endSpend: median(endSpend), spendingTiers, mail, guild, refine, ascension, talentReached, talentSelections,
     talentPower: Object.fromEntries(talentModes.map(mode => {
       const sample = talentDelta[mode];
       return [mode, { n: sample.length, median: median(sample)?.toFixed(2), min: sample.length ? Math.min(...sample).toFixed(2) : null, max: sample.length ? Math.max(...sample).toFixed(2) : null }];
@@ -796,6 +809,7 @@ for (const buyMax of [false, true]) {
   const r = simulate(buyMax);
   console.log(`\n[${buyMax ? '每天买满限购（模拟）' : '不充值'}] ${PLAYERS} 人 × ${DAYS} 天`);
   console.log(` 专属技能质变：${BATTLE_OPTIONS.signatureSkills ? '开' : '关'}；末日主力至少一名 3/5 星：${r.hasThreeStars}/${r.hasFiveStars} 人（未含压力投影）；在主线战报实际触发 3/5 星：${r.castThree}/${r.castFive} 人`);
+  console.log(` 分段等级（${BASE_LEVEL_CAP_ONLY ? '固定30上限对照' : '章节解锁'}）: ${JSON.stringify(r.levelSegments)}`);
   if (WITH_FREE_RECRUIT) console.log(` 免费招募（全样本）: ${JSON.stringify(r.freeRecruit)}`);
   if (LATE_GEAR) console.log(` 强化投入（全样本；按起始等级区分 0–4 / 5+）：${JSON.stringify(r.gearSpend)}`);
   if (WITH_AWAKENING) console.log(` 突破支出（每 ${AWAKENING_INTERVAL} 天尝试一次，全样本合计）：${r.awakenings.count} 次 / ${r.awakenings.coins} 铜钱 / ${r.awakenings.shards} 本将碎片`);

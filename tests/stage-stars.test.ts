@@ -37,7 +37,7 @@ describe('主线关卡评价', () => {
     expect(weapon).toBeDefined();
     weapon!.locked = true;
     const restored = migrateSave(codePayload);
-    expect(restored.version).toBe(32);
+    expect(restored.version).toBe(33);
     expect(restored.clearedStages).toEqual(codePayload.clearedStages);
     expect(restored.stageStars).toEqual({ best: { '1-1': 1, '1-2': 1 }, claimedChests: [] });
     expect(chapterStarProgress(restored, 1).stars).toBe(2);

@@ -1,6 +1,7 @@
-import { BALANCE, DAILY, HERO_BY_ID, STAGES } from './data';
+import { DAILY, HERO_BY_ID, STAGES } from './data';
 import { todayKey } from './day-key';
 import { levelUpCost } from './progression';
+import { heroLevelCap } from './hero-level';
 import { staminaStatus } from './stamina';
 import type { SaveData } from './types';
 
@@ -39,7 +40,7 @@ export function firstChapterFocus(save: SaveData, now = Date.now(), pendingStage
 
   // Whitelist existing free, copper-paying actions. Do not call taskProgress here:
   // it can replace yesterday's daily ledger while rendering.
-  const upgradable = [...active].map((id) => save.heroes[id]!).filter((hero) => hero.level < BALANCE.maxLevel)
+  const upgradable = [...active].map((id) => save.heroes[id]!).filter((hero) => hero.level < heroLevelCap(save))
     .sort((a, b) => levelUpCost(a.level) - levelUpCost(b.level))[0];
   if (upgradable) {
     const shortBy = levelUpCost(upgradable.level) - save.coins;
