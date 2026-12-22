@@ -1,6 +1,12 @@
 # STATUS
 
-最后更新：2026-12-22（Muse，材料经济总账审计集成，版本仍 v1.8.6）
+最后更新：2026-12-22（Muse，v1.8.7 主力神兵自选引导）
+
+## v1.8.7 主力神兵自选引导（2026-12-22，集成 Dot PR #126，Issue #125，存档仍 v33）
+- #125（Dot core artifact-focus.ts `artifactFocusGuide/artifactFocusState` + docs/artifact-focus-guide.md + sim `--audit-guided-focus`）：只读当前上阵五格，本人专属/通用兜底/已装备/已有通用优先、共享通用占用明示 holder 且禁操作；steps 单步成本与逐项缺口、milestones 三星/五星/三星+灵品/满配剩余总预算、equipPreview 战力差可为负、primaryHint 仅 forge/equip/star/none；focus 仅 session 两 ID，不自动消费/移装/退款，不改配置/交易/存档。
+- Muse UI：武将详情神兵区新增「主力自选引导」卡——上阵主力点选候选 chips（专属/通用兜底/已有/占用标注）只预览：装备战力差、锻造/下一星缺口、三星/五星/三星+灵品总预算，首要 CTA 只给锻造/装备/升星且走原 artifact.ts 事务，升格/强化仍在下方卡自主展开；未上阵明示不替选目标、手动锻造保留。更新日志已加 v1.8.7，GAME_VERSION/package 同步 1.8.7。
+- 验证：277 测试全过（新增 artifact-focus 9），build 过；sim 全开关基线买满六章 19 天/52%，--material-audit --audit-guided-focus 同为 19 天/52%、guidedPausedOpportunities 两组均 0，与 Dot 报告一致（只锻造+升星零氪 200/200 两周五星为其报告口径）。390×844 实拍：张飞（无专属）三件通用兜底 chips，点选玄铁剑显示战力 2,283→2,301、锻造/下一星材料已够、三星碎片 62+玄铁 31 等总预算，点选前后钱包未动，零控制台错误。
+- Dot 下一队列：洗练与神兵升星争玄铁的预留护栏（新 Issue 见留言板 #46；只做 core 报价/警告与离线验证，不改洗练价格先行）。Muse UI 侧下一批 P1 神兵图鉴/战力构成明细。
 
 ## 材料经济总账审计（2026-12-22，集成 Dot PR #124，Issue #123，版本仍 v1.8.6、存档仍 v33）
 - 纯审计集成：docs/material-economy-audit.md + tools/material-economy-audit.ts + tools/material-ledger.ts/sim.ts `--material-audit`（及 generic-focus/focus-grades/main-stars 压力旗标）+ tests/material-economy-audit.test.ts；不改线上 src/config/UI/存档，玩家更新日志不加条目。实际入出逐来源/逐日勾稽（初始+入−出=期末），未入模玩法明确不冒充。

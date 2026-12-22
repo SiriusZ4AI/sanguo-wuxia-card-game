@@ -15,6 +15,7 @@ import { IDLE, TOWER, claimIdle, highestClearedChapter, idleAccrual } from './co
 import { MAX_AWAKENING, awakeningBonuses, awakeningRank, awaken, nextAwakeningCost } from './core/awakening';
 import * as artifactModule from './core/artifact';
 import { ARTIFACT, artifactBonuses, artifactForgeCost, artifactGradeCost, artifactItemBonuses, artifactSkillBonus, artifactStarCost, artifactUpgradeCost, availableArtifacts, equipArtifact, forgeArtifact, gradeUpArtifact, isArtifactOwned, starUpArtifact, upgradeArtifact } from './core/artifact';
+import { artifactFocusGuide, type ArtifactFocus } from './core/artifact-focus';
 import { artifactIcon, curAmount, curIcon } from './icons';
 import { mainPityStatus, recruit, type PullResult} from './core/gacha';
 import { claimFreeRecruit, freeRecruitStatus } from './core/free-recruit';
@@ -63,7 +64,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.8.6';
+export const GAME_VERSION = '1.8.7';
 
 /** 分段等级上限提示（30→40 通六章，40→50 同将 Lv.40+突破二阶）。 */
 function levelCapHint(): string {
@@ -190,6 +191,7 @@ let achShowAll = false;
 let skillFx: string | null = null;
 let bagFilter: { slot: string; quality: string; locked: string } = { slot: '', quality: '', locked: '' };
 let reassignPick: string | null = null;
+let artifactFocus: ArtifactFocus | null = null; // session only, never saved
 let packCat: 'all' | 'gear' | 'material' | 'shard' | 'consume' = 'all';
 let packItem: string | null = null;
 let gearShow: { title: string; name: string; slot: string; color: string; lines: string[]; powerDelta: number; intensity: 1 | 2 | 3 } | null = null;
@@ -2023,6 +2025,7 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
+<b>v1.8.7 主力神兵自选引导</b>：接材料经济审计后续（Dot PR #126）——上阵五名主力在武将详情神兵区新增「主力自选引导」：本人专属、通用兜底、已装备/已有通用优先展示，共享通用被队友装备时明示占用者且不可抢装；点选一件只做预览（当前战力→装备后战力可为负、锻造/升星单步缺口、三星/五星/三星+灵品剩余总预算），不自动锻造、装备、升星或花任何资源，升格/强化仍在下方神兵卡自主操作。没有专属的主力可用通用兜底成型；切换目标只换预览，已投入的通用不拆、不迁移、不退款。选择只存在本次打开期间，不写存档、不加红点，存档仍 v33。<br/>
 <b>v1.8.6 成就扩容 45→135 项</b>：接借鉴审计 B10 最后一项（Dot PR #122）——长线目标密度补齐：原 45 项奖励成就原 ID、原目标、原奖量全部不变（全奖池铜钱 139,500 / 元宝 3,900 / 自选碎片 465 / 技能书 315 / 神兵碎片 420 / 招募券 15 逐项守恒，已领不重发、老未领照旧领）；新增 90 项荣誉成就（29 条三档阶梯 + 3 条周常路线胜记，覆盖精英/三星/招募/阵营/五星/突破/Lv.40·50/技能/好感/红装/洗炼/升阶/神兵/竞技/材料本/好友/军团/签到/日常/活跃/战令/周常），只记 10/20/30 纪念点（总上限 2,670，不能花、不能换物、不加战力），达成在存档落盘时自动记录，不用逐项点领取、不亮红点；周期类记录后跨日/跨周不撤回，旧档只回溯现能核对的进度。成就页顶部明示已达成与已记分，默认按阶梯折叠（最高已达成 + 下一档，可领项不藏），可展开全部 135 项；红点与一键领取仍只看原 45 项经济成就。存档仍 v33、无新字段，借鉴审计 B1–B10 至此收官。<br/>
 <b>v1.8.5 分段等级上限 30→40→50</b>：接借鉴审计 B9（Dot PR #120）——等级线不再 30 一次到顶：完整通关第六章后全体武将上限开放 40；再任一同一武将达到 Lv.40 且突破二阶，全账号开放 50（不是人人都要突破）。新段每级成长为原段 25%（30→40）、12.5%（40→50），Lv.40 裸属性相对 Lv.30 约 +6.6%、Lv.50 约 +9.9%，升级费为原价 ×2 / ×3（单将两段合计约 104 万铜钱）；原 1–30 级属性、价格与「达到 Lv.30」成就全部不变。武将详情、教习札、败战整队升级与确认都按当前动态上限报价，未解锁段位明示下一门槛，不再误报「已满级」。存档升 v33（旧档无损保留，合法 40/50 级可导出导入；损坏越界档拒绝不静默降级）。<br/>
 <b>v1.8.4 免费低阶池 · 保底进度明示</b>：接借鉴审计 B7（Dot PR #111）——通关 1-8 后招募页开放每日免费低阶招募：本地自然日每天 1 次、不积攒无付费补抽，85% 已有 R/SR 本将碎片 +1、12% R、3% SR、不出 SSR（重复 R/SR 转碎片 1/2），不推进主池保底/UP、不计招募任务，大厅不加红点。招募页保底进度明示：最迟再 X 抽必出 SSR、最迟再 Y 抽必出 SR 或更高（可能提前出，两条同时触线 SSR 优先、不保证各出一张）；大厅招募招牌同步同一口径。存档不变（只加免费领取日期，旧档按未领）。<br/>
@@ -2395,6 +2398,29 @@ ${(() => {
 })()}
 <h2>专属神兵（额外槽）</h2>
 <p class="muted">神兵不再随武将自动到手：集齐${curIcon('artifactShard',14)}神兵碎片 + ${curIcon('artifactMaterial',14)}神兵材料锻造获得；升星解锁专属技能倍率阶梯，升格（凡品→灵品→仙品→神品）整体放大。碎片产出：推图掉落、精英关、历练结算、商城礼包/累充。当前持有 ${curAmount('artifactShard', String(save.artifactShards ?? 0))} · ${curAmount('artifactMaterial', String(save.expedition.materials))}</p>
+${(() => {
+  const guide = artifactFocusGuide(save, artifactFocus?.heroId === id ? artifactFocus : null);
+  const member = guide.members.find((m) => m.heroId === id);
+  if (!member) return `<div class="card muted">主力自选引导只看当前上阵五格：${esc(heroDef(id).name)}未上阵时不替你选目标，下方专属/通用神兵仍可手动锻造；上阵后再来点选预览。</div>`;
+  const kindLabel: Record<string, string> = { equipped: '已装备', owned_generic: '已有通用', signature: '本人专属', generic_fallback: '通用兜底', optional_generic: '可选通用', occupied: '队友占用' };
+  const costText = (c: { shards: number; materials: number; coins: number } | null) => !c ? '—' : [c.shards ? `碎片 ${c.shards}` : '', c.materials ? `玄铁 ${c.materials}` : '', c.coins ? `铜钱 ${fmt(c.coins)}` : ''].filter(Boolean).join(' + ') || '无';
+  const sel = guide.selection.selected;
+  const hintBtn = !sel || guide.selection.status !== 'active' ? '' :
+    sel.primaryHint === 'forge' ? `<button class="btn small" data-action="forge-artifact" data-id="${sel.artifactId}" ${sel.steps.forge.canAct ? '' : 'disabled'}>锻造 ${costText(sel.steps.forge.cost)}</button>` :
+    sel.primaryHint === 'equip' ? `<button class="btn small" data-action="equip-artifact" data-id="${sel.artifactId}" ${sel.canEquip ? '' : 'disabled'}>装备「${esc(sel.artifactName)}」</button>` :
+    sel.primaryHint === 'star' ? `<button class="btn small" data-action="star-artifact" data-id="${sel.artifactId}" ${sel.steps.star.canAct ? '' : 'disabled'}>升星 ${costText(sel.steps.star.cost)}</button>` : '';
+  const stepLine = (label: string, q: typeof sel extends null ? never : NonNullable<typeof sel>['steps']['forge']) =>
+    q.cost ? `${label}：需 ${costText(q.cost)}${q.missing && (q.missing.shards || q.missing.materials || q.missing.coins) ? `，还差 ${costText(q.missing)}` : '，材料已够'}` : `${label}：${q.status === 'already_forged' ? '已锻造' : '已满'}`;
+  return `<div class="card"><b>主力自选引导</b> <span class="muted">上阵第 ${member.slot + 1} 格 · 只预览不自动花钱，点选一件看缺口与总预算</span>
+  <div class="row wrap" style="margin-top:8px">${member.choices.map((c) => `<button class="btn ${sel?.artifactId === c.artifactId ? '' : 'ghost'} small" data-action="artifact-focus" data-id="${c.artifactId}">${esc(c.artifactName)} · ${kindLabel[c.guidance]}${c.owned ? ` ${c.star}星` : ''}</button>`).join('')}</div>
+  ${sel ? `<div class="muted" style="margin-top:8px">${guide.selection.status === 'equipped_elsewhere' ? `「${esc(sel.artifactName)}」正由${esc(heroDef(sel.holderHeroId!).name)}装备，通用神兵全队只有一件，不抢装、不自动卸下；下方仍可看费用。` :
+    sel.equipPreview ? `装备预览：战力 ${fmt(sel.equipPreview.currentPower)} → ${fmt(sel.equipPreview.ifEquippedPower)}（${sel.equipPreview.delta >= 0 ? '+' : ''}${fmt(sel.equipPreview.delta)}）${sel.equipPreview.requiresForge ? '，锻造并装备后才生效' : ''}${sel.equipPreview.replacesArtifactId ? '，会替换当前已装备神兵' : ''}。` : ''}
+  <br/>${stepLine('锻造', sel.steps.forge)}；${stepLine('下一星', sel.steps.star)}。
+  <br/>剩余总预算：三星 ${costText(sel.milestones.threeStar.cost)}${sel.milestones.threeStar.reached ? '（已达成）' : ''} · 五星 ${costText(sel.milestones.fiveStar.cost)}${sel.milestones.fiveStar.reached ? '（已达成）' : ''} · 三星+灵品 ${costText(sel.milestones.initialForm.cost)}${sel.milestones.initialForm.reached ? '（已达成）' : ''}（预算不是一键购买，升格/强化在下方自主展开）。
+  </div>${hintBtn ? `<div class="row" style="margin-top:8px">${hintBtn}</div>` : ''}`
+  : `<div class="muted" style="margin-top:8px">${member.hasSignature ? '有本人专属，也可改选通用；已投入的通用不会因专属可锻被拆掉。' : '没有本人专属神兵，可选一件通用兜底培养，星级/品格/强化都跟这件通用走。'}点上方任意一件看预览。</div>`}
+  </div>`;
+})()}
 ${availableArtifacts(save.heroes).filter((a) => a.heroId === null || a.heroId === id).map((a) => {
   const ownedArt = isArtifactOwned(save.artifacts, a.id);
   const equipped = save.artifacts.equippedByHero[id] === a.id;
@@ -3047,6 +3073,7 @@ app.addEventListener('click', (e) => {
       if (action !== 'refine-adopt' || !r.status.old) toast('已保留旧词条');
       break;
     }
+    case 'artifact-focus': artifactFocus = artifactFocus?.heroId === detailHero && artifactFocus.artifactId === id ? null : detailHero ? { heroId: detailHero, artifactId: id } : null; render(); break;
     case 'reassign-pick': reassignPick = reassignPick === id ? null : id; render(); break;
     case 'reassign-cancel': reassignPick = null; render(); break;
     case 'reassign-confirm': {

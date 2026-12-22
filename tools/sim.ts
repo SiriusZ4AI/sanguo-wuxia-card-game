@@ -21,6 +21,7 @@ import { recycleFullStarShards, shardRecycleStatus } from '../src/core/exchange'
 import { battlePassStatus, claimAllBattlePass, unlockPaidBattlePass } from '../src/core/battle-pass';
 import { BATTLE_PASS, syncBattlePass } from '../src/core/battle-pass-progress';
 import { ARTIFACT } from '../src/core/artifact';
+import { artifactFocusGuide, artifactFocusState } from '../src/core/artifact-focus';
 import { MaterialEconomyAudit } from './material-economy-audit';
 import { focusArtifact, upgradeFocus } from './material-ledger';
 import { getHighestClearedChapter, achievementProgress, achievementSummary, recordAchievementRecognitions, claimAchievement, recordAchievementBattle } from '../src/core/achievements';
@@ -116,11 +117,13 @@ const STRESS_FIVE_DAY = STRESS_EARLY ? 15 : 21;
 const MATERIAL_AUDIT = process.argv.includes('--material-audit');
 const AUDIT_GRADES = process.argv.includes('--audit-focus-grades');
 const AUDIT_GENERIC = process.argv.includes('--audit-generic-focus');
+const AUDIT_GUIDED_FOCUS = process.argv.includes('--audit-guided-focus');
 const AUDIT_STARS = process.argv.includes('--audit-main-stars');
-if ((AUDIT_GRADES || AUDIT_GENERIC || AUDIT_STARS) && !MATERIAL_AUDIT) throw new Error('audit pressure flags require --material-audit');
+if ((AUDIT_GRADES || AUDIT_GENERIC || AUDIT_STARS || AUDIT_GUIDED_FOCUS) && !MATERIAL_AUDIT) throw new Error('audit pressure flags require --material-audit');
+if (AUDIT_GUIDED_FOCUS && AUDIT_GENERIC) throw new Error('choose exactly one focus pressure policy');
 if (MATERIAL_AUDIT) {
   // Deliberately limited coverage. Do not silently classify uninstrumented optional modes.
-  const supported = new Set(['--material-audit','--audit-focus-grades','--audit-generic-focus','--audit-main-stars','--with-mystery-shop','--with-battle-pass','--with-seven-day',
+  const supported = new Set(['--material-audit','--audit-focus-grades','--audit-generic-focus','--audit-guided-focus','--audit-main-stars','--with-mystery-shop','--with-battle-pass','--with-seven-day',
     '--with-stage-stars','--paired-economy','--with-free-recruit','--late-gear','--with-achievements-only','--with-dailies',
     '--with-dungeons','--dungeon-ceiling','--all-training','--base-level-cap-only','--with-awakening','--awakening-daily',
     '--with-wallet-overflow','--wallet-overflow-baseline','--wallet-overflow-weekend-pressure','--with-refinement']);
@@ -289,6 +292,7 @@ function fundChapter(save: Save, chapter: number, rng: Rng) {
 
 function simulate(buyMax: boolean) {
   audit = MATERIAL_AUDIT ? new MaterialEconomyAudit() : null;
+  let guidedPausedOpportunities=0;
   const arenaBalance = CHECK_ARENA_BALANCE ? newArenaBalanceAudit(PLAYERS, SEED_BASE, BATTLE_OPTIONS) : null;
   const chapters = [...new Set(STAGES.map((stage) => stage.chapter))];
   const stats = new Map(chapters.map((chapter) => [chapter, [] as number[]]));
@@ -648,10 +652,26 @@ function simulate(buyMax: boolean) {
           mark(save, "dungeon:"+d.id);
           runs -= limit;
         }
-        const preferred = bestFormation(save).filter((id): id is string => !!id);
-        focus ??= focusArtifact(save, preferred);
-        if (AUDIT_GENERIC && !focus && preferred[0]) focus = {heroId:preferred[0],artifactId:'iron_blade'};
-        if (focus) upgradeFocus(save, focus, audit ? { mark: source=>mark(save, source), grades: AUDIT_GRADES } : undefined);
+        const formation = bestFormation(save);
+        const preferred = formation.filter((id): id is string => !!id);
+        // Simulates a user choosing one option, not a live auto-spending rule.
+        // Use the actual deployed slots of this simulated run, not its starter save.formation.
+        if (AUDIT_GUIDED_FOCUS) {
+          const view={...save,formation};
+          if (!focus) {
+            const candidates=artifactFocusGuide(view).members.flatMap(m=>m.choices);
+            const picked=candidates.find(c=>c.kind==='signature'&&!c.occupied) ??
+              candidates.find(c=>(c.guidance==='generic_fallback'||c.guidance==='owned_generic')&&!c.occupied);
+            if (picked) focus={heroId:picked.heroId,artifactId:picked.artifactId};
+          }
+          if (focus && artifactFocusState(view,focus)==='active') {
+            upgradeFocus(save,focus,{mark:source=>mark(save,source),grades:AUDIT_GRADES});
+          } else if (focus) guidedPausedOpportunities++;
+        } else {
+          focus ??= focusArtifact(save, preferred);
+          if (AUDIT_GENERIC && !focus && preferred[0]) focus = {heroId:preferred[0],artifactId:'iron_blade'};
+          if (focus) upgradeFocus(save, focus, audit ? { mark: source=>mark(save, source), grades: AUDIT_GRADES } : undefined);
+        }
       }
       if (runs > 0 && nextStage > 0) {
         // 已通关扫荡必定发放重复奖励，不能用重新模拟战斗代替。VIP 扫荡加成与扫荡掉装入模。
@@ -839,6 +859,7 @@ function simulate(buyMax: boolean) {
   };
   return {
     materialAudit: audit?.report(DAYS),
+    guidedPausedOpportunities,
     chapters: [...stats].map(([chapter, days]) => ({
       chapter, medianDay: median(days, PLAYERS), rate: Math.round(days.length / PLAYERS * 100),
     })),
@@ -888,7 +909,7 @@ if (SEASON_PAIRED) console.log(`[竞技周结算] 周一/三/六各实打一场�
 if (SPENDING_PAIRED) console.log(`[累消] 两边记实付元宝，${SPENDING_REWARDS ? '次日起领取已达档' : '不领里程碑'}`);
 for (const buyMax of [false, true]) {
   const r = simulate(buyMax);
-  if (r.materialAudit) console.log("MATERIAL_AUDIT_JSON "+JSON.stringify({buyMax,...r.materialAudit}));
+  if (r.materialAudit) console.log("MATERIAL_AUDIT_JSON "+JSON.stringify({buyMax,...r.materialAudit,...(AUDIT_GUIDED_FOCUS?{guidedPausedOpportunities:r.guidedPausedOpportunities}:{})}));
   console.log(`\n[${buyMax ? '每天买满限购（模拟）' : '不充值'}] ${PLAYERS} 人 × ${DAYS} 天`);
   console.log(` 专属技能质变：${BATTLE_OPTIONS.signatureSkills ? '开' : '关'}；末日主力至少一名 3/5 星：${r.hasThreeStars}/${r.hasFiveStars} 人（未含压力投影）；在主线战报实际触发 3/5 星：${r.castThree}/${r.castFive} 人`);
   console.log(` 成就（经济领取=${WITH_ACHIEVEMENTS ? '开' : '关'}，纪念=${LEGACY_ACHIEVEMENTS ? '关' : '开'}）: ${JSON.stringify(r.achievementLedger)}`);
