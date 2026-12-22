@@ -48,6 +48,7 @@ import { refineRatio, refinementStatus, settleRefinement, startRefinement } from
 import { refinementReserveQuote } from './core/refinement-reserve';
 import { ascendGear, gearAscensionStatus, GEAR_ASCENSION } from './core/gear-ascension';
 import { identityStatus, setIdentity, type IdentityEntry, type IdentityKind } from './core/identity';
+import { buyCoinCollection, coinCollectionStatus } from './core/coin-collection';
 import { claimMail, mailboxStatus, readMail, syncMailbox } from './core/mailbox';
 import { buyGuild, donateGuild, guildStatus, joinGuild, visitGuild, type GuildQuote } from './core/guild';
 import { visitWorldChannel, worldChannelStatus } from './core/world-channel';
@@ -65,7 +66,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.8.9';
+export const GAME_VERSION = '1.8.10';
 
 /** 分段等级上限提示（30→40 通六章，40→50 同将 Lv.40+突破二阶）。 */
 function levelCapHint(): string {
@@ -1799,9 +1800,27 @@ function identityProgressText(e: IdentityEntry): string {
   if (e.metric === 'affinity') return `当前最高 ${AFFINITY_LEVEL_NAMES[e.current] ?? e.current} / 需 ${AFFINITY_LEVEL_NAMES[e.required] ?? e.required}`;
   if (e.metric === 'arenaRank') return `当前证据 ${fmt(e.current)} 分 / 宗师 ${fmt(e.required)} 分（现状展示，非永久解锁）`;
   if (e.metric === 'recharge') return e.unlocked && e.current < e.required ? '旧藏品已归档解锁' : `模拟累充 ¥${fmt(e.current)} / ¥${fmt(e.required)}`;
+  if (e.metric === 'coinCollection') return '已收藏';
   if (e.metric === 'ingots') return `累计实付 ${fmt(e.current)} / ${fmt(e.required)} 元宝`;
   return `${fmt(e.current)} / ${fmt(e.required)}`;
 }
+
+function coinCollectionSection(): string {
+  const cc = coinCollectionStatus(save);
+  const gateText = cc.unlocked ? '已开放' : `未开放：${!cc.chapterCleared ? '需完整通关前 4 章' : ''}${!cc.chapterCleared && !cc.oldEnough ? '；' : ''}${!cc.oldEnough ? '需存档满 14 整天（第 15 天起）' : ''}`;
+  const blockedText = (i: typeof cc.items[number]) => i.owned ? '已收藏 · 在上方手动佩戴'
+    : i.blocked === 'not_unlocked' ? gateText
+    : i.blocked === 'insufficient_coins' ? `铜钱不够，还差 ${fmt(i.price - cc.coins)}`
+    : i.blocked === 'reserve' ? `买后须保留 ${fmt(cc.reserve)}（100 万安全垫 + 主力升至当前上限预留 ${fmt(cc.growthReserve)}），还差 ${fmt(i.reserveShortfall ?? 0)}`
+    : i.blocked === 'invalid_balance' ? '铜钱余额异常，暂不可买' : '';
+  return `<h3 style="margin:14px 0 6px">江湖雅藏 <span class="badge">后期铜钱收藏 · ${cc.ownedCount}/${cc.total} 已收藏</span></h3>
+  <div class="card"><div class="muted">完全自选的纯外观收藏：3 称号 + 3 头像框，每件终身一次、无每日/随机/红点/属性、不自动佩戴。开放条件：完整通关前 4 章且存档满 14 整天（当前：${gateText}）。购买后余额须保留 ${fmt(cc.reserve)} 铜钱（100 万安全垫 + 当前上阵主力升至已开放等级上限的预留 ${fmt(cc.growthReserve)}）；这只是购买条件、不冻结铜钱，也不预知之后新开的等级上限/突破/升格花费——近期有培养计划就先别买。当前铜钱 ${fmt(cc.coins)}。</div></div>
+  ${cc.items.map((i) => `<div class="stage ${i.owned ? 'claimable' : ''}"><div class="grow">
+    <div class="nm">${'color' in i && i.color ? `<span class="badge" style="border:2px solid ${i.color};color:${i.color}">框</span> ` : ''}${esc(i.name)} <span class="badge">${i.kind === 'title' ? '称号' : '头像框'}</span>${i.owned ? ' <span class="badge ach-ready">已收藏</span>' : ''}</div>
+    <div class="muted">${esc(i.description)} · ${fmt(i.price)} 铜钱${i.owned ? '' : ` · 买后余 ${i.after !== null ? fmt(i.after) : '—'}`} ${blockedText(i) ? ` · ${blockedText(i)}` : ''}</div></div>
+    <button class="btn small ${i.owned ? 'ghost' : ''}" data-action="buy-coin-collection" data-id="${i.id}" ${i.canBuy ? '' : 'disabled'}>${i.owned ? '已收藏' : '收藏'}</button></div>`).join('')}`;
+}
+
 function identitySection(): string {
   const st = identityStatus(save);
   const chosen: Record<IdentityKind, string | null> = { title: save.identity?.titleId ?? null, frame: save.identity?.frameId ?? null };
@@ -1820,7 +1839,8 @@ function identitySection(): string {
   return `<h2 id="identity-section">称号与头像框 <span class="badge">纯外观 · 无属性无红点</span></h2>
   <div class="card"><div class="muted">按已有进度直接解锁（主线/试炼塔/图鉴/好感/突破/竞技/累消实付），旧档达标即可佩戴，不用先领成就奖励；累充相关项只是既有模拟档位的档案展示，不是新增门槛。称号在大厅、商城 VIP 卡与风云榜「我的」行展示，头像框给大厅立绘描边。两种外观可分别佩戴、分别卸下，不自动佩戴。擂台宗师按当前积分或仍保留的上季结算判定，资格消失时暂隐藏、恢复后重新显示。</div></div>
   ${group('title', '称号', st.titles, st.title)}
-  ${group('frame', '头像框', st.frames, st.frame)}`;
+  ${group('frame', '头像框', st.frames, st.frame)}
+  ${coinCollectionSection()}`;
 }
 
 function viewAchievements(): string {
@@ -2041,6 +2061,7 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
+<b>v1.8.10 江湖雅藏 · 后期铜钱收藏</b>：铜钱早缺晚多、不统一涨价——「更多-成就」页身份收藏区新增安静的后期出口：3 称号 + 3 头像框（16 万–64 万铜钱、共 228 万），完全自选、每件终身一次、无每日/随机/红点/属性、不自动佩戴。开放条件：完整通关前 4 章且存档满 14 整天；购买后余额须保留 100 万安全垫 + 当前上阵主力升至已开放等级上限的预留（只作购买条件、不冻结铜钱，差 1 也不行），近期有培养计划先别买。买到的在称号/头像框列表手动佩戴。离线对照（200 人×28 天六群）六章节奏与神兵里程碑逐项不变；高压培养下收藏会挤占未来等级投入，所以不做首页推荐。存档仍 v33。<br/>
 <b>v1.8.9 洗练玄铁预留护栏</b>：洗练卡新增一行只读提醒——按你的神兵自选目标（没选时参考当前主力）算下一星（含未锻造的锻造费）与三星还差多少玄铁，洗这一次后缺口变大、或原本够变不够会明确标出；只提醒不拦截、不预留扣款、不改洗练价格与保底，取消不扣钱，确认仍走原洗练。离线对照（200 人×28 天）显示避开警告洗练能让零氪两周五星 195→200 人，但少洗也有战斗机会成本，所以不硬拦。存档仍 v33。<br/>
 <b>v1.8.8 大厅视觉定版 · 成熟手游骨架</b>：大厅按「成熟数值卡牌手游构成 + 克制字阶」重做——夜景场景全屏、最强武将居中站场（下半羽化融入场景、脚下金色光圈、名牌标觉醒与战力），左上头像框+主公/VIP+细衬线大字战力，顶栏资源改胶囊带加号（体力去日常、元宝去商城、铜钱去兑换）；功能入口围四边：左日常/行囊/商城/武将、右招募/战役/布阵/军团，统一深蓝底座+描金边+金色线图标+白字标签，日常/招募/战役带数量角标、其余红点口径不变；今日待办活动横幅与底部大号金色「继续推图」主按钮保留原逻辑（补齐上阵/领铜钱升级/体力不足/回原关四种状态不变），场景下方快捷行与「江湖新事」入口一个不少。只改大厅呈现与顶栏/页签质感，数值、红点判定与存档不变（仍 v33）；这套视觉语言后续推广到其他页面。<br/>
 <b>v1.8.7 主力神兵自选引导</b>：接材料经济审计后续（Dot PR #126）——上阵五名主力在武将详情神兵区新增「主力自选引导」：本人专属、通用兜底、已装备/已有通用优先展示，共享通用被队友装备时明示占用者且不可抢装；点选一件只做预览（当前战力→装备后战力可为负、锻造/升星单步缺口、三星/五星/三星+灵品剩余总预算），不自动锻造、装备、升星或花任何资源，升格/强化仍在下方神兵卡自主操作。没有专属的主力可用通用兜底成型；切换目标只换预览，已投入的通用不拆、不迁移、不退款。选择只存在本次打开期间，不写存档、不加红点，存档仍 v33。<br/>
@@ -3263,6 +3284,20 @@ app.addEventListener('click', (e) => {
       persist(); render();
       if ('error' in result) toast(result.error);
       else { playSound('buy'); toast(`开出「${pieceName(result.item.slot, result.item)}」(${qualityDef(result.item.quality).name}装)，已进背包`); }
+      break;
+    }
+    case 'buy-coin-collection': {
+      const cc = coinCollectionStatus(save);
+      const item = cc.items.find((i) => i.id === id);
+      if (!item) { toast('这件雅藏不存在'); break; }
+      if (!item.canBuy) { toast(item.owned ? '已经收藏过了，不会重复扣钱' : item.blocked === 'not_unlocked' ? '江湖雅藏尚未开放（完整通关前 4 章且存档满 14 整天）' : item.blocked === 'reserve' ? `买后须保留 ${fmt(cc.reserve)} 铜钱（100 万安全垫+主力升级预留），还差 ${fmt(item.reserveShortfall ?? 0)}` : '铜钱不够'); break; }
+      if (!confirm(`花 ${fmt(item.price)} 铜钱收藏${item.kind === 'title' ? '称号' : '头像框'}「${item.name}」？买后余 ${fmt(item.after ?? 0)} 铜钱（保留 ${fmt(cc.reserve)}：100 万安全垫 + 主力升至当前上限预留 ${fmt(cc.growthReserve)}）。纯外观，不增加属性、不自动佩戴；未来突破/升格/新等级上限仍需要铜钱。`)) break;
+      const out = buyCoinCollection(save, id);
+      if (!out.ok) { toast(out.reason === 'already_owned' ? '已经收藏过了，不会重复扣钱' : out.reason === 'not_unlocked' ? '江湖雅藏尚未开放' : out.reason === 'reserve' ? '买后保留额不够，未扣钱' : '铜钱不够，未扣钱'); break; }
+      save = out.save;
+      persist(); render();
+      playSound('buy');
+      toast(`已收藏「${item.name}」（-${fmt(out.receipt.cost)} 铜钱），在上方${item.kind === 'title' ? '称号' : '头像框'}列表手动佩戴`);
       break;
     }
     case 'equip-title':

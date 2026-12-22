@@ -1,5 +1,6 @@
 import config from '../../config/identity.json';
 import arena from '../../config/arena.json';
+import { COIN_COLLECTION, ownsCoinCollection } from './coin-collection';
 import { affinityLevel } from './affinity';
 import { HEROES } from './data';
 import type { SaveData } from './types';
@@ -12,7 +13,7 @@ interface IdentityDef {
   tier: 'early' | 'mid' | 'late' | 'archive';
 }
 type Definition = IdentityDef & (
-  { metric: NumericMetric; target: number } | { metric: 'stage'; target: string } | { metric: 'arenaRank'; target: string }
+  { metric: NumericMetric; target: number } | { metric: 'stage'; target: string } | { metric: 'arenaRank'; target: string } | { metric: 'coinCollection'; target: string }
 );
 export type IdentityEntry = Definition & { current: number; required: number; unlocked: boolean; selected: boolean };
 
@@ -41,13 +42,19 @@ function metrics(save: SaveData) {
 
 function entries(save: SaveData, kind: IdentityKind, values: ReturnType<typeof metrics>): IdentityEntry[] {
   const legacy = kind === 'title' ? save.shop?.titles : save.shop?.frames;
-  return list(kind).map(def => {
+  const existing = list(kind).map(def => {
     const [current, required] = def.metric === 'stage' ? [Number(values.stage.has(def.target)), 1]
       : def.metric === 'arenaRank' ? [values.arenaRank, rankFloor(def.target)]
+      : def.metric === 'coinCollection' ? [0,1]
       : [values[def.metric], def.target];
     const unlocked = current >= required || Boolean(def.legacy && legacy?.includes(def.legacy));
     return { ...def, current, required, unlocked, selected: unlocked && save.identity?.[key(kind)] === def.id };
   });
+  const purchased: IdentityEntry[] = COIN_COLLECTION.filter(def=>def.kind===kind&&ownsCoinCollection(save,def))
+    .map(def=>({id:def.id,name:def.name,...('color' in def?{color:def.color}:{}),
+      condition:'江湖雅藏 · 铜钱收藏',tier:'late',metric:'coinCollection',target:def.id,current:1,required:1,
+      unlocked:true,selected:save.identity?.[key(kind)]===def.id}));
+  return [...existing,...purchased];
 }
 
 export function identityStatus(save: SaveData) {
