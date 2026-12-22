@@ -21,7 +21,7 @@ import { battlePassStatus, claimAllBattlePass, unlockPaidBattlePass } from '../s
 import { BATTLE_PASS, syncBattlePass } from '../src/core/battle-pass-progress';
 import { ARTIFACT } from '../src/core/artifact';
 import { focusArtifact, upgradeFocus } from './material-ledger';
-import { getHighestClearedChapter, achievementProgress, claimAchievement, recordAchievementBattle } from '../src/core/achievements';
+import { getHighestClearedChapter, achievementProgress, achievementSummary, recordAchievementRecognitions, claimAchievement, recordAchievementBattle } from '../src/core/achievements';
 import { DUNGEONS, dungeonTierReward, dungeonVipBenefits } from '../src/core/dungeons';
 import { EXPEDITION } from '../src/core/expedition';
 import { ACTIVITY } from '../src/core/activity';
@@ -61,6 +61,8 @@ const WITH_TRAINING = !process.argv.includes('--legacy-economy');
 const WITH_DUNGEONS = process.argv.includes('--with-dungeons');
 const DUNGEON_CEILING = process.argv.includes('--dungeon-ceiling');
 const WITH_DAILIES = WITH_DUNGEONS || process.argv.includes('--with-dailies');
+const WITH_ACHIEVEMENTS = WITH_DAILIES || process.argv.includes('--with-achievements-only');
+const LEGACY_ACHIEVEMENTS = process.argv.includes('--legacy-achievements');
 const WITH_STAGE_STARS = process.argv.includes('--with-stage-stars');
 const SEVEN_DAY_CEILING = process.argv.includes('--seven-day-ceiling');
 const SEVEN_DAY_REWARDS = process.argv.includes('--with-seven-day');
@@ -164,7 +166,7 @@ if (SIGNATURE_STAR_STRESS && day >= STRESS_THREE_DAY) {
 const player = playerFormation({ formation, heroes, artifacts: save.artifacts });
 const result = runBattle(player, stageEnemyFormation(stage), rng, BATTLE_OPTIONS);
 for (const event of result.events) if (event.actorSide === 'player' && event.signature) signatures.add(event.signature.tier);
-if (WITH_DAILIES) save.achievements = recordAchievementBattle(save, result).achievements;
+if (WITH_ACHIEVEMENTS) save.achievements = recordAchievementBattle(save, result).achievements;
 if (result.win) {
 const first =!save.clearedStages.includes(stage.id);
 save.coins += stage.rewards.coins + (first? stage.firstClear.coins: 0);
@@ -270,6 +272,7 @@ function simulate(buyMax: boolean) {
   const levelSegments = { unlocked40: 0, unlocked50: 0, above30: 0, above40: 0, max50: 0, purchasedExtraLevels: 0 };
   let hasThreeStars = 0, hasFiveStars = 0, castThree = 0, castFive = 0;
   let sevenDayEligible = 0;
+  const achievementLedger = { paidCount: 0, coins: 0, ingots: 0, tickets: 0, shardChoice: 0, skillBooks: 0, artifactShards: 0, recognitionCount: 0, points: 0 };
   const freeRecruit = { draws: 0, shards: 0, newR: 0, newSR: 0, mainPulls: 0 };
   const gearSpend: EnhanceSpend = Object.fromEntries(EQUIPMENT.qualities.map(q => [q.id, {
     early: { clicks: 0, coins: 0, levels: 0 }, late: { clicks: 0, coins: 0, levels: 0 },
@@ -611,10 +614,13 @@ function simulate(buyMax: boolean) {
       }
       spend(save, rng, dropRng, now, gearSpend, lateRng);
       if (WITH_DAILIES) for (const chest of ACTIVITY.chests) grant(save, chest.reward);
-      if (WITH_DAILIES) for (const item of achievementProgress(save)) {
+      if (WITH_ACHIEVEMENTS) for (const item of achievementProgress(save)) {
         if (!item.claimable) continue;
         const claimed = claimAchievement(save, item.id)!;
         Object.assign(save, claimed.save);
+        achievementLedger.paidCount++;
+        for (const key of ['coins','ingots','tickets','shardChoice','skillBooks','artifactShards'] as const)
+          achievementLedger[key] += claimed.reward[key] ?? 0;
       }
       if (SEASON_PAIRED && [1, 3, 6].includes(new Date(now).getDay()) && !(SEVEN_DAY_SCENARIO && day === arenaGoalDay)) {
         const formation = bestFormation(save);
@@ -709,6 +715,7 @@ function simulate(buyMax: boolean) {
         const reward = arenaBalance.record({ ...save, formation: bestFormation(save) }, p, day);
         if (ARENA_INCOME) applyReward(save, reward[ARENA_INCOME], now);
       }
+      if (!LEGACY_ACHIEVEMENTS) Object.assign(save, recordAchievementRecognitions(save));
       if (day === 7) {
         day7Power.push(teamPower(save));
         day7SSR.push(Object.keys(save.heroes).filter((id) => heroDef(id).rarity === 'SSR').length);
@@ -748,6 +755,9 @@ function simulate(buyMax: boolean) {
         }
       }
     }
+    const ach = achievementSummary(save);
+    achievementLedger.recognitionCount += achievementProgress(save).filter(a => a.kind === 'record' && a.claimed).length;
+    achievementLedger.points += ach.points;
     freeRecruit.mainPulls += save.gacha.totalPulls;
     if (finalFormation.some(id => id && (save.heroes[id].star ?? 0) >= 3)) hasThreeStars++;
     if (finalFormation.some(id => id && (save.heroes[id].star ?? 0) >= 5)) hasFiveStars++;
@@ -762,7 +772,7 @@ function simulate(buyMax: boolean) {
       chapter, medianDay: median(days, PLAYERS), rate: Math.round(days.length / PLAYERS * 100),
     })),
     hasThreeStars, hasFiveStars, castThree, castFive, overflowLost, overflowSpent, overflowAtEnd, recycled,
-    sevenDayEligible, freeRecruit, gearSpend, levelSegments, awakenings, weekend, arenaSeason, spending, endSpend: median(endSpend), spendingTiers, mail, guild, refine, ascension, talentReached, talentSelections,
+    sevenDayEligible, freeRecruit, gearSpend, levelSegments, achievementLedger, awakenings, weekend, arenaSeason, spending, endSpend: median(endSpend), spendingTiers, mail, guild, refine, ascension, talentReached, talentSelections,
     talentPower: Object.fromEntries(talentModes.map(mode => {
       const sample = talentDelta[mode];
       return [mode, { n: sample.length, median: median(sample)?.toFixed(2), min: sample.length ? Math.min(...sample).toFixed(2) : null, max: sample.length ? Math.max(...sample).toFixed(2) : null }];
@@ -809,6 +819,7 @@ for (const buyMax of [false, true]) {
   const r = simulate(buyMax);
   console.log(`\n[${buyMax ? '每天买满限购（模拟）' : '不充值'}] ${PLAYERS} 人 × ${DAYS} 天`);
   console.log(` 专属技能质变：${BATTLE_OPTIONS.signatureSkills ? '开' : '关'}；末日主力至少一名 3/5 星：${r.hasThreeStars}/${r.hasFiveStars} 人（未含压力投影）；在主线战报实际触发 3/5 星：${r.castThree}/${r.castFive} 人`);
+  console.log(` 成就（经济领取=${WITH_ACHIEVEMENTS ? '开' : '关'}，纪念=${LEGACY_ACHIEVEMENTS ? '关' : '开'}）: ${JSON.stringify(r.achievementLedger)}`);
   console.log(` 分段等级（${BASE_LEVEL_CAP_ONLY ? '固定30上限对照' : '章节解锁'}）: ${JSON.stringify(r.levelSegments)}`);
   if (WITH_FREE_RECRUIT) console.log(` 免费招募（全样本）: ${JSON.stringify(r.freeRecruit)}`);
   if (LATE_GEAR) console.log(` 强化投入（全样本；按起始等级区分 0–4 / 5+）：${JSON.stringify(r.gearSpend)}`);
