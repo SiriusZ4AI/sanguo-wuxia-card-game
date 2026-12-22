@@ -1,10 +1,15 @@
 // TZ=Asia/Tokyo node --import tsx tools/rage-timing-audit.ts
-import { makeCombatant, runBattle, stageEnemyFormation, type BattleResult, type Combatant } from '../src/core/battle';
+import { BATTLE_RAGE, makeCombatant, runBattle, stageEnemyFormation, type BattleResult, type Combatant } from '../src/core/battle';
 import { BALANCE, STAGES } from '../src/core/data';
 import { mulberry32 } from '../src/core/rng';
+import { hitGainArms } from './rage-hit-gain-study';
+
+declare const process: { argv: string[] };
+const hitStudy = process.argv.includes('--hit-gain-study');
 
 type Side = Combatant['side'];
 type Outcome = Side | 'timeout' | 'draw';
+type EarlyCast = { id: string; slot: number; heals: boolean; controls: boolean; multiTarget: boolean; hitsTaken: number };
 
 function measure(result: BattleResult) {
   const sides: Side[] = ['player', 'enemy'];
@@ -14,6 +19,9 @@ function measure(result: BattleResult) {
   const damage = { player: 0, enemy: 0 };
   const casts: Record<Side, number[]> = { player: [], enemy: [] };
   const totalHp = Object.fromEntries(sides.map(s => [s, teams[s].reduce((n, u) => n + u.maxHp, 0)]));
+  const early: Record<Side, EarlyCast[]> = { player: [], enemy: [] };
+  const seenCast = new Set<string>();
+  const hitsTaken = new Map<string, number>();
   let round = 1;
   const sample = () => {
     const metrics = (s: Side) => teams[s].reduce(([remaining, alive], u) => {
@@ -30,18 +38,37 @@ function measure(result: BattleResult) {
   for (const event of result.events) {
     if (event.round > round) sample();
     round = event.round;
-    if (event.skill && event.kind !== 'combo') casts[event.actorSide].push(round);
+    if (event.skill && event.kind !== 'combo') {
+      casts[event.actorSide].push(round);
+      if (hitStudy) {
+        const actor = `${event.actorSide}:${event.actorSlot}`;
+        if (round === 2 && !seenCast.has(actor)) early[event.actorSide].push({
+          id: event.actorId, slot: event.actorSlot,
+          heals: event.hits.some(h => h.heal),
+          controls: event.signature?.effects.some(effect => effect.kind === 'slow') ?? false,
+          multiTarget: new Set(event.hits.filter(h => !h.heal && h.targetSide !== event.actorSide).map(h => h.targetSlot)).size >= 2,
+          hitsTaken: hitsTaken.get(actor) ?? 0,
+        });
+        seenCast.add(actor);
+      }
+    }
+    const credited = new Set<string>();
     for (const hit of event.hits) {
       const slot = `${hit.targetSide}:${hit.targetSlot}`;
       const before = hp.get(slot)!;
       if (!hit.heal && hit.targetSide !== event.actorSide)
         damage[event.actorSide] += Math.max(0, before - hit.hpAfter);
+      if (hitStudy && event.kind !== 'combo' && !hit.heal && hit.targetSide !== event.actorSide &&
+          before > hit.hpAfter && hit.hpAfter > 0 && !credited.has(slot)) {
+        credited.add(slot);
+        hitsTaken.set(slot, (hitsTaken.get(slot) ?? 0) + 1);
+      }
       hp.set(slot, hit.hpAfter);
     }
   }
   const pAlive = teams.player.some(u => u.hp > 0), eAlive = teams.enemy.some(u => u.hp > 0);
   const winner: Outcome = pAlive && eAlive ? 'timeout' : pAlive ? 'player' : eAlive ? 'enemy' : 'draw';
-  return { winner, eligible, damage, casts, rounds: result.rounds };
+  return { winner, eligible, damage, casts, early, rounds: result.rounds };
 }
 
 const SEEDS = Array.from({ length: 200 }, (_, i) => 10000 + i);
@@ -83,15 +110,55 @@ function summarize(rows: Measurement[]) {
   };
 }
 
+function earlyBreakdown(rows: Measurement[]) {
+  return Object.fromEntries((['player', 'enemy'] as const).map(side => {
+    const events = rows.flatMap(row => row.early[side]);
+    const ids: Record<string, number> = {};
+    const actionsTaken: Record<number, number> = {};
+    for (const event of events) {
+      ids[event.id] = (ids[event.id] ?? 0) + 1;
+      actionsTaken[event.hitsTaken] = (actionsTaken[event.hitsTaken] ?? 0) + 1;
+    }
+    return [side, {
+      actorFirstAtTwo: events.length,
+      front: events.filter(e => e.slot < 2).length,
+      rear: events.filter(e => e.slot >= 2).length,
+      heals: events.filter(e => e.heals).length,
+      controls: events.filter(e => e.controls).length,
+      multiTarget: events.filter(e => e.multiTarget).length,
+      ids, actionsTaken,
+    }];
+  }));
+}
 if (BALANCE.battle.skillEveryRounds !== 3) throw new Error('Fixed-round reference must be every third round.');
 for (const c of cases) {
   const stage = STAGES.find(s => s.id === c.stage)!;
   const team = c.lineup.map((id, slot) => makeCombatant(id, c.level, 'player', slot, c.level >= 27 && slot < 2 ? 3 : undefined));
   const foes = stageEnemyFormation(stage);
-  const arms = SEEDS.map(seed => (['rounds', 'rage'] as const).map(mode => measure(runBattle(
+  const fight = (seed: number, fixed = false) => measure(runBattle(
     team.map(u => ({ ...u })), foes.map(u => ({ ...u })), mulberry32(seed),
-    mode === 'rounds' ? { skillTiming: 'rounds' } : {},
-  ))));
+    fixed ? { skillTiming: 'rounds' } : {},
+  ));
+  if (hitStudy) {
+    const shipped = BATTLE_RAGE.hitGain;
+    if (shipped !== 5) throw new Error('This study uses the v1.8.4 +5 baseline.');
+    try {
+      const arms = hitGainArms.map(gain => {
+        BATTLE_RAGE.hitGain = gain;
+        return SEEDS.map(seed => fight(seed));
+      });
+      const baseline = arms[0];
+      console.log(JSON.stringify({ ...c, n: SEEDS.length, arms: hitGainArms.map((gain, i) => ({
+        gain, ...summarize(arms[i]), early: earlyBreakdown(arms[i]),
+        changedToWin: arms[i].filter((b, j) => baseline[j].winner !== 'player' && b.winner === 'player').length,
+        changedFromWin: arms[i].filter((b, j) => baseline[j].winner === 'player' && b.winner !== 'player').length,
+      })) }));
+    } finally {
+      BATTLE_RAGE.hitGain = shipped;
+    }
+    continue;
+  }
+  const arms = SEEDS.map(seed => [fight(seed, true), fight(seed)] as const);
   console.log(JSON.stringify({
     ...c, n: SEEDS.length, rounds: summarize(arms.map(pair => pair[0])),
     rage: summarize(arms.map(pair => pair[1])),
