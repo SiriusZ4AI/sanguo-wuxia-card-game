@@ -23,6 +23,8 @@ import { BATTLE_PASS, syncBattlePass } from '../src/core/battle-pass-progress';
 import { ARTIFACT } from '../src/core/artifact';
 import { artifactFocusGuide, artifactFocusState } from '../src/core/artifact-focus';
 import { refinementReserveQuote } from '../src/core/refinement-reserve';
+import { CoinOutletAudit } from './coin-outlet-audit';
+import { coinCollectionStatus, buyCoinCollection } from '../src/core/coin-collection';
 import { MaterialEconomyAudit } from './material-economy-audit';
 import { focusArtifact, upgradeFocus } from './material-ledger';
 import { getHighestClearedChapter, achievementProgress, achievementSummary, recordAchievementRecognitions, claimAchievement, recordAchievementBattle } from '../src/core/achievements';
@@ -121,12 +123,16 @@ const AUDIT_GENERIC = process.argv.includes('--audit-generic-focus');
 const AUDIT_GUIDED_FOCUS = process.argv.includes('--audit-guided-focus');
 const AUDIT_RESERVE = process.argv.includes('--audit-refinement-reserve');
 if (AUDIT_RESERVE && (!WITH_REFINEMENT || !AUDIT_GUIDED_FOCUS || !MATERIAL_AUDIT)) throw new Error('reserve pressure requires --material-audit --audit-guided-focus --with-refinement');
+const AUDIT_COIN_OUTLETS = process.argv.includes('--audit-coin-outlets');
+const AUDIT_COIN_COLLECTION = process.argv.includes('--audit-coin-collection');
+if ((AUDIT_COIN_OUTLETS||AUDIT_COIN_COLLECTION)&&!MATERIAL_AUDIT) throw new Error('coin audit requires --material-audit');
+if (AUDIT_COIN_COLLECTION&&!AUDIT_COIN_OUTLETS) throw new Error('collection pressure requires --audit-coin-outlets');
 const AUDIT_STARS = process.argv.includes('--audit-main-stars');
 if ((AUDIT_GRADES || AUDIT_GENERIC || AUDIT_STARS || AUDIT_GUIDED_FOCUS) && !MATERIAL_AUDIT) throw new Error('audit pressure flags require --material-audit');
 if (AUDIT_GUIDED_FOCUS && AUDIT_GENERIC) throw new Error('choose exactly one focus pressure policy');
 if (MATERIAL_AUDIT) {
   // Deliberately limited coverage. Do not silently classify uninstrumented optional modes.
-  const supported = new Set(['--material-audit','--audit-focus-grades','--audit-generic-focus','--audit-guided-focus','--audit-main-stars','--audit-refinement-reserve','--with-mystery-shop','--with-battle-pass','--with-seven-day',
+  const supported = new Set(['--material-audit','--audit-focus-grades','--audit-generic-focus','--audit-guided-focus','--audit-main-stars','--audit-refinement-reserve','--audit-coin-outlets','--audit-coin-collection','--with-mystery-shop','--with-battle-pass','--with-seven-day',
     '--with-stage-stars','--paired-economy','--with-free-recruit','--late-gear','--with-achievements-only','--with-dailies',
     '--with-dungeons','--dungeon-ceiling','--all-training','--base-level-cap-only','--with-awakening','--awakening-daily',
     '--with-wallet-overflow','--wallet-overflow-baseline','--wallet-overflow-weekend-pressure','--with-refinement']);
@@ -296,6 +302,8 @@ function fundChapter(save: Save, chapter: number, rng: Rng) {
 function simulate(buyMax: boolean) {
   audit = MATERIAL_AUDIT ? new MaterialEconomyAudit() : null;
   let guidedPausedOpportunities=0;
+  const coinOutlets=AUDIT_COIN_OUTLETS?new CoinOutletAudit():null;
+  const collection={buyers:0,allSix:0,purchases:0,spent:0,minAfter:null as number|null,minReserveMargin:null as number|null,firstPurchaseDay:null as number|null,byDay:{} as Record<number,number>};
   const reserve = { skipped: 0, losesCoverage: 0, largerShortfall: 0 };
   const arenaBalance = CHECK_ARENA_BALANCE ? newArenaBalanceAudit(PLAYERS, SEED_BASE, BATTLE_OPTIONS) : null;
   const chapters = [...new Set(STAGES.map((stage) => stage.chapter))];
@@ -807,6 +815,29 @@ function simulate(buyMax: boolean) {
         if (ARENA_INCOME) applyReward(save, reward[ARENA_INCOME], now);
       }
       if (!LEGACY_ACHIEVEMENTS) Object.assign(save, recordAchievementRecognitions(save));
+      // Model an optional visitor who picks the lowest-priced unowned item after the day's
+      // actual growth transactions. One visit/purchase per simulated day, NOT a live daily cap.
+      if (AUDIT_COIN_COLLECTION) {
+        const visitTime=save.createdAt+(day-1)*DAY_MS;
+        const view={...save,formation:bestFormation(save)};
+        const quote=coinCollectionStatus(view,visitTime);
+        const choice=quote.items.find(i=>i.canBuy);
+        if(choice) {
+          const out=buyCoinCollection(view,choice.id,visitTime);
+          if(!out.ok) throw new Error('collection quote changed');
+          // Projected sim formation is not the persisted starter array. Commit only the real debit/receipt.
+          save.coins=out.save.coins;save.shop=out.save.shop;
+          collection.purchases++;collection.spent+=out.receipt.cost;
+          collection.minAfter=Math.min(collection.minAfter??Infinity,save.coins);
+          const margin=save.coins-quote.reserve;
+          if(margin<0) throw new Error('collection breached quoted reserve');
+          collection.minReserveMargin=Math.min(collection.minReserveMargin??Infinity,margin);
+          collection.firstPurchaseDay=Math.min(collection.firstPurchaseDay??Infinity,day);
+          collection.byDay[day]=(collection.byDay[day]??0)+1;
+          mark(save,'coin-collection');
+        }
+      }
+      if(coinOutlets&&[7,14,21,28].includes(day)) coinOutlets.record(day,save,bestFormation(save).filter((id):id is string=>!!id),ENHANCE_TARGET,LATE_GEAR&&save.clearedStages.includes('4-8'));
       if (audit) {
         const team = bestFormation(save).filter((id):id is string=>!!id);
         const cap = BASE_LEVEL_CAP_ONLY ? BASE_HERO_LEVEL_CAP : heroLevelCap(save);
@@ -859,6 +890,10 @@ function simulate(buyMax: boolean) {
         }
       }
     }
+    if(AUDIT_COIN_COLLECTION) {
+      const count=coinCollectionStatus(save,save.createdAt+(DAYS-1)*DAY_MS).ownedCount;
+      collection.buyers+=Number(count>0);collection.allSix+=Number(count===6);
+    }
     const ach = achievementSummary(save);
     achievementLedger.recognitionCount += achievementProgress(save).filter(a => a.kind === 'record' && a.claimed).length;
     achievementLedger.points += ach.points;
@@ -873,7 +908,7 @@ function simulate(buyMax: boolean) {
   };
   return {
     materialAudit: audit?.report(DAYS),
-    guidedPausedOpportunities, reserve,
+    guidedPausedOpportunities, reserve, coinOutlets:coinOutlets?.report(), collection,
     chapters: [...stats].map(([chapter, days]) => ({
       chapter, medianDay: median(days, PLAYERS), rate: Math.round(days.length / PLAYERS * 100),
     })),
@@ -923,6 +958,7 @@ if (SEASON_PAIRED) console.log(`[竞技周结算] 周一/三/六各实打一场�
 if (SPENDING_PAIRED) console.log(`[累消] 两边记实付元宝，${SPENDING_REWARDS ? '次日起领取已达档' : '不领里程碑'}`);
 for (const buyMax of [false, true]) {
   const r = simulate(buyMax);
+  if (AUDIT_COIN_OUTLETS) console.log('COIN_OUTLETS_JSON '+JSON.stringify({buyMax,snapshots:r.coinOutlets,...(AUDIT_COIN_COLLECTION?{collection:r.collection}:{})}));
   if (AUDIT_RESERVE) console.log('REFINEMENT_RESERVE_JSON '+JSON.stringify({buyMax,...r.reserve}));
   if (r.materialAudit) console.log("MATERIAL_AUDIT_JSON "+JSON.stringify({buyMax,...r.materialAudit,...(AUDIT_GUIDED_FOCUS?{guidedPausedOpportunities:r.guidedPausedOpportunities}:{})}));
   console.log(`\n[${buyMax ? '每天买满限购（模拟）' : '不充值'}] ${PLAYERS} 人 × ${DAYS} 天`);
