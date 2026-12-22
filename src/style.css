@@ -781,3 +781,61 @@ h2{letter-spacing:3px}
 .rage-num.full{color:var(--gold);font-weight:800}
 .float-num.dmg-big{font-size:22px;color:#ffd76a;text-shadow:0 0 8px #c96a1b,0 2px 4px #000}
 .float-num.dmg-small{font-size:11px;opacity:.75}
+
+/* v1.8.8 大厅定版：F 成熟手游骨架（场景站场+四边入口+大按钮）+ G 字阶克制（细衬线大数字/疏排小字/单强调色金） */
+header{background:linear-gradient(180deg,#141c2cf2,#0d1220f2);border-bottom:1px solid #c9a22755;backdrop-filter:blur(6px)}
+header h1{font-family:"Noto Serif CJK SC","Songti SC",serif;font-weight:600;letter-spacing:6px;color:#f0e4c4}
+.res-cap{display:inline-flex;align-items:center;gap:5px;background:#0d1424cc;border:1px solid #c9a22766;border-radius:99px;padding:4px 6px 4px 10px;color:var(--ink);font-size:13px;cursor:pointer;box-shadow:inset 0 1px 0 #ffffff1f,0 3px 8px #0007}
+.res-cap:active{transform:scale(.96)}
+.res-plus{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;background:linear-gradient(180deg,#5da463,#3f7d4e);color:#fff;font-style:normal;font-weight:900;font-size:13px;line-height:1;box-shadow:inset 0 1px 0 #ffffff55,0 2px 5px #0008}
+nav{background:#0d1220f5;border-top:1px solid #c9a22744}
+nav button{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0 7px;font-size:12.5px;letter-spacing:2px}
+nav button .tab-icon{width:22px;height:22px}
+nav button.on{color:#ffd94d}
+nav button.on::before{content:"";position:absolute;top:-1px;left:28%;right:28%;height:2px;border-radius:2px;background:linear-gradient(90deg,transparent,#ffd94d,transparent)}
+nav button .dot{position:absolute;top:6px;right:calc(50% - 17px);width:8px;height:8px;border-radius:50%;background:#e5484d;box-shadow:0 0 7px #e5484d}
+.scene{border:1px solid #c9a22777;border-radius:20px;background:linear-gradient(#101827,#0a0d18);box-shadow:0 16px 44px #000c,inset 0 0 0 1px #0009}
+.scene-shade{background:linear-gradient(180deg,#0a0d18b3 0,transparent 20%,transparent 50%,#070a12e6 90%)}
+.scene-top{padding:12px 14px;justify-content:flex-start}
+.scene-lordbox{display:flex;align-items:center;gap:10px;min-width:0}
+.scene-avatar{position:relative;flex:none;width:52px;height:52px;border-radius:14px;overflow:hidden;border:1.5px solid #c9a227;background:linear-gradient(160deg,#1d2c47,#0d1424);box-shadow:inset 0 1px 0 #ffffff2a,0 5px 14px #000a}
+.scene-avatar img.portrait{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top center}
+.scene-avatar-empty{display:flex;align-items:center;justify-content:center;height:100%;font-family:"Noto Serif CJK SC","Songti SC",serif;font-size:22px;color:#ffd94d}
+.scene-lordmeta{display:flex;flex-direction:column;gap:1px;min-width:0;text-shadow:0 1px 5px #000}
+.scene-lord{background:none;border:0;box-shadow:none;padding:0;font-size:13px;font-weight:700;letter-spacing:2px;color:#f0e4c4}
+.scene-power{background:none;border:0;box-shadow:none;padding:0;font-size:12px;color:#cbbd9d;letter-spacing:1px;white-space:nowrap}
+.scene-power small{letter-spacing:3px;color:#a89878}
+.scene-power b{font-family:"Noto Serif CJK SC","Songti SC",serif;font-weight:600;font-size:23px;color:#ffd94d;letter-spacing:0;vertical-align:-2px}
+.scene-hero{width:min(62%,290px);top:10%;height:60%;-webkit-mask-image:linear-gradient(180deg,#000 72%,transparent 98%);mask-image:linear-gradient(180deg,#000 72%,transparent 98%)}
+.scene-hero img.portrait{border-radius:0;box-shadow:none;filter:drop-shadow(0 14px 28px #000b)}
+.scene-ring{position:absolute;z-index:1;left:50%;bottom:206px;transform:translateX(-50%);width:190px;height:44px;border-radius:50%;
+  border:2px solid #ffd94d88;background:radial-gradient(ellipse at center,#ffd94d33 0,#c9a22718 55%,transparent 75%);
+  box-shadow:0 0 26px #c9a22755,inset 0 0 18px #ffd94d33;pointer-events:none}
+.scene-hero-plate{bottom:178px}
+.scene-hero-name{font-family:"Noto Serif CJK SC","Songti SC",serif;font-weight:700;font-size:29px;letter-spacing:8px;margin-right:-8px}
+.scene-hero-sub{background:none;border:0;font-size:11.5px;letter-spacing:2px;color:#e8dcc0;text-shadow:0 1px 5px #000}
+.scene-places{top:16%;gap:13px}
+.scene-places.left{left:10px}.scene-places.right{right:10px}
+.fn-entry{position:relative;background:none;border:0;padding:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;color:#fff;animation:fadein .45s both;min-width:52px;min-height:64px}
+.scene-places .fn-entry:nth-child(2){animation-delay:.06s}
+.scene-places .fn-entry:nth-child(3){animation-delay:.12s}
+.scene-places .fn-entry:nth-child(4){animation-delay:.18s}
+.fn-base{width:50px;height:50px;border-radius:15px;display:flex;align-items:center;justify-content:center;color:#ffd94d;
+  background:linear-gradient(165deg,#24365a,#101a2e 70%);border:1.5px solid #c9a227;
+  box-shadow:inset 0 1px 0 #ffffff33,inset 0 -9px 14px #0009,0 6px 16px #000a}
+.fn-icon{width:26px;height:26px;filter:drop-shadow(0 1px 3px #000)}
+.fn-name{font-size:12.5px;font-weight:700;letter-spacing:2px;margin-right:-2px;color:#fff;text-shadow:0 1px 4px #000,0 0 8px #000}
+.fn-entry:active .fn-base{transform:translateY(2px) scale(.94);filter:brightness(1.3)}
+.fn-badge{position:absolute;top:-5px;right:0;min-width:19px;height:19px;padding:0 5px;border-radius:99px;background:linear-gradient(180deg,#f0564f,#c62f36);color:#fff;font-style:normal;font-size:11px;font-weight:900;line-height:19px;text-align:center;box-shadow:0 2px 7px #000a;z-index:2}
+.fn-entry .dot{position:absolute;top:-3px;right:2px;width:10px;height:10px;border-radius:50%;background:#e5484d;box-shadow:0 0 8px #e5484d;z-index:2}
+.scene-foot{gap:10px;left:12px;right:12px;bottom:12px}
+.scene-today{background:linear-gradient(90deg,#7e1f1fd9,#4a1414c9);border:1px solid #e8c34a88;border-radius:14px;padding:9px 12px}
+.scene-today-text{font-size:13px;letter-spacing:.5px}
+.scene-today-text b{letter-spacing:2px;color:#ffe9a8}
+.scene-cta{min-height:60px;border-radius:15px;font-family:"Noto Serif CJK SC","Songti SC",serif;font-size:20px;font-weight:700;letter-spacing:3px;
+  background:linear-gradient(180deg,#ffe9a8,#e8c34a 45%,#b8860b);color:#3a2a05;border:1px solid #fff2b8;
+  box-shadow:inset 0 1px 0 #ffffffcc,inset 0 -8px 14px #8a6d1f88,0 8px 22px #000a}
+.scene-cta small{font-family:inherit;font-size:12px;font-weight:600;letter-spacing:2px;opacity:.85}
+.scene-cta:active{transform:translateY(2px) scale(.99);filter:brightness(1.06)}
+@media (max-height:700px){.scene-ring{bottom:188px}.scene-hero-plate{bottom:160px}.scene-places{gap:10px}}
+@media (prefers-reduced-motion:reduce){.fn-entry{animation:none}}

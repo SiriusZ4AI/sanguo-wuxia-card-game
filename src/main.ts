@@ -64,7 +64,7 @@ import { EXPEDITION, expeditionChoices, expeditionScene, redeemExpeditionMateria
 import { previewCombos, previewTroops, troopForHero } from './core/tactics';
 
 const GM = new URLSearchParams(location.search).get('gm') === '1';
-export const GAME_VERSION = '1.8.7';
+export const GAME_VERSION = '1.8.8';
 
 /** 分段等级上限提示（30→40 通六章，40→50 同将 Lv.40+突破二阶）。 */
 function levelCapHint(): string {
@@ -469,7 +469,7 @@ const TAB_ICON: Record<Tab, string> = {
 const tabIcon = (t: Tab) => `<svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${TAB_ICON[t]}</svg>`;
 app.innerHTML = `
 <header><h1>三国江湖</h1>
-<div class="res"><span>${curAmount('stamina', (() => { const st = staminaStatus(save); return st.reserve > 0 ? `${st.active}/${st.activeCap}·储备${fmt(st.reserve)}` : `${st.active}/${st.activeCap}`; })(), 14)}</span><span>${curAmount('ingot', fmt(save.ingots), 14)}</span><span>${curAmount('coin', fmt(save.coins), 14)}</span></div>
+<div class="res"><button class="res-cap" data-action="goto" data-id="more:daily" aria-label="体力，去日常补充">${curAmount('stamina', (() => { const st = staminaStatus(save); return st.reserve > 0 ? `${st.active}/${st.activeCap}·储备${fmt(st.reserve)}` : `${st.active}/${st.activeCap}`; })(), 14)}<i class="res-plus">+</i></button><button class="res-cap" data-action="goto" data-id="summon:shop" aria-label="元宝，去商城">${curAmount('ingot', fmt(save.ingots), 14)}<i class="res-plus">+</i></button><button class="res-cap" data-action="goto" data-id="more:exchange" aria-label="铜钱，去货币兑换">${curAmount('coin', fmt(save.coins), 14)}<i class="res-plus">+</i></button></div>
 </header>
 <main>${detailHero ? viewDetail(detailHero) : viewRoute()}</main>
 <nav>${tabs.map(([t, label]) => `<button class="${tab === t && !detailHero ? 'on' : ''}" data-action="tab" data-id="${t}">${tabIcon(t)}<span>${label}</span>${redDot(t) ? '<i class="dot"></i>' : ''}</button>`).join('')}</nav>
@@ -847,9 +847,21 @@ function viewHome(): string {
   const entry = (route: string, icon: string, name: string, status: string, dotKey?: string) =>
     `<button class="lobby-entry" data-action="goto" data-id="${route}"><span class="lobby-icon">${icon}</span><span class="lobby-name">${name}</span><span class="lobby-status">${status}</span>${!firstCh && dotKey && subDot(dotKey) ? '<i class="dot"></i>' : ''}</button>`;
   const gotoEntry = entry;
-  // 场景地点入口：竖招牌（图标+名）+ 地点/状态小字，红点口径与旧大厅一致
-  const place = (route: string, icon: string, name: string, spot: string, status: string, dotKey?: string) =>
-    `<button class="place" data-action="goto" data-id="${route}" aria-label="${name} · ${status.replace(/<[^>]+>/g, '')}"><span class="place-sign"><span class="place-icon">${icon}</span><span class="place-name">${name}</span></span><span class="place-status">${spot} · ${status}</span>${!firstCh && dotKey && subDot(dotKey) ? '<i class="dot"></i>' : ''}</button>`;
+  // v1.8.8 大厅定版（F 成熟手游骨架+G 字阶克制）：功能入口围四边，
+  // 统一深蓝底座+描金边+金色线图标+白字标签+角标/红点，状态进 aria-label，红点口径不变
+  const FN_ICON: Record<string, string> = {
+    daily: '<rect x="4" y="6" width="16" height="14" rx="2"/><path d="M4 10h16M8 3v4M16 3v4M8 15h3"/>',
+    pack: '<path d="M5 8h14l-1.5 12h-11z"/><path d="M9 8V6a3 3 0 0 1 6 0v2M9 13h6"/>',
+    shop: '<path d="M4 9l1.5-4h13L20 9M4 9v11h16V9M4 9a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0A2.7 2.7 0 0 0 20 9M9.5 20v-6h5v6"/>',
+    heroes: '<circle cx="12" cy="8" r="3.6"/><path d="M5 20c1.4-3.6 4-5.4 7-5.4s5.6 1.8 7 5.4"/>',
+    recruit: '<path d="M12 3l2.2 5.6L20 10l-5.8 1.4L12 17l-2.2-5.6L4 10l5.8-1.4z"/>',
+    campaign: '<path d="M5 19L17 7M14 4l6 6M19 5l-4 1 3 3 1-4zM5 15l4 4"/>',
+    formation: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="8.5" y="13" width="7" height="7" rx="1.5"/>',
+    guild: '<path d="M5 21V4"/><path d="M5 5h12l-3 3.5L17 12H5"/>',
+  };
+  const fnEntry = (route: string, icon: string, name: string, status: string, dotKey?: string, badge?: string) =>
+    `<button class="fn-entry" data-action="goto" data-id="${route}" aria-label="${name} · ${status.replace(/<[^>]+>/g, '')}"><span class="fn-base"><svg class="fn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${FN_ICON[icon]}</svg></span><span class="fn-name">${name}</span>${badge ? `<i class="fn-badge">${badge}</i>` : (!firstCh && dotKey && subDot(dotKey) ? '<i class="dot"></i>' : '')}</button>`;
+  const guild = guildStatus(save);
   const boss = bossView(save, Date.now());
   const activity = activityState(save);
   const dungeons = dungeonState(save);
@@ -872,24 +884,27 @@ function viewHome(): string {
     <img class="scene-bg" data-scene="lobby" alt="" style="opacity:0" />
     <div class="scene-shade"></div>
     <div class="scene-top">
-      <span class="scene-lord">主公 · VIP ${vip.level}${ident.title ? ` <span class="title-badge">${esc(ident.title.name)}</span>` : ''}${ident.frame ? ` <span class="badge" style="border:1px solid ${ident.frame.color ?? 'currentColor'}">${esc(ident.frame.name)}</span>` : ''}</span>
-      <span class="scene-power">战力 ${fmt(teamPower())} · ${owned.length}/${HEROES.length} 将 · 通关 ${save.clearedStages.length}/${STAGES.length}</span>
+      <div class="scene-lordbox">
+        <span class="scene-avatar" ${ident.frame?.color ? `style="border-color:${ident.frame.color};box-shadow:0 0 12px ${ident.frame.color}88"` : ''}>${featured ? portraitImg(displayPortraitId(featured.id)) : '<span class="scene-avatar-empty">主</span>'}</span>
+        <span class="scene-lordmeta"><span class="scene-lord">主公 · VIP ${vip.level}${ident.title ? ` <span class="title-badge">${esc(ident.title.name)}</span>` : ''}${ident.frame ? ` <span class="badge" style="border:1px solid ${ident.frame.color ?? 'currentColor'}">${esc(ident.frame.name)}</span>` : ''}</span>
+        <span class="scene-power"><small>战力</small> <b>${fmt(teamPower())}</b> · ${owned.length}/${HEROES.length} 将 · 通关 ${save.clearedStages.length}/${STAGES.length}</span></span>
+      </div>
     </div>
-    ${featured ? `<div class="scene-hero" data-action="detail" data-id="${featured.id}">${portraitSVG(heroDef(featured.id))}${portraitImg(displayPortraitId(featured.id))}</div>
+    ${featured ? `<div class="scene-ring" aria-hidden="true"></div><div class="scene-hero" data-action="detail" data-id="${featured.id}">${portraitSVG(heroDef(featured.id))}${portraitImg(displayPortraitId(featured.id))}</div>
     <div class="scene-hero-plate"><span class="scene-hero-name">${esc(heroDef(featured.id).name)}${awakeningRank(featured) >= 1 ? ' <span class="badge awk-badge-inline">觉醒</span>' : ''}</span>
     <span class="scene-hero-sub">${heroDef(featured.id).faction} · ${heroDef(featured.id).rarity} · Lv.${featured.level} · ${starOf(featured)} 星 · 战力 ${fmt(heroPower(featured))}</span></div>`
     : '<div class="scene-hero-plate"><span class="scene-hero-name">江湖未启</span><span class="scene-hero-sub">还没有武将，去酒馆招募吧</span></div>'}
     <div class="scene-places left">
-      ${place('campaign:main', '⚔', '推图', '城门', nextStage ? `下一关 ${esc(nextStage.name)}` : '主线通关', 'main')}
-      ${place('summon:gacha', '✦', '招募', '酒馆', `最迟 ${mainPityStatus(save).ssr.remaining} 抽必出 SSR`)}
-      ${place('heroes:roster', '将', '武将', '演武场', `${owned.length} 名在麾下`, 'roster')}
-      ${place('heroes:formation', '阵', '布阵', '点将台', `战力 ${fmt(teamPower())}`)}
+      ${fnEntry('more:daily', 'daily', '日常', save.signIn.lastDate === todayKey() ? '今日已签到' : '今日未签到', 'daily', !firstCh && claimable > 0 ? String(claimable) : undefined)}
+      ${fnEntry('more:backpack', 'pack', '行囊', `装备 ${save.equipment.bag.length} 件`)}
+      ${fnEntry('summon:shop', 'shop', '商城', `VIP ${vip.level} · 累充 ¥${shopState(save).totalSpent}${cumulativeStatus(save).some((t) => t.reached && !t.claimed) ? ' · 累充可领' : ''}${spendingStatus(save).claimableCount ? ` · 累消 ${spendingStatus(save).claimableCount} 档可领` : ''}`, 'shop')}
+      ${fnEntry('heroes:roster', 'heroes', '武将', `${owned.length} 名在麾下`, 'roster')}
     </div>
     <div class="scene-places right">
-      ${place('campaign', '竞', '战役', '擂台', `历练 ${expeditionLeft()} · 竞技 ${arenaLeft}`)}
-      ${place('more:backpack', '囊', '行囊', '驿站', `装备 ${save.equipment.bag.length} 件`)}
-      ${place('more:daily', '日', '日常', '茶棚', save.signIn.lastDate === todayKey() ? '今日已签到' : '今日未签到', 'daily')}
-      ${place('summon:shop', curIcon('ingot', 20), '商城', '市集', `VIP ${vip.level} · 累充 ¥${shopState(save).totalSpent}${cumulativeStatus(save).some((t) => t.reached && !t.claimed) ? ' · 累充可领' : ''}${spendingStatus(save).claimableCount ? ` · 累消 ${spendingStatus(save).claimableCount} 档可领` : ''}`, 'shop')}
+      ${fnEntry('summon:gacha', 'recruit', '招募', `最迟 ${mainPityStatus(save).ssr.remaining} 抽必出 SSR`, undefined, !firstCh && mainPityStatus(save).ssr.remaining <= 10 ? '!' : undefined)}
+      ${fnEntry('campaign', 'campaign', '战役', `历练 ${expeditionLeft()} · 竞技 ${arenaLeft}${nextStage ? ` · 下一关 ${esc(nextStage.name)}` : ' · 主线通关'}`, undefined, !firstCh && arenaLeft > 0 ? String(arenaLeft) : undefined)}
+      ${fnEntry('heroes:formation', 'formation', '布阵', `战力 ${fmt(teamPower())}`)}
+      ${fnEntry('more:guild', 'guild', '军团', !guild.unlocked ? '通关 4-8 开放 · 单机模拟' : !guild.joined ? '8 名模拟成员等你加入' : `照夜军 Lv.${guild.level} · 军团币 ${guild.guildCoins}`)}
     </div>
     <div class="scene-foot">
       <div class="scene-today"><span class="scene-today-text"><b>今日待办</b> ${claimable > 0 ? `${claimable} 项奖励可领` : '奖励都领完了'}${idle.coins > 0 ? ` · 挂机 ${idle.hours.toFixed(1)} 小时` : ''}<br/><small>讨伐剩 ${boss.attemptsLeft} 刀${boss.pending.length ? ` · ${boss.pending.length} 份结算待领` : ''} · 活跃度 ${activity.points}/100 · 材料本剩 ${dungeonLeft} 次</small></span>
@@ -2025,6 +2040,7 @@ let html = `<h2>存档</h2><div class="card">
 <b style="color:var(--ink)">三国江湖 v${GAME_VERSION}</b> · 存档版本 v${save.version} · 单人假钱爽玩，全部数据存在本机。<br/>
 添加到主屏幕后以 App 模式运行（无浏览器地址栏）；底部页签与返回按钮在任何页面都可达。更新日志见下。</div>
 <h2>更新日志</h2><div class="card muted">
+<b>v1.8.8 大厅视觉定版 · 成熟手游骨架</b>：大厅按「成熟数值卡牌手游构成 + 克制字阶」重做——夜景场景全屏、最强武将居中站场（下半羽化融入场景、脚下金色光圈、名牌标觉醒与战力），左上头像框+主公/VIP+细衬线大字战力，顶栏资源改胶囊带加号（体力去日常、元宝去商城、铜钱去兑换）；功能入口围四边：左日常/行囊/商城/武将、右招募/战役/布阵/军团，统一深蓝底座+描金边+金色线图标+白字标签，日常/招募/战役带数量角标、其余红点口径不变；今日待办活动横幅与底部大号金色「继续推图」主按钮保留原逻辑（补齐上阵/领铜钱升级/体力不足/回原关四种状态不变），场景下方快捷行与「江湖新事」入口一个不少。只改大厅呈现与顶栏/页签质感，数值、红点判定与存档不变（仍 v33）；这套视觉语言后续推广到其他页面。<br/>
 <b>v1.8.7 主力神兵自选引导</b>：接材料经济审计后续（Dot PR #126）——上阵五名主力在武将详情神兵区新增「主力自选引导」：本人专属、通用兜底、已装备/已有通用优先展示，共享通用被队友装备时明示占用者且不可抢装；点选一件只做预览（当前战力→装备后战力可为负、锻造/升星单步缺口、三星/五星/三星+灵品剩余总预算），不自动锻造、装备、升星或花任何资源，升格/强化仍在下方神兵卡自主操作。没有专属的主力可用通用兜底成型；切换目标只换预览，已投入的通用不拆、不迁移、不退款。选择只存在本次打开期间，不写存档、不加红点，存档仍 v33。<br/>
 <b>v1.8.6 成就扩容 45→135 项</b>：接借鉴审计 B10 最后一项（Dot PR #122）——长线目标密度补齐：原 45 项奖励成就原 ID、原目标、原奖量全部不变（全奖池铜钱 139,500 / 元宝 3,900 / 自选碎片 465 / 技能书 315 / 神兵碎片 420 / 招募券 15 逐项守恒，已领不重发、老未领照旧领）；新增 90 项荣誉成就（29 条三档阶梯 + 3 条周常路线胜记，覆盖精英/三星/招募/阵营/五星/突破/Lv.40·50/技能/好感/红装/洗炼/升阶/神兵/竞技/材料本/好友/军团/签到/日常/活跃/战令/周常），只记 10/20/30 纪念点（总上限 2,670，不能花、不能换物、不加战力），达成在存档落盘时自动记录，不用逐项点领取、不亮红点；周期类记录后跨日/跨周不撤回，旧档只回溯现能核对的进度。成就页顶部明示已达成与已记分，默认按阶梯折叠（最高已达成 + 下一档，可领项不藏），可展开全部 135 项；红点与一键领取仍只看原 45 项经济成就。存档仍 v33、无新字段，借鉴审计 B1–B10 至此收官。<br/>
 <b>v1.8.5 分段等级上限 30→40→50</b>：接借鉴审计 B9（Dot PR #120）——等级线不再 30 一次到顶：完整通关第六章后全体武将上限开放 40；再任一同一武将达到 Lv.40 且突破二阶，全账号开放 50（不是人人都要突破）。新段每级成长为原段 25%（30→40）、12.5%（40→50），Lv.40 裸属性相对 Lv.30 约 +6.6%、Lv.50 约 +9.9%，升级费为原价 ×2 / ×3（单将两段合计约 104 万铜钱）；原 1–30 级属性、价格与「达到 Lv.30」成就全部不变。武将详情、教习札、败战整队升级与确认都按当前动态上限报价，未解锁段位明示下一门槛，不再误报「已满级」。存档升 v33（旧档无损保留，合法 40/50 级可导出导入；损坏越界档拒绝不静默降级）。<br/>
