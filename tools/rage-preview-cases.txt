@@ -1,0 +1,54 @@
+if (BATTLE_RAGE.initial !== 0 || BATTLE_RAGE.hitGain !== 5 || BATTLE_RAGE.normalGain !== 50 || BATTLE_RAGE.threshold !== 100)
+  throw new Error('Expected v1.8.4 baseline.');
+const variants = [0, 25, 50] as const;
+const studyCases = [
+  { stage: '2-8', label: '中段高配', level: 13, lineup: ['zhangfei','guanyu','xiaoqiao','zhaoyun','caocao'], stars: [0,0,0,0,0] },
+  { stage: '6-8', label: '末章平配双三星', level: 30, lineup: ['zhangfei','zhaoyun','xiaoqiao','yuanshao','caoren'], stars: [3,3,0,0,0] },
+  { stage: '3-8', label: '减速保护协作', level: 20, lineup: ['guanyu','caocao','xiaoqiao','zhaoyun','zhangfei'], stars: [5,3,5,0,0] },
+] as const;
+// No-option and 0 are identical. A charge is attached to the slot, not the hero.
+const probe = makeCombatant('zhangfei', 30, 'player', 0);
+const probeFoe = makeCombatant('caoren', 30, 'enemy', 0);
+const probeFight = (options: import('../src/core/battle').BattleOptions) =>
+  runBattle([{...probe}, {...probe, id:'zhaoyun', slot:1}], [{...probeFoe}, {...probeFoe, id:'weiyan', slot:1}], mulberry32(10000), options);
+if (JSON.stringify(probeFight({})) !== JSON.stringify(probeFight({ previewCharge: 0 }))) throw new Error('0 changed engine');
+for (const charge of variants) {
+  const result = probeFight({ previewCharge: charge });
+  const opening = result.events.find(e => e.actorSide === 'player')!;
+  const own = opening.rageChanges?.find(c => c.side === 'player' && c.slot === 0 && c.reason === 'normal');
+  const first = new Map<string, number>();
+  for (const c of result.events.flatMap(e => e.rageChanges ?? [])) {
+    const key = c.side + ':' + c.slot;
+    if (!first.has(key)) first.set(key, c.before);
+  }
+  if (!own || own.before < charge || own.after !== Math.min(100, own.before + 50) ||
+      first.get('player:0') !== charge || first.get('player:1') !== 0 ||
+      first.get('enemy:0') !== 0 || first.get('enemy:1') !== 0) throw new Error('Initial rage not isolated');
+  if (charge === 50 && result.events.find(e => e.actorSide === 'player' && e.actorSlot === 0 && e.skill && e.kind !== 'combo')?.round !== 2) throw new Error('Strong charge must release on surviving second action');
+}
+if (!process.argv.includes('--check')) for (const c of studyCases) {
+  const stage = STAGES.find(s => s.id === c.stage)!;
+  const foes = stageEnemyFormation(stage);
+  const orders = ['original', 'swapped'] as const;
+  const paired = variants.map(charge => orders.map(order => {
+    const ids = order === 'swapped' ? [1, 0, 2, 3, 4] : [0, 1, 2, 3, 4];
+    const team = ids.map((i, slot) => makeCombatant(c.lineup[i], c.level, 'player', slot, c.stars[i] || undefined));
+    return SEEDS.map(seed => measure(runBattle(team.map(u => ({...u})), foes.map(u => ({...u})),
+      mulberry32(seed), { previewCharge: charge })));
+  }));
+  for (const [j, order] of orders.entries()) {
+    const baseline = paired[0][j];
+    console.log(JSON.stringify({
+      ...c, order, n: SEEDS.length,
+      arms: variants.map((charge, i) => {
+        const rows = paired[i][j], other = paired[i][1-j];
+        return { charge, ...summarize(rows), early: earlyBreakdown(rows),
+          changedToWin: rows.filter((b,k) => baseline[k].winner !== 'player' && b.winner === 'player').length,
+          changedFromWin: rows.filter((b,k) => baseline[k].winner === 'player' && b.winner !== 'player').length,
+          swapToWin: other.filter((b,k) => rows[k].winner !== 'player' && b.winner === 'player').length,
+          swapFromWin: other.filter((b,k) => rows[k].winner === 'player' && b.winner !== 'player').length,
+        };
+      })
+    }));
+  }
+}
